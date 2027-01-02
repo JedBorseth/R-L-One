@@ -37,11 +37,7 @@ import { rowsOf } from "./shared/rows.ts";
 const repoRoot = NodePath.resolve(import.meta.dirname, "../../..");
 
 const seedUser = staffUserWithRoles(
-  {
-    id: seedUserId,
-    email: seedUserEmail,
-    name: "Development seed",
-  },
+  { id: seedUserId, email: seedUserEmail, name: "Development seed" },
   ["admin"],
 );
 
@@ -110,45 +106,29 @@ const report = Effect.gen(function* () {
     rows.map((r) => `${r.name} ${r.n}`).join(", ");
   yield* Effect.log(`Rows in the database: ${line(tables)}`);
   // Static catalogue codes (letters and digits only), so safe to inline.
-  const accounts = customerCodes.map((code) => `'${code}'`).join(", ");
-  const vendors = supplierCodes.map((code) => `'${code}'`).join(", ");
-  const breakdowns: ReadonlyArray<[string, string]> = [
-    [
-      "Sales orders",
-      `SELECT status AS name, count(*)::float8 AS n FROM sales_orders
-       WHERE customer_code IN (${accounts}) GROUP BY 1 ORDER BY 1`,
-    ],
-    [
-      "Jobs",
-      `SELECT w.status AS name, count(*)::float8 AS n FROM works_orders w
-       JOIN parts p ON p.id = w.part_id WHERE p.customer_code IN (${accounts}) GROUP BY 1 ORDER BY 1`,
-    ],
-    [
-      "Invoices",
-      `SELECT type || '/' || status AS name, count(*)::float8 AS n FROM invoices
-       WHERE customer_code IN (${accounts}) GROUP BY 1 ORDER BY 1`,
-    ],
-    [
-      "Purchase orders",
-      `SELECT type || '/' || status AS name, count(*)::float8 AS n FROM purchase_orders
-       WHERE supplier_code IN (${vendors}) GROUP BY 1 ORDER BY 1`,
-    ],
-    [
-      "Parts below minimum (on hand)",
-      `SELECT p.part_no AS name, coalesce(sum(pl.quantity), 0)::float8 AS n FROM parts p
-       LEFT JOIN pallets pl ON pl.part_id = p.id AND pl.quantity > 0
-       WHERE p.min_stock > 0 AND (p.part_no LIKE 'SUN-%' OR p.is_stock_board)
-       GROUP BY p.id HAVING coalesce(sum(pl.quantity), 0) < p.min_stock ORDER BY 1`,
-    ],
-    [
-      "Net invoiced by month",
-      `SELECT to_char(invoice_date, 'YYYY-MM') AS name, round(sum(CASE WHEN type = 'credit_note'
-         THEN -goods_total ELSE goods_total END))::float8 AS n
-       FROM invoices WHERE status <> 'void' AND customer_code IN (${accounts})
-       GROUP BY 1 ORDER BY 1`,
-    ],
-  ];
-  for (const [label, query] of breakdowns)
+  const among = (codes: ReadonlyArray<string>) => `IN (${codes.map((c) => `'${c}'`).join(", ")})`;
+  const ours = `customer_code ${among(customerCodes)}`;
+  const by = (name: string, from: string) =>
+    `SELECT ${name} AS name, count(*)::float8 AS n FROM ${from} GROUP BY 1 ORDER BY 1`;
+  const breakdowns = {
+    "Sales orders": by("status", `sales_orders WHERE ${ours}`),
+    Jobs: by("w.status", `works_orders w JOIN parts p ON p.id = w.part_id WHERE p.${ours}`),
+    Invoices: by("type || '/' || status", `invoices WHERE ${ours}`),
+    "Purchase orders": by(
+      "type || '/' || status",
+      `purchase_orders WHERE supplier_code ${among(supplierCodes)}`,
+    ),
+    "Parts below minimum (on hand)": `
+      SELECT p.part_no AS name, coalesce(sum(pl.quantity), 0)::float8 AS n FROM parts p
+      LEFT JOIN pallets pl ON pl.part_id = p.id AND pl.quantity > 0
+      WHERE p.min_stock > 0 AND (p.part_no LIKE 'SUN-%' OR p.is_stock_board)
+      GROUP BY p.id HAVING coalesce(sum(pl.quantity), 0) < p.min_stock ORDER BY 1`,
+    "Net invoiced by month": `
+      SELECT to_char(invoice_date, 'YYYY-MM') AS name, round(sum(CASE WHEN type = 'credit_note'
+        THEN -goods_total ELSE goods_total END))::float8 AS n
+      FROM invoices WHERE status <> 'void' AND ${ours} GROUP BY 1 ORDER BY 1`,
+  };
+  for (const [label, query] of Object.entries(breakdowns))
     yield* Effect.log(`${label}: ${line(yield* count(query))}`);
 });
 

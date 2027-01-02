@@ -16,7 +16,9 @@ import {
 export const backdateSeeded = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const c = sql.in(customerCodes);
-  const s = sql.in(supplierCodes);
+  /** The seed's jobs, once they are listed below, and its purchase orders. */
+  const jobs = sql`(SELECT wo_no FROM seed_jobs_bd)`;
+  const pos = sql`(SELECT po_no FROM purchase_orders WHERE supplier_code IN ${sql.in(supplierCodes)})`;
   yield* Effect.gen(function* () {
     // Sales orders: created at the order date, last touched by their last despatch.
     yield* sql`
@@ -52,26 +54,26 @@ export const backdateSeeded = Effect.gen(function* () {
     yield* sql`
       UPDATE works_orders w SET created_at = l.created_at
       FROM sales_order_lines l
-      WHERE l.id = w.sales_order_line_id AND w.wo_no IN (SELECT wo_no FROM seed_jobs_bd)
+      WHERE l.id = w.sales_order_line_id AND w.wo_no IN ${jobs}
     `;
     // A kit's component jobs are raised with its kit job.
     yield* sql`
       UPDATE works_orders c SET created_at = k.created_at
       FROM works_orders k
-      WHERE c.kit_wo_no = k.wo_no AND k.wo_no IN (SELECT wo_no FROM seed_jobs_bd)
+      WHERE c.kit_wo_no = k.wo_no AND k.wo_no IN ${jobs}
     `;
     yield* sql`
       INSERT INTO seed_jobs_bd
-      SELECT wo_no FROM works_orders WHERE kit_wo_no IN (SELECT wo_no FROM seed_jobs_bd)
+      SELECT wo_no FROM works_orders WHERE kit_wo_no IN ${jobs}
     `;
     yield* sql`
       UPDATE works_orders SET job_sheet_printed_at = least(created_at + interval '22 hours', now())
-      WHERE job_sheet_printed_at IS NOT NULL AND wo_no IN (SELECT wo_no FROM seed_jobs_bd)
+      WHERE job_sheet_printed_at IS NOT NULL AND wo_no IN ${jobs}
     `;
     yield* sql`
       UPDATE production_bookings b SET created_at = b.booked_at
       FROM job_operations o
-      WHERE o.id = b.job_operation_id AND o.wo_no IN (SELECT wo_no FROM seed_jobs_bd)
+      WHERE o.id = b.job_operation_id AND o.wo_no IN ${jobs}
     `;
     yield* sql`
       UPDATE job_operations o
@@ -80,12 +82,12 @@ export const backdateSeeded = Effect.gen(function* () {
         (SELECT max(b.booked_at) FROM production_bookings b
          JOIN job_operations o2 ON o2.id = b.job_operation_id WHERE o2.wo_no = o.wo_no),
         o.completed_at)
-      WHERE o.completed_at IS NOT NULL AND o.wo_no IN (SELECT wo_no FROM seed_jobs_bd)
+      WHERE o.completed_at IS NOT NULL AND o.wo_no IN ${jobs}
     `;
     yield* sql`
       UPDATE works_orders w
       SET completed_at = (SELECT max(o.completed_at) FROM job_operations o WHERE o.wo_no = w.wo_no)
-      WHERE w.status = 'complete' AND w.wo_no IN (SELECT wo_no FROM seed_jobs_bd)
+      WHERE w.status = 'complete' AND w.wo_no IN ${jobs}
     `;
 
     // Despatch notes and invoices: issued the next morning, posted about a week later.
@@ -134,11 +136,11 @@ export const backdateSeeded = Effect.gen(function* () {
     yield* sql`
       UPDATE purchase_orders
       SET created_at = order_date + time '09:00', updated_at = order_date + time '09:00'
-      WHERE supplier_code IN ${s}
+      WHERE supplier_code IN ${sql.in(supplierCodes)}
     `;
     yield* sql`
       UPDATE goods_receipts SET created_at = received_on + time '09:30'
-      WHERE po_no IN (SELECT po_no FROM purchase_orders WHERE supplier_code IN ${s})
+      WHERE po_no IN ${pos}
     `;
     yield* sql`
       UPDATE purchase_order_lines l
@@ -146,7 +148,7 @@ export const backdateSeeded = Effect.gen(function* () {
                           JOIN goods_receipts g ON g.grn_no = gl.grn_no
                           WHERE gl.po_line_id = l.id)
       WHERE l.completed_at IS NOT NULL
-        AND l.po_no IN (SELECT po_no FROM purchase_orders WHERE supplier_code IN ${s})
+        AND l.po_no IN ${pos}
     `;
 
     // Pallets: made by their first movement, closed by their last.
