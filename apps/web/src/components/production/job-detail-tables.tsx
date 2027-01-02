@@ -109,7 +109,7 @@ const codeCell = shows((code: string) => <Code>{code}</Code>);
 const palletCell = shows((id: number) => <Code>#{id}</Code>);
 
 /** A heading that doesn't sort. */
-const plain = <const Meta extends Partial<ColumnMeta<DataTableFeatures, RowData, unknown>>>(
+const plain = <Meta extends Partial<ColumnMeta<DataTableFeatures, RowData, unknown>>>(
   label: string,
   meta?: Meta,
 ) => ({
@@ -527,7 +527,7 @@ const receiptColumnsFor = (
     receiptHelper.accessor((r) => r.palletIds.length, {
       id: "pallets",
       ...plain("Pallets", { priority: 1, align: "right" }),
-      cell: qtyCell,
+      cell: (info) => qty(info.getValue()),
     }),
     receiptHelper.accessor((r) => r.operatorCode ?? "", {
       id: "crew",
