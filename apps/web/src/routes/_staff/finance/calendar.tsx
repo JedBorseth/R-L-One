@@ -21,7 +21,7 @@ import {
   PlusIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge as Badge, type Tone } from "@/components/app/page";
 import { Choice } from "@/components/choice";
@@ -130,8 +130,10 @@ const eventColumns: ReadonlyArray<Column<AccountingPeriodEvent>> = [
 function CalendarView({ calendar }: { readonly calendar: AccountingCalendar }) {
   const { canCall } = useAccess();
   const years = useRowDialog<AccountingYear>();
-  // The period (and the one after it) as they were when Close was pressed: if a colleague
-  // closes it meanwhile, confirming is refused instead of closing the next one too.
+  /**
+   * As it was when Close was pressed: if a colleague closes it meanwhile, confirming is refused
+   * instead of closing the next one too.
+   */
   const [closing, setClosing] = useState<AccountingCalendar | null>(null);
   // The period as it was when Reopen was pressed, for the same reason.
   const [reopening, setReopening] = useState<AccountingPeriod | null>(null);
@@ -494,24 +496,23 @@ function YearForm({
   const create = useSave(createAccountingYearMutation, [calendarKey]);
   const update = useSave(updateAccountingYearMutation, [calendarKey]);
   const save = year ? update : create;
-  // The April the account year today is in began in.
   const began = Number(todayIso().slice(0, 4)) - (todayIso().slice(5) < "04-01" ? 1 : 0);
-  const [yearNo, setYearNo] = useState(
-    String(year?.yearNo ?? (began % 100) * 100 + ((began + 1) % 100)),
-  );
-  const [structure, setStructure] = useState<AccountYearStructure>(year?.structure ?? "months");
-  const [beginsOn, setBeginsOn] = useState<string>(year?.beginsOn ?? `${began}-04-01`);
-  // The first year alone chooses it; every period is open unless the person closes some.
-  const [firstOpen, setFirstOpen] = useState("1");
+  const [opened] = useState({
+    yearNo: String(year?.yearNo ?? (began % 100) * 100 + ((began + 1) % 100)),
+    structure: year?.structure ?? ("months" as AccountYearStructure),
+    beginsOn: year?.beginsOn ?? `${began}-04-01`,
+    weeks:
+      year?.structure === "weeks" ? year.periods.map((p) => p.weeks).join(",") : FOUR_FOUR_FIVE,
+    week1Year: String(year?.week1Year ?? ""),
+    week1No: String(year?.week1No ?? ""),
+    // The first year alone chooses it; every period is open unless the person closes some.
+    firstOpen: "1",
+  });
+  const [typed, setTyped] = useState(opened);
+  const set = (patch: Partial<typeof typed>) => setTyped((now) => ({ ...now, ...patch }));
+  const { yearNo, structure, beginsOn, weeks, week1Year, week1No, firstOpen } = typed;
   const [agreed, setAgreed] = useState("");
-  const [weeks, setWeeks] = useState(
-    year?.structure === "weeks" ? year.periods.map((p) => p.weeks).join(",") : FOUR_FOUR_FIVE,
-  );
-  const [week1Year, setWeek1Year] = useState(String(year?.week1Year ?? ""));
-  const [week1No, setWeek1No] = useState(String(year?.week1No ?? ""));
-  const typed = [yearNo, structure, beginsOn, weeks, week1Year, week1No, firstOpen].join("|");
-  const [opened] = useState(typed);
-  useDirtyDialog(typed !== opened);
+  useDirtyDialog(JSON.stringify(typed) !== JSON.stringify(opened));
 
   const periodWeeks = weeks
     .split(/[\s,]+/)
@@ -567,78 +568,73 @@ function YearForm({
     onDone();
   };
 
+  const box = (
+    name: "yearNo" | "beginsOn" | "weeks" | "week1Year" | "week1No",
+    id: string,
+    label: string,
+    more?: Partial<ComponentProps<typeof LabelledInput>>,
+  ) => (
+    <LabelledInput
+      id={id}
+      label={label}
+      value={typed[name]}
+      onValue={(value) => set({ [name]: value })}
+      {...more}
+    />
+  );
+  const choice = (
+    id: string,
+    label: string,
+    value: string,
+    options: ReadonlyArray<readonly [string, string]>,
+    onChange: (value: string) => void,
+  ) => (
+    <Labelled id={id} label={label}>
+      <Choice value={value} onChange={onChange} options={options} id={id} className="w-full" />
+    </Labelled>
+  );
   return (
     <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <LabelledInput
-          id="year-no"
-          label="Account year number"
-          inputMode="numeric"
-          value={yearNo}
-          disabled={year !== null}
-          onValue={setYearNo}
-        />
-        <Labelled id="year-structure" label="Periods">
-          <Choice
-            value={structure}
-            onChange={setStructure}
-            options={[
-              ["months", "Calendar months"],
-              ["weeks", "Weeks"],
-            ]}
-            id="year-structure"
-            className="w-full"
-          />
-        </Labelled>
-        <LabelledInput
-          id="year-begins"
-          label="Begins"
-          type="date"
-          value={beginsOn}
-          onValue={setBeginsOn}
-        />
-        {opens !== undefined && (
-          <Labelled id="year-first-open" label="First open period">
-            <Choice
-              value={String(opens.periodNo)}
-              onChange={(v) => {
-                setFirstOpen(v);
-                setAgreed("");
-              }}
-              options={periods.map((p) => [String(p.periodNo), periodName(p)])}
-              id="year-first-open"
-              className="w-full"
-            />
-          </Labelled>
+        {box("yearNo", "year-no", "Account year number", {
+          inputMode: "numeric",
+          disabled: year !== null,
+        })}
+        {choice(
+          "year-structure",
+          "Periods",
+          structure,
+          [
+            ["months", "Calendar months"],
+            ["weeks", "Weeks"],
+          ],
+          (next) => set({ structure: next as AccountYearStructure }),
         )}
+        {box("beginsOn", "year-begins", "Begins", { type: "date" })}
+        {opens !== undefined &&
+          choice(
+            "year-first-open",
+            "First open period",
+            String(opens.periodNo),
+            periods.map((p) => [String(p.periodNo), periodName(p)]),
+            (next) => {
+              set({ firstOpen: next });
+              setAgreed("");
+            },
+          )}
       </div>
       {structure === "weeks" && (
         <div className="grid gap-4 sm:grid-cols-3">
-          <LabelledInput
-            id="year-weeks"
-            label="Weeks in each period"
-            className="sm:col-span-3"
-            value={weeks}
-            onValue={setWeeks}
-          >
-            <p className="text-muted-foreground text-xs">
-              {periodWeeks.length} periods, {totalWeeks} weeks in the year.
-            </p>
-          </LabelledInput>
-          <LabelledInput
-            id="year-week1-year"
-            label="Week 1: calendar year"
-            inputMode="numeric"
-            value={week1Year}
-            onValue={setWeek1Year}
-          />
-          <LabelledInput
-            id="year-week1-no"
-            label="Week 1: week number"
-            inputMode="numeric"
-            value={week1No}
-            onValue={setWeek1No}
-          />
+          {box("weeks", "year-weeks", "Weeks in each period", {
+            className: "sm:col-span-3",
+            children: (
+              <p className="text-muted-foreground text-xs">
+                {periodWeeks.length} periods, {totalWeeks} weeks in the year.
+              </p>
+            ),
+          })}
+          {box("week1Year", "year-week1-year", "Week 1: calendar year", { inputMode: "numeric" })}
+          {box("week1No", "year-week1-no", "Week 1: week number", { inputMode: "numeric" })}
         </div>
       )}
       {opens !== undefined && (

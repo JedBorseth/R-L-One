@@ -1,13 +1,12 @@
-import { useAtomValue } from "@effect/atom-react";
 import type { Flute } from "@rl-one/domain";
 import { inchesText, parseInches } from "@rl-one/domain/quoting";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { DialogHead } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
+import { useListed } from "@/components/setup/use-listed";
 import { useSharedForm } from "@/components/shared-edit";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useSave } from "@/lib/use-save";
@@ -115,7 +114,7 @@ function FluteFormBody({
   readonly onDone: () => void;
 }) {
   // Says so while it is typed; the server refuses it too.
-  const existing = AsyncResult.getOrElse(useAtomValue(flutesAtom), () => []);
+  const existing = useListed(flutesAtom);
   const save = useSave(upsertFluteMutation, [flutesKey]);
   const isNew = flute === null;
   const [defaultValues] = useState(() => valuesOf(flute ?? undefined));

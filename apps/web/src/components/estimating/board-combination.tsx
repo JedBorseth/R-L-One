@@ -17,11 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
-/**
- * A board's linerboard combination (BoardCombination.ts): one row per ply, outside liner first,
- * with its weight, paper and (mediums) flute, and a free-text line. Used on Setup › Board
- * grades, an item's Board section and a quote's "Add a board that isn't listed".
- */
+/** A board's plies, outside liner first, and a free-text line (`BoardCombination.ts`). */
 
 const selectClass =
   "border-input bg-background focus-visible:ring-ring/50 h-8 w-full rounded-md border px-2 text-sm shadow-xs outline-none focus-visible:ring-[3px]";
@@ -68,7 +64,6 @@ export function BoardCombinationEditor({
         ))}
         {c.plies.map((ply, i) => (
           <PlyRow
-            // The row is its position in the board: liners and mediums don't move.
             key={i}
             name={plyLabel(c.wall, i)}
             ply={ply}

@@ -10,9 +10,9 @@ import { formatInteger } from "@/lib/format";
 type Answer<A> = Promise<Exit.Exit<A, unknown>>;
 
 /**
- * The lines for a file. With `given` they are noted as given to accounting first and then read
- * again, so a change made in between is in the file or is shown as changed since, never neither;
- * `toCorrect` is how many of the documents changed since an earlier file.
+ * With `given` the lines are noted as given to accounting, then read again, so a change made in
+ * between is in the file or shown as changed since. `toCorrect`: how many changed since an earlier
+ * file.
  */
 export async function linesForFile<Row, Key>(
   find: () => Answer<ReadonlyArray<Row>>,
@@ -43,7 +43,6 @@ export const changedSince = (toCorrect: number, document: string, see: string) =
         description: `${toCorrect === 1 ? `One ${document}` : `${formatInteger(toCorrect)} ${document}s`} changed since an earlier file: ${see}`,
       };
 
-/** "Note these as given to accounting", with what that does (`children`). */
 export function GivenBox({
   id,
   given,

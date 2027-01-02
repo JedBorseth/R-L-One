@@ -8,7 +8,6 @@ import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { accountingCalendarAtom } from "@/rpc/finance";
 
-/** Whether a date box holds a whole day (yyyy-mm-dd). */
 export const isDay = (day: string) => /^\d{4}-\d{2}-\d{2}$/.test(day);
 
 /** The accounting calendar; null while loading, with none, and for who can't see it. */
@@ -26,8 +25,8 @@ export const inClosedPeriod = (open: AccountingPeriod | null, day: string) =>
   open !== null && isDay(day) && day < open.startsOn && day < todayIso();
 
 /**
- * Under a date field: the day typed is in a closed accounting period. The server refuses it,
- * except on a supplier's document (`supplier`), which keeps the date and counts in the open one.
+ * Under a date in a closed period. The server refuses it, except on a supplier's document
+ * (`supplier`), which counts in the open one.
  */
 export function ClosedDateNote({
   date,
@@ -69,10 +68,7 @@ export const monthsWithoutPeriod = (lastDay: string | null, days: ReadonlyArray<
         ).values(),
       ];
 
-/**
- * The year of the last of these days when next year's calendar would not reach it, so more than one
- * year is to be made; null when next year is enough.
- */
+/** The year of the last of these days when next year's calendar would not reach it, else null. */
 export const yearsNeededTo = (nextYearEnds: string | null, days: ReadonlyArray<string>) => {
   const last = days.filter(isDay).sort().at(-1);
   return nextYearEnds !== null && last !== undefined && last > nextYearEnds
@@ -81,8 +77,8 @@ export const yearsNeededTo = (nextYearEnds: string | null, days: ReadonlyArray<s
 };
 
 /**
- * Beside a document's date: no account year has been made for it yet. It can still be saved: it
- * counts in no period until the year is made, which puts it in its own.
+ * Beside a document's date: no account year has it yet, so it counts in no period until one is
+ * made.
  */
 export function NoPeriodNote({
   dates,

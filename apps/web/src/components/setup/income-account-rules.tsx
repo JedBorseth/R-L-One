@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import {
   earnsIncome,
   type IncomeAccountFor,
@@ -6,7 +5,6 @@ import {
   type ItemAccounts,
   keepsStock,
 } from "@rl-one/domain";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { useDirtyDialog } from "@/components/confirm";
@@ -22,6 +20,7 @@ import {
 import { OneLine } from "@/components/one-line";
 import { Section } from "@/components/page";
 import { ErrorMessage, QueryView } from "@/components/query-view";
+import { useListed } from "@/components/setup/use-listed";
 import { PartPicker } from "@/components/stock/part-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -267,7 +266,7 @@ function OwnAccountsForm({
 }) {
   const save = useSave(setItemAccountsAtom, [incomeAccountRulesKey]);
   const accounts = useIncomeAccounts();
-  const parts = AsyncResult.getOrElse(useAtomValue(stockPartsAtom), () => []);
+  const parts = useListed(stockPartsAtom);
   const [start] = useState({
     partId: item?.partId ?? 0,
     incomeAccount: item?.incomeAccount ?? "",

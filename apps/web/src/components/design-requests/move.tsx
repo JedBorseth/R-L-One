@@ -23,10 +23,8 @@ interface Move {
   readonly label: string;
   /** What happens, under the dialog's title; without it the button moves it at once. */
   readonly says?: string;
-  /** The note's label; it is kept as a comment. */
   readonly note?: string;
   readonly needsNote?: string;
-  /** Asks for the drawing's number too. */
   readonly cadNo?: true;
 }
 
@@ -82,7 +80,6 @@ const DONE: Move = {
 };
 const OPEN_AGAIN = [back("Open again", "What is needed now")];
 
-/** What we may do with one, the usual next step last. */
 const STAFF_MOVES: Record<DesignRequestStatus, ReadonlyArray<Move>> = {
   new: [CANCEL, HOLD, DONE],
   in_progress: [CANCEL, HOLD, DONE],
@@ -92,7 +89,6 @@ const STAFF_MOVES: Record<DesignRequestStatus, ReadonlyArray<Move>> = {
   cancelled: OPEN_AGAIN,
 };
 
-/** The buttons that move a request on: ours, or the designer's. */
 export function MoveButtons({
   request,
   as,
@@ -106,7 +102,6 @@ export function MoveButtons({
   const { requestNo, status } = request;
   const moves = (as === "staff" ? STAFF_MOVES : DESIGNER_MOVES)[status];
 
-  /** Moves it; answers what went wrong, or null. */
   const run = async (to: DesignRequestStatus, more: { note?: string; cadNo?: string } = {}) => {
     setBusy(true);
     const exit = await move({

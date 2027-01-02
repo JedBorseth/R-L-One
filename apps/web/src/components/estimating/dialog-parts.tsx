@@ -24,7 +24,6 @@ export const codeOptions = (codes: ReadonlyArray<Code>, current: string | null =
 export const blankOrFromZero = (message: string) =>
   Schema.UndefinedOr(Schema.Number.check(Schema.isGreaterThanOrEqualTo(0, { message })));
 
-/** What a style is known by: its number, in one flute. */
 export const StyleKey = {
   styleNo: Schema.String.check(
     Schema.isPattern(/^[A-Z0-9]{1,10}$/, { message: "Style numbers are 1–10 letters and digits" }),

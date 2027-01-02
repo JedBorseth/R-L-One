@@ -55,7 +55,6 @@ export function QuoteRequestDialog({
   onOpenChange,
 }: {
   readonly request?: QuoteRequest;
-  /** The customer a new one starts with. */
   readonly customerCode?: string | null;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;

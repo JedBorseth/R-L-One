@@ -1,7 +1,5 @@
-import { useAtomValue } from "@effect/atom-react";
 import type { RouteCondition, RouteJoinCondition, StyleDetail, StyleRouteOp } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -9,6 +7,7 @@ import { useDirtyDialog } from "@/components/confirm";
 import { DialogFor, DialogHead } from "@/components/dialog-parts";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { ChoiceBox, FormFrame, TextBox, TickBox } from "@/components/setup/form-parts";
+import { useListed } from "@/components/setup/use-listed";
 import { useSave } from "@/lib/use-save";
 import { cloneStyleAtom, estimatingKey, flutesAtom, setStyleRouteAtom } from "@/rpc/estimating";
 import { costCentreCodesAtom } from "@/rpc/setup";
@@ -40,8 +39,8 @@ const ConditionsForm = Schema.Struct({
 });
 
 /**
- * A style step's cost centre and the conditions a new item's design must meet for it to copy
- * the step (OrderlineBOX PCKm003da). Saves the whole route with the one step changed.
+ * A style step's cost centre and when a new item copies it (OrderlineBOX PCKm003da). Saves the
+ * whole route.
  */
 export function StyleStepDialog({
   style,
@@ -69,7 +68,7 @@ function StepForm({
   readonly onDone: () => void;
 }) {
   const save = useSave(setStyleRouteAtom, [estimatingKey]);
-  const centres = AsyncResult.getOrElse(useAtomValue(costCentreCodesAtom), () => []);
+  const centres = useListed(costCentreCodesAtom);
   const components = Math.max(style.components.length, 1);
   // The route as this step was opened, not as somebody else has changed it since.
   const [opened] = useState(style.route);
@@ -191,7 +190,7 @@ function CloneForm_({
   readonly onDone: () => void;
 }) {
   const save = useSave(cloneStyleAtom, [estimatingKey]);
-  const flutes = AsyncResult.getOrElse(useAtomValue(flutesAtom), () => []);
+  const flutes = useListed(flutesAtom);
   const navigate = useNavigate();
   const form = useAppForm({
     defaultValues: { styleNo: style.styleNo, fluteCode: "", description: style.description },

@@ -1,6 +1,5 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomSet } from "@effect/atom-react";
 import { type OutsideProcessContract, unitChoice, unitsOnce } from "@rl-one/domain";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { StatusBadge } from "@/components/app/page";
 import { Choice } from "@/components/choice";
@@ -20,6 +19,7 @@ import {
   mono,
   supplierColumn,
 } from "@/components/setup/setup-parts";
+import { useListed } from "@/components/setup/use-listed";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -155,8 +155,8 @@ function ContractForm({
   readonly setDraft: (draft: Draft) => void;
 }) {
   const save = useSave(upsertContractAtom, [contractsKey]);
-  const processes = AsyncResult.getOrElse(useAtomValue(processesAtom), () => []);
-  const units = AsyncResult.getOrElse(useAtomValue(unitsAtom), () => []);
+  const processes = useListed(processesAtom);
+  const units = useListed(unitsAtom);
   const costIn = useSupplierCurrency(draft.supplierCode);
   const [saved, setSaved] = useState<string | null>(null);
   const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });

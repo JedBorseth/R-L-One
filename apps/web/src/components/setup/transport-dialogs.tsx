@@ -1,11 +1,10 @@
-import { useAtomValue } from "@effect/atom-react";
 import type { Driver, Truck } from "@rl-one/domain";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { DialogHead } from "@/components/dialog-parts";
 import { useAppForm, useFormDirty } from "@/components/form";
+import { useListed } from "@/components/setup/use-listed";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { changedFields } from "@/lib/changed-fields";
 import { useSave } from "@/lib/use-save";
@@ -160,7 +159,7 @@ export function TruckDialog({ on, onOpenChange }: DialogProps<Truck>) {
 
 function TruckFields({ row, onDone }: FieldsProps<Truck>) {
   const save = useSave(saveTruckMutation, [transportKey]);
-  const drivers = AsyncResult.getOrElse(useAtomValue(driversAtom(false)), () => []);
+  const drivers = useListed(driversAtom(false));
   const defaultValues: typeof TruckForm.Type = {
     code: row?.code ?? "",
     name: row?.name ?? "",

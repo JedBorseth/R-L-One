@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomSet } from "@effect/atom-react";
 import type {
   IsoDate,
   PriceCurrency,
@@ -14,7 +14,6 @@ import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
@@ -28,6 +27,7 @@ import { PriceInput } from "@/components/price-input";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { column, figures, LabelledInput, supplierColumn } from "@/components/setup/setup-parts";
+import { useListed } from "@/components/setup/use-listed";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
@@ -104,9 +104,7 @@ function ChangeForm() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const access = useAccess();
-  const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []).filter(
-    (supplier) => !supplier.inactive,
-  );
+  const suppliers = useListed(suppliersAtom).filter((supplier) => !supplier.inactive);
   const previewCall = useAtomSet(previewSupplierPriceChangeLookup, { mode: "promiseExit" });
   const applyCall = useAtomSet(applySupplierPriceChangeMutation, { mode: "promiseExit" });
   const { buying } = useCadRates();
@@ -124,10 +122,14 @@ function ChangeForm() {
 
   const waits = startsOn > todayIso();
 
-  const changed = () => {
-    setPreview(null);
-    setError(null);
-  };
+  /** Keeps what was typed or chosen: the preview no longer shows what it would do. */
+  const changing =
+    <T,>(set: (next: T) => unknown) =>
+    (next: T) => {
+      void set(next);
+      setPreview(null);
+      setError(null);
+    };
 
   const input = () => {
     const amount = Number(value);
@@ -160,8 +162,7 @@ function ChangeForm() {
     const fresh = await previewCall({ payload });
     if (Exit.isFailure(fresh)) {
       setPreview(null);
-      setError(describeExit(fresh));
-      return;
+      return setError(describeExit(fresh));
     }
     setPreview(fresh.value);
     setError(
@@ -216,20 +217,16 @@ function ChangeForm() {
             value={search.supplier}
             allLabel="Choose a supplier"
             options={suppliers.map((s) => [s.code, `${s.name} (${s.code})`] as const)}
-            onChange={(supplier) => {
-              changed();
-              void navigate({ search: (prev) => ({ ...prev, supplier }), replace: true });
-            }}
+            onChange={changing((supplier: string | undefined) =>
+              navigate({ search: (prev) => ({ ...prev, supplier }), replace: true }),
+            )}
           />
           <SelectFilter
             label="Change"
             value={method}
             options={METHODS}
             allLabel="By a %"
-            onChange={(next) => {
-              setMethod(next ?? "pct");
-              changed();
-            }}
+            onChange={changing((next) => setMethod(next ?? "pct"))}
           />
           <Labelled tight id="price-change-value" label={method === "pct" ? "%" : "Per MSF"}>
             <PriceInput
@@ -239,10 +236,7 @@ function ChangeForm() {
               inputMode="decimal"
               value={value}
               placeholder={method === "pct" ? "5 or -2.5" : "3.50"}
-              onChange={(e) => {
-                setValue(e.target.value);
-                changed();
-              }}
+              onChange={changing((e) => setValue(e.target.value))}
             />
           </Labelled>
           <SelectFilter
@@ -250,10 +244,7 @@ function ChangeForm() {
             value={rounding}
             options={ROUNDING}
             allLabel="No rounding"
-            onChange={(next) => {
-              setRounding(next ?? "none");
-              changed();
-            }}
+            onChange={changing((next) => setRounding(next ?? "none"))}
           />
           <LabelledInput
             tight
@@ -262,10 +253,7 @@ function ChangeForm() {
             inputClass="w-40"
             value={gradeFilter}
             placeholder="Every grade"
-            onValue={(grades) => {
-              setGradeFilter(grades);
-              changed();
-            }}
+            onValue={changing(setGradeFilter)}
           />
           <Button data-save onClick={() => void runPreview()} disabled={pending}>
             {pending && !preview ? "Checking…" : "Preview"}
@@ -365,7 +353,7 @@ function CancelChange({ id, name }: { readonly id: number; readonly name: string
 function PastChanges() {
   const navigate = Route.useNavigate();
   const { buying } = useCadRates();
-  const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []);
+  const suppliers = useListed(suppliersAtom);
   const mayCancel = useAccess().canCall("cancelSupplierPriceChange");
   return (
     <Section title="Changes">
@@ -413,9 +401,7 @@ function PastChanges() {
                   "Grades containing",
                   (c: SupplierPriceChange) => c.gradeFilter,
                   (part) => part || "Every grade",
-                  {
-                    priority: 2,
-                  },
+                  { priority: 2 },
                 ),
                 figures("Grades", (c: SupplierPriceChange) => c.materials),
                 reasonColumn,

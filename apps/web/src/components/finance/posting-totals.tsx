@@ -85,8 +85,8 @@ const coded = (none: string) => (row: PostingTotal) =>
   );
 
 /**
- * What accounting is about to key comes to, by day, account and tax code, to check against
- * QuickBooks afterwards, and the documents to look at first (docs/finance.md, "Control totals").
+ * What to check against QuickBooks after keying, and the documents to look at first
+ * (docs/finance.md, "Control totals").
  */
 export function PostingTotalsView({
   totals,
@@ -94,7 +94,6 @@ export function PostingTotalsView({
   documentLink,
 }: {
   readonly totals: PostingTotals;
-  /** "Income account" on the sales side, "Expense account" on the suppliers'. */
   readonly accountHeading: string;
   readonly documentLink: (exception: PostingException) => ReactNode;
 }) {

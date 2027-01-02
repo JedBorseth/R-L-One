@@ -60,8 +60,8 @@ const gapText: Record<SetupGap, ReactNode> = {
 const isGst = (name: string) => /\b(GST|HST)\b/i.test(name);
 
 /**
- * Accounting setup that is still empty, of the kinds asked for (`show`), with a link to where each
- * is set. Nothing while it loads, when it is all there, or for staff who don't invoice.
+ * Accounting setup that is still empty, of the kinds in `show`. Nothing while it loads or for
+ * staff who don't invoice.
  */
 export function SetupGaps({
   show,

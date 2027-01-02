@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import {
   FLOOR_PROBLEM_TYPE_HINTS,
   FLOOR_PROBLEM_TYPE_LABELS,
@@ -9,7 +8,6 @@ import {
   type Role,
   type FloorProblemSettings as Settings,
 } from "@rl-one/domain";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { XIcon } from "lucide-react";
 import { useState } from "react";
 import { DialogButtons, DialogFor, DialogHead } from "@/components/dialog-parts";
@@ -18,6 +16,7 @@ import { describeFailure } from "@/components/production/status";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { MachineSwitches } from "@/components/setup/machine-switches";
+import { useListed } from "@/components/setup/use-listed";
 import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -140,7 +139,7 @@ function RecipientsForm({
   readonly onDone: () => void;
 }) {
   const save = useSave(setFloorProblemRecipientsAtom, floorProblemKeys, describeFailure);
-  const staff = AsyncResult.getOrElse(useAtomValue(staffDirectoryAtom), () => []);
+  const staff = useListed(staffDirectoryAtom);
   const [people, setPeople] = useState(recipients.people.map((p) => p.email));
   const [roles, setRoles] = useState<ReadonlyArray<Role>>(recipients.roles);
   const [typed, setTyped] = useState("");

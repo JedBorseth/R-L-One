@@ -36,7 +36,6 @@ const draftOf = (r: DesignRequest | undefined) => ({
 });
 type Draft = ReturnType<typeof draftOf>;
 
-/** The box in words, two to a row. */
 const BOX_FIELDS = [
   ["style", "Style", "e.g. Die cut tray", 120],
   ["insideSize", "Inside size (L × W × D)", "e.g. 12 × 9 × 4", 120],

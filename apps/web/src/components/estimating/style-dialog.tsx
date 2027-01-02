@@ -1,7 +1,5 @@
-import { useAtomValue } from "@effect/atom-react";
 import type { Style, StyleBlankLayout, StyleComponent, StyleDimsMode } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
@@ -10,6 +8,7 @@ import { useDirtyDialog } from "@/components/confirm";
 import { DialogFor, DialogHead } from "@/components/dialog-parts";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { ChoiceBox, FormFrame, NumberBox, TextBox, TickBox } from "@/components/setup/form-parts";
+import { useListed } from "@/components/setup/use-listed";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
@@ -60,8 +59,8 @@ const StyleForm = Schema.Struct({
 type EditedStyle = Style & { readonly components?: ReadonlyArray<StyleComponent> };
 
 /**
- * Add a style (`style` null; opens the new style so its route can be set) or change one. A
- * style is a style number in one flute, so those two are fixed once it exists.
+ * Adds a style (`style` null) and opens it for its route, or changes one: its number and flute are
+ * fixed.
  */
 export function StyleDialog({
   open,
@@ -90,8 +89,7 @@ function StyleFormBody({
   readonly style: EditedStyle | null;
   readonly onDone: () => void;
 }) {
-  // The style page reads its style live: keep what this form opened with, to save only what
-  // changed in it.
+  /** The style page reads it live: what this opened with, to save only what changed here. */
   const [style] = useState(live);
   const [components, setComponents] = useState<Array<ComponentRow>>(() =>
     (style?.components ?? []).map((c) => ({
@@ -110,7 +108,7 @@ function StyleFormBody({
     setComponents((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const create = useSave(createStyleAtom, [estimatingKey]);
   const update = useSave(updateStyleAtom, [estimatingKey]);
-  const flutes = AsyncResult.getOrElse(useAtomValue(flutesAtom), () => []);
+  const flutes = useListed(flutesAtom);
   const navigate = useNavigate();
   // The minimum job value is a selling price: hidden, and never sent, without prices.view.
   const seePrices = useAccess().can("prices.view");

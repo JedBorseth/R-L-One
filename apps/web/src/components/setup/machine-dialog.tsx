@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomSet } from "@effect/atom-react";
 import {
   type CreateMachineInput,
   MAX_MACHINE_ALTERNATES,
@@ -8,7 +8,6 @@ import {
 import { inchesText, parseInches } from "@rl-one/domain/quoting";
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import type * as SchemaAST from "effect/SchemaAST";
 import { PlusIcon, XIcon } from "lucide-react";
@@ -20,6 +19,7 @@ import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { LoadingRows, QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
+import { useListed } from "@/components/setup/use-listed";
 import { useSharedForm } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -322,9 +322,9 @@ function MachineFormBody({
   const create = useSave(createMachineMutation, [machinesKey]);
   const update = useSave(updateMachineMutation, [machinesKey]);
   const apply = useAtomSet(applyMachineStandardsMutation, { mode: "promiseExit" });
-  const operations = AsyncResult.getOrElse(useAtomValue(operationCodesAtom), () => []);
-  const costCentres = AsyncResult.getOrElse(useAtomValue(costCentreCodesAtom), () => []);
-  const machines = AsyncResult.getOrElse(useAtomValue(allMachinesAtom), () => []);
+  const operations = useListed(operationCodesAtom);
+  const costCentres = useListed(costCentreCodesAtom);
+  const machines = useListed(allMachinesAtom);
   const access = useAccess();
   const seeCosts = access.can("costs.view");
   const canRecost = access.canCall("previewSpecRecost");

@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import {
   type BoardCombination,
   type BoardType,
@@ -12,7 +11,6 @@ import {
   wallOfFlute,
 } from "@rl-one/domain";
 import { useStore } from "@tanstack/react-form";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -20,6 +18,7 @@ import { useDirtyDialog } from "@/components/confirm";
 import { DialogFor, DialogHead } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { ChoiceBox, FormFrame, NumberBox, TextBox, TickBox } from "@/components/setup/form-parts";
+import { useListed } from "@/components/setup/use-listed";
 import { useSharedEdit } from "@/components/shared-edit";
 import { useSave } from "@/lib/use-save";
 import {
@@ -50,10 +49,8 @@ const MaterialForm = Schema.Struct({
 });
 
 /**
- * Add a board grade (`material` null) or change one: its name, flute, test (ECT or Mullen
- * burst), description, weight, linerboard combination (printed on its board POs) and whether
- * quotes and purchase orders still offer it. A new
- * grade can start from one of rl-erp's standard tests, which names it as OrderlineBOX does.
+ * Adds a board grade (`material` null), which can start from one of rl-erp's tests, or changes
+ * one.
  */
 export function MaterialDialog({
   open,
@@ -87,7 +84,6 @@ const valuesOf = (material: Pick<Material, keyof Material> | null) => ({
   combination: (material?.boardCombination ?? null) as BoardCombination | null,
 });
 
-/** What both add and change send. */
 const fieldsOf = (value: ReturnType<typeof valuesOf>) => ({
   grade: value.grade.trim(),
   fluteCode: value.fluteCode === NONE ? null : value.fluteCode,
@@ -100,7 +96,6 @@ const fieldsOf = (value: ReturnType<typeof valuesOf>) => ({
   active: value.active,
 });
 
-/** A box's value as words, "" for a blank one. */
 const text = (value: string | number | undefined) => String(value ?? "");
 
 /** Stands for the record while the form adds one: nobody else can have it open. */
@@ -115,13 +110,9 @@ function MaterialFormBody({
 }) {
   const create = useSave(createMaterialAtom, [estimatingKey]);
   const update = useSave(updateMaterialAtom, [estimatingKey]);
-  const flutes = AsyncResult.getOrElse(useAtomValue(flutesAtom), () => []);
-  // The grade as it stands, not as the list had it when this was opened, so that what somebody
-  // else saves meanwhile comes in.
-  const grades = AsyncResult.getOrElse(
-    useAtomValue(materialsAtom({ includeInactive: true })),
-    () => [],
-  );
+  const flutes = useListed(flutesAtom);
+  /** As it stands now, so that what somebody else saves meanwhile comes in. */
+  const grades = useListed(materialsAtom({ includeInactive: true }));
   const live = material && (grades.find((g) => g.id === material.id) ?? material);
   const [combination, setCombination] = useState<BoardCombination | null>(
     material?.boardCombination ?? null,

@@ -30,6 +30,7 @@ import {
   RequiredPoWarning,
 } from "@/components/orders/po-warnings";
 import { DetailPageSkeleton, QueryView } from "@/components/query-view";
+import { whenBy } from "@/components/quote-requests/request-parts";
 import { QuoteTypePicker } from "@/components/quotes/type-picker";
 import { LabelledInput } from "@/components/setup/setup-parts";
 import { StatusBadge } from "@/components/status-badge";
@@ -56,11 +57,7 @@ export const Route = createFileRoute("/_staff/customer-requests/$id")({
 
 const REPLY_MAX = 1000;
 
-/**
- * One customer request (OrderlineBOX PCKt022r / PCKt023r): what the customer asked for and
- * who asked. Staff turn it into a quote or an order, under the normal rules, or decline it;
- * the customer reads the outcome and the reply on their page.
- */
+/** OrderlineBOX PCKt022r / PCKt023r. The customer reads the outcome and the reply on their page. */
 function CustomerRequestPage() {
   const { id } = Route.useParams();
   const title = `Customer request ${id}`;
@@ -147,7 +144,7 @@ function RequestView({ request: r }: { readonly request: CustomerRequest }) {
         <Panel title="Decision">
           <DetailList
             items={[
-              ["Decided", `${dateTime(r.decidedAt)}${r.decidedBy ? ` by ${r.decidedBy}` : ""}`],
+              ["Decided", whenBy(r.decidedAt, r.decidedBy)],
               [
                 "Became",
                 r.quoteNo !== null ? (
@@ -214,10 +211,7 @@ interface DecisionDialog {
   readonly onOpenChange: (open: boolean) => void;
 }
 
-/**
- * Decides a request and answers with the number of what it made (`madeNo`), or null when it was
- * refused, which it says under `failed`.
- */
+/** Answers the number of what it made, or null when refused, which it says under `failed`. */
 function useDecision<Payload, E>(
   atom: Atom.AtomResultFn<
     { readonly payload: Payload; readonly reactivityKeys?: ReadonlyArray<unknown> | undefined },
@@ -240,7 +234,6 @@ function useDecision<Payload, E>(
   return { pending, run };
 }
 
-/** The reply to send along, left out when there is none. */
 const replyOf = (reply: string) => (reply.trim() ? { reply: reply.trim() } : {});
 
 function ReplyField({

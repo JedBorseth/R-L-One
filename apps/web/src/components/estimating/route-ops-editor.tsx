@@ -9,6 +9,7 @@ import { condensedTable } from "@/components/data-table/condensed";
 import { insertSeq } from "@/components/production/route-editor";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { Refusal } from "@/components/refusal";
+import { useListed } from "@/components/setup/use-listed";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -25,7 +26,6 @@ import { outsideProcessesAtom } from "@/rpc/outwork";
 import { machinesAtom } from "@/rpc/production";
 import { codeName, NONE, refused } from "./dialog-parts";
 
-/** The step takes its machine's standard operation. */
 const MACHINE_DEFAULT = "_machine";
 
 export interface Row {
@@ -47,7 +47,6 @@ export interface Row {
 
 /** What a step holds that the editor does not show: a style step's conditions, an item's piece. */
 export type RouteOpExtras = Partial<StyleRouteOpInput> & Pick<SpecRouteOpInput, "piece">;
-/** A step to save. */
 export type RouteOpToSave = StyleRouteOpInput & Pick<SpecRouteOpInput, "piece">;
 
 let nextKey = 1;
@@ -60,7 +59,6 @@ const STANDARD = {
   operators: undefined,
 };
 
-/** A saved step, as a style's or a spec's route returns it. */
 export type RouteOp = Pick<
   StyleRouteOp,
   | "seq"
@@ -72,7 +70,6 @@ export type RouteOp = Pick<
   | "outsideProcessCode"
 >;
 
-/** Editor rows for saved steps, in sequence order. */
 export const rowsOf = <O extends RouteOp>(
   route: ReadonlyArray<O>,
   carry?: (op: O) => RouteOpExtras,
@@ -97,7 +94,6 @@ const wholeOrBlank = (value: number | undefined) =>
 /** The route to save, or a sentence saying what is wrong with it. */
 export function routeToSave(
   rows: ReadonlyArray<Row>,
-  /** The machine's own run speed; 0 or undefined when it has none. */
   speedOf: (machineCode: string) => number | undefined,
 ): { ok: true; route: Array<RouteOpToSave> } | { ok: false; message: string } {
   const seen = new Set<number>();
@@ -141,11 +137,7 @@ export function routeToSave(
 
 const numberValue = (value: string) => (value === "" ? undefined : Number(value));
 
-/**
- * Edits a route: the machines a job goes through, in sequence order. Setup, speed and crew
- * left blank take the machine's standard. Used for a style's standard route and a spec's
- * route; `onSave` sends it and answers with the server's refusal, or null when saved.
- */
+/** Edits a style's or a spec's route. `onSave` answers the server's refusal, or null when saved. */
 export function RouteOpsEditor<O extends RouteOp = RouteOp>({
   route,
   onSave,
@@ -166,8 +158,8 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
   readonly tools?: (replace: (route: ReadonlyArray<RouteOp>) => void) => ReactNode;
 }) {
   const machinesResult = useAtomValue(machinesAtom);
-  const operationCodes = AsyncResult.getOrElse(useAtomValue(operationCodesAtom), () => []);
-  const processes = AsyncResult.getOrElse(useAtomValue(outsideProcessesAtom), () => []);
+  const operationCodes = useListed(operationCodesAtom);
+  const processes = useListed(outsideProcessesAtom);
   const [rows, setRows] = useState<Array<Row>>(() => rowsOf(route, carry));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -183,7 +175,6 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
   }, [machinesResult]);
   const byCode = useMemo(() => new Map(machines.map((m) => [m.code, m])), [machines]);
 
-  /** The codes to choose from after `first`, with the one a step has when it is no longer there. */
   const choices = (
     codes: ReadonlyArray<{ readonly code: string; readonly description: string }>,
     current: string,

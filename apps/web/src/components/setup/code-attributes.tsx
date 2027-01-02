@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import {
   kgToLb,
   lbToKg,
@@ -12,13 +11,13 @@ import {
 import { quoteChargeKinds } from "@rl-one/domain/literals";
 import { ClientOnly } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { PlusIcon, XIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { Choice } from "@/components/choice";
 import { Labelled } from "@/components/field-box";
 import { LabelledInput } from "@/components/setup/setup-parts";
+import { useListed } from "@/components/setup/use-listed";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -763,7 +762,7 @@ const NO_CODE = "__none";
 
 function CodeSelect({ id, atom, none, name, value: draft, set }: CodeBoxProps) {
   const value = draft[name];
-  const listed = AsyncResult.getOrElse(useAtomValue(atom), () => []);
+  const listed = useListed(atom);
   const ofUnits = atom === unitCodesAtom;
   const codes = ofUnits ? unitsOnce(listed, value) : listed;
   const nameOf = (c: { readonly code: string; readonly description?: string }) =>

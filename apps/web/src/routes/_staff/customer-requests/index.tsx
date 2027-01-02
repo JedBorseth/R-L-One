@@ -116,8 +116,8 @@ const columns: ReadonlyArray<Column<CustomerRequest>> = [
 ];
 
 /**
- * Customer quote and order requests (OrderlineBOX PCKt022 and PCKt023): what customers asked
- * for through their status link, newest first. A request opens to accept or decline it.
+ * OrderlineBOX PCKt022 and PCKt023: what customers asked for through their status link, newest
+ * first.
  */
 function CustomerRequestsPage() {
   const search = Route.useSearch();

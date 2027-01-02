@@ -1,6 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
 import { boardGradeName, boardTestOptionLabel, boardTestsFor, wallOfFlute } from "@rl-one/domain";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
@@ -8,6 +6,7 @@ import { useSavingDialog } from "@/components/confirm";
 import { DialogButtons, DialogFor, DialogHead } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
+import { useListed } from "@/components/setup/use-listed";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useSave } from "@/lib/use-save";
@@ -20,10 +19,8 @@ import {
 import { codeName } from "./dialog-parts";
 
 /**
- * Add the grades RL quotes from (rl-erp's price books: 20 to 62 ECT and 125# to 275# single
- * wall, 42 to 82 ECT and 200# to 400# double wall) in one flute at once, named as OrderlineBOX
- * names them ("ECT 32 C"), each with its ECT or burst test. Grades already set up are shown
- * and left alone.
+ * Adds the grades RL quotes from (rl-erp's price books) in one flute at once, named as
+ * OrderlineBOX names them ("ECT 32 C").
  */
 export function StandardGradesDialog({
   open,
@@ -41,11 +38,8 @@ export function StandardGradesDialog({
 
 function StandardGradesBody({ onDone }: { readonly onDone: () => void }) {
   const save = useSave(addStandardMaterialsAtom, [estimatingKey]);
-  const flutes = AsyncResult.getOrElse(useAtomValue(flutesAtom), () => []);
-  const existing = AsyncResult.getOrElse(
-    useAtomValue(materialsAtom({ includeInactive: true })),
-    () => [],
-  );
+  const flutes = useListed(flutesAtom);
+  const existing = useListed(materialsAtom({ includeInactive: true }));
   const [flute, setFlute] = useState("");
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   useSavingDialog(save.busy);

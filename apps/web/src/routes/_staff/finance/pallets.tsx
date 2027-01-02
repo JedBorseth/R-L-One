@@ -42,7 +42,6 @@ export const Route = createFileRoute("/_staff/finance/pallets")({
   component: CustomerPalletsPage,
 });
 
-/** The customer of a row: their code and name. */
 const codeColumn = column(
   "Code",
   (row: { readonly customerCode: string }) => row.customerCode,
@@ -77,10 +76,7 @@ const dueText = (due: PalletCreditDue) =>
     due.price === null ? "" : ` at ${formatMoneyIn(due.price, due)}`
   } from invoice ${due.invoiceNo}`;
 
-/**
- * Empty pallets drivers collected, for accounts to credit or say why not, and each customer's
- * balance (docs/empty-pallets.md, "Pallets collected from customers").
- */
+/** docs/empty-pallets.md, "Pallets collected from customers". */
 function CustomerPalletsPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();

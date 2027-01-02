@@ -11,13 +11,13 @@ import * as Exit from "effect/Exit";
 import { useState } from "react";
 import { Choice } from "@/components/choice";
 import { ConfirmDialog } from "@/components/confirm";
-import { type Column, DataTable } from "@/components/data-table";
+import type { Column } from "@/components/data-table";
 import { submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
-import { ErrorMessage, QueryView } from "@/components/query-view";
+import { ErrorMessage } from "@/components/query-view";
 import {
   type AttributeDraft,
   AttributeFields,
@@ -29,9 +29,16 @@ import {
 import { IncomeAccountRules } from "@/components/setup/income-account-rules";
 import { OperatorAccounts } from "@/components/setup/operator-accounts";
 import { OutsideProcessContracts } from "@/components/setup/outside-process-contracts";
-import { LabelledInput } from "@/components/setup/setup-parts";
+import {
+  buttonsColumn,
+  column,
+  figures,
+  LabelledInput,
+  ListOf,
+  mono,
+  statusColumn,
+} from "@/components/setup/setup-parts";
 import { StaffInput } from "@/components/staff-input";
-import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -151,54 +158,35 @@ function CodesPage() {
   );
 
   const columns: ReadonlyArray<Column<ReferenceCode>> = [
-    {
-      header: "Code",
-      cell: (c) => <span className="font-mono">{c.code}</span>,
-      sort: (c) => c.code,
-    },
+    column("Code", (c) => c.code, mono),
     kind === NOTE_KIND
-      ? {
-          header: "Note text",
-          cell: (c) => <span className="whitespace-pre-line">{c.description || "—"}</span>,
-          sort: (c) => c.description,
-        }
-      : {
-          header: "Description",
-          cell: (c) => <OneLine className="max-w-80">{c.description}</OneLine>,
-          sort: (c) => c.description,
-        },
-    {
-      header: "Details",
-      cell: (c) => (
-        <OneLine className="text-muted-foreground max-w-md text-xs">
-          {describeAttributes(c.kind, c.attributes)}
-        </OneLine>
-      ),
-      sort: (c) => describeAttributes(c.kind, c.attributes),
-    },
-    { header: "Sort", cell: (c) => c.sortOrder, numeric: true, sort: (c) => c.sortOrder },
-    {
-      header: "Status",
-      cell: (c) => <StatusBadge status={c.active ? "live" : "inactive"} />,
-      sort: (c) => (c.active ? 0 : 1),
-    },
-    ...(canEdit || canRetire
-      ? [
-          {
-            header: "",
-            cell: (c: ReferenceCode) => (
-              <div className="flex justify-end gap-2">
-                {canEdit && (
-                  <Button variant="outline" size="sm" onClick={() => edit(c)}>
-                    Edit
-                  </Button>
-                )}
-                {canRetire && <ActiveButton code={c} />}
-              </div>
-            ),
-          },
-        ]
-      : []),
+      ? column(
+          "Note text",
+          (c) => c.description,
+          (note) => <span className="whitespace-pre-line">{note || "—"}</span>,
+        )
+      : column(
+          "Description",
+          (c) => c.description,
+          (description) => <OneLine className="max-w-80">{description}</OneLine>,
+        ),
+    column(
+      "Details",
+      (c) => describeAttributes(c.kind, c.attributes),
+      (details) => <OneLine className="text-muted-foreground max-w-md text-xs">{details}</OneLine>,
+    ),
+    figures("Sort", (c) => c.sortOrder, String),
+    statusColumn,
+    ...buttonsColumn<ReferenceCode>(canEdit || canRetire, (c) => (
+      <>
+        {canEdit && (
+          <Button variant="outline" size="sm" onClick={() => edit(c)}>
+            Edit
+          </Button>
+        )}
+        {canRetire && <ActiveButton code={c} />}
+      </>
+    )),
   ];
 
   return (
@@ -232,17 +220,13 @@ function CodesPage() {
         </div>
       )}
       <Section title={kindLabels[kind]}>
-        <QueryView atom={atom}>
-          {(codes) => (
-            <DataTable
-              rows={codes}
-              columns={columns}
-              rowKey={(c) => c.code}
-              onRowClick={canEdit ? edit : undefined}
-              empty="No codes in this table yet."
-            />
-          )}
-        </QueryView>
+        <ListOf
+          atom={atom}
+          columns={columns}
+          rowKey={(c) => c.code}
+          onEdit={canEdit && edit}
+          empty="No codes in this table yet."
+        />
       </Section>
       {kind === "operator" && <OperatorAccounts />}
       {kind === "income_account" && <IncomeAccountRules />}

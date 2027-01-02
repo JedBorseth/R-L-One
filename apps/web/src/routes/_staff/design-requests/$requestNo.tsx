@@ -88,8 +88,10 @@ function RequestView({ request: r }: { readonly request: DesignRequest }) {
     >
       {mayEdit && <DesignRequestDialog request={r} open={editing} onOpenChange={setEditing} />}
       {outside ? (
-        // The designer's whole page: what is wanted, its files and the conversation, in view at
-        // once. The tabs beside them (History, Watch) are for staff.
+        /**
+         * The designer's whole page, in view at once. The tabs beside them (History, Watch) are
+         * for staff.
+         */
         <>
           {details}
           <RecordFiles

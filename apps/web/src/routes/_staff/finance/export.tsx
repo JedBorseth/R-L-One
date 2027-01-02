@@ -30,8 +30,7 @@ export const Route = createFileRoute("/_staff/finance/export")({ component: Expo
 type DateUsed = "invoice" | "posting";
 
 /**
- * PCKs013 Export Invoice Details: a CSV of issued and posted invoices and credit notes, one row
- * per line, by invoice date or posting date.
+ * PCKs013 Export Invoice Details: issued and posted invoices and credit notes, one row per line.
  */
 function ExportPage() {
   const run = useAtomSet(exportInvoiceLinesLookup, { mode: "promiseExit" });
@@ -54,7 +53,6 @@ function ExportPage() {
   /** The dates the control totals below are of; null until asked for. */
   const [totalled, setTotalled] = useState<InvoiceExportPayload | null>(null);
 
-  /** What the form asks for, or null with what is wrong now on show. */
   const asked = (): InvoiceExportPayload | null => {
     setError(null);
     if (!isDay(from) || !isDay(to)) {

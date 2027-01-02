@@ -47,7 +47,6 @@ export function RequestPage<T, E>({
 export const whenBy = (at: Date | null, by: string | null) =>
   `${dateTime(at)}${by ? ` by ${by}` : ""}`;
 
-/** A request's long text, its lines kept. */
 export const longText = (words: string) => (
   <span className="whitespace-pre-line">{text(words)}</span>
 );
@@ -65,7 +64,6 @@ export const forWhom = (
     </span>
   );
 
-/** `InputField` for a longer text. */
 export function AreaField({
   label,
   id,
@@ -102,7 +100,6 @@ export function RequestFrame({
   readonly about: ReactNode;
   readonly busy: boolean;
   readonly save: Pick<Save<never, unknown>, "error" | "refuse">;
-  /** What the saving button says. */
   readonly label: string;
   readonly onSave: () => unknown;
   readonly children: ReactNode;

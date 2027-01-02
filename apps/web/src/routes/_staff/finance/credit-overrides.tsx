@@ -54,9 +54,8 @@ const KINDS: Record<CreditOverrideKind, string> = {
 };
 
 /**
- * PCKs017 Override Credit Check: an account on stop gets one order or one despatch through,
- * with the reason kept. Checking balances against the credit limit waits on accounting's
- * figures (go-live questionnaire A15).
+ * PCKs017. Checking balances against the credit limit waits on accounting's figures (go-live
+ * questionnaire A15).
  */
 function CreditOverridesPage() {
   const search = Route.useSearch();
@@ -243,7 +242,6 @@ function AddOverrideForm({
     <form noValidate className="grid grid-cols-1 gap-4" onSubmit={submits(submit)}>
       {/* Customer has the dialog's width, so its name shows beside the code; a longer one is cut short. */}
       <Labelled id="override-customer" label="Customer" className="grid-cols-1">
-        {/* Found by name or code, as the old screen's customer search does (PCKs017). */}
         <CustomerPicker
           id="override-customer"
           value={customerCode || null}

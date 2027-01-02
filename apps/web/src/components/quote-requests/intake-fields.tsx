@@ -4,7 +4,6 @@ import { Choice } from "@/components/choice";
 import { FieldBox, InputField } from "@/components/field-box";
 import { readTyped } from "@/lib/typed-number";
 
-/** The intake as typed: a text box each. */
 export type IntakeDraft = { readonly [K in keyof Required<QuoteIntake>]: string };
 
 const SIZES: ReadonlyArray<string> = ["length", "width", "depth"];

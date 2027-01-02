@@ -1,6 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
 import { type BoardSupplierRule, materialOptionLabel } from "@rl-one/domain";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Trash2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +9,7 @@ import { DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { LabelledInput, useConfirmed } from "@/components/setup/setup-parts";
+import { useListed } from "@/components/setup/use-listed";
 import { parseSixteenths, sixteenthsText } from "@/components/specs/spec-format";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
@@ -26,10 +25,7 @@ import {
 } from "@/rpc/estimating";
 import { suppliersAtom } from "@/rpc/suppliers";
 
-/**
- * Who board of a grade is bought from first (Setup > Board grades > Preferred suppliers), for
- * every sheet or a size range. Only suppliers with a price for the grade can be chosen.
- */
+/** Who board of a grade is bought from first. Only suppliers with a price for it can be chosen. */
 export function BoardSupplierRuleDialog({
   open,
   rule,
@@ -92,18 +88,10 @@ function RuleForm({
   );
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
 
-  const materials = AsyncResult.getOrElse(useAtomValue(materialsAtom({})), () => []);
+  const materials = useListed(materialsAtom({}));
   const grade = Number(form.grade);
-  const prices =
-    AsyncResult.getOrElse(
-      useAtomValue(queryIf(grade > 0, () => supplierMaterialsAtom({ materialId: grade }))),
-      () => null,
-    ) ?? [];
-  const suppliers =
-    AsyncResult.getOrElse(
-      useAtomValue(queryIf(canCall("pageSuppliers"), () => suppliersAtom)),
-      () => null,
-    ) ?? [];
+  const prices = useListed(queryIf(grade > 0, () => supplierMaterialsAtom({ materialId: grade })));
+  const suppliers = useListed(queryIf(canCall("pageSuppliers"), () => suppliersAtom));
   const nameOf = (code: string) => suppliers.find((s) => s.code === code)?.name;
   const sellers = [
     ...new Set([

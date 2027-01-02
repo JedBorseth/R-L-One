@@ -1,11 +1,9 @@
-import { useAtomValue } from "@effect/atom-react";
 import {
   LIST_PAGE_SIZES,
   type ListPageSize,
   type StaffMember,
   type StaffPreferences,
 } from "@rl-one/domain";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
@@ -13,6 +11,7 @@ import { DialogButtons, DialogFor, DialogHead } from "@/components/dialog-parts"
 import { Labelled } from "@/components/field-box";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
+import { useListed } from "@/components/setup/use-listed";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useSave } from "@/lib/use-save";
 import { setStaffPreferencesMutation, staffKey, staffPreferencesAtom } from "@/rpc/access";
@@ -71,7 +70,7 @@ function CodeChoice({
   readonly onChange: (value: string) => void;
   readonly hint?: string;
 }) {
-  const codes = AsyncResult.getOrElse(useAtomValue(atom), () => []);
+  const codes = useListed(atom);
   const known = codes.some((c) => c.code === value);
   return (
     <Labelled id={id} label={label}>

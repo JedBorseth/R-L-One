@@ -22,9 +22,8 @@ import {
 import { changedSince, GivenBox, linesForFile } from "./export-parts";
 
 /**
- * Supplier invoices as a CSV file for accounting, one row per line with its invoice's values,
- * the counterpart of the sales invoice export (`invoice-export.ts`). A credit note counts below
- * zero. A plain file: RL One sends nothing to QuickBooks (docs/finance.md).
+ * A row for each line, as `invoice-export.ts` has for sales. A plain file: RL One sends nothing to
+ * QuickBooks (docs/finance.md).
  */
 const COLUMNS: ReadonlyArray<CsvColumn<PurchaseInvoiceExportRow>> = [
   { header: "Invoice No", value: (r) => r.invoiceNo },
@@ -68,8 +67,8 @@ export const downloadSupplierInvoiceLines = (
 ) => downloadCsv(filename, csvOf(COLUMNS, rows));
 
 /**
- * "Export CSV" on Supplier invoices: every line of the invoices the filters match. Whoever may
- * post them is asked whether the file is for accounting, as Invoice export asks.
+ * Whoever may post the invoices is asked whether the file is for accounting, as Invoice export
+ * asks.
  */
 export function ExportSupplierInvoicesButton({
   filter,

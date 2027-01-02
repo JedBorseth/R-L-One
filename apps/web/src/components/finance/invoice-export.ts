@@ -2,12 +2,9 @@ import type { InvoiceExportRow } from "@rl-one/domain";
 import { type CsvColumn, csvOf, downloadCsv } from "@/lib/csv";
 
 /**
- * PCKs013 Export Invoice Details as a CSV file: one row per invoice line with its header's
- * values. Credit notes count negative. Accounting imports or keys it; what QuickBooks should
- * receive is still open (go-live questionnaire A3, A4), so this is a plain file. After the
- * invoice's tax total comes one column per tax the file's invoices were charged ("Invoice
- * GST", "Invoice PST"), split as the printed invoice splits it. Each line names the income
- * account it is charged to (Setup > Codes), which accounting keys it to in QuickBooks.
+ * PCKs013 Export Invoice Details: a row for each invoice line with its invoice's values. Credit
+ * notes count negative. What QuickBooks should receive is still open (go-live questionnaire A3,
+ * A4), so this is a plain file.
  */
 const COLUMNS: ReadonlyArray<CsvColumn<InvoiceExportRow>> = [
   { header: "Invoice No", value: (r) => r.invoiceNo },

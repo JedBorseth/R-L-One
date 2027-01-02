@@ -1,12 +1,11 @@
-import { useAtomValue } from "@effect/atom-react";
 import type { OperatorAccount, ReferenceCode } from "@rl-one/domain";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { submits } from "@/components/dialog-parts";
 import { Section } from "@/components/page";
 import { ErrorMessage, QueryView } from "@/components/query-view";
 import { column, mono } from "@/components/setup/setup-parts";
+import { useListed } from "@/components/setup/use-listed";
 import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -28,7 +27,7 @@ export function OperatorAccounts() {
 
 function Operators({ links }: { readonly links: ReadonlyArray<OperatorAccount> }) {
   const { canCall } = useAccess();
-  const operators = AsyncResult.getOrElse(useAtomValue(operatorsAtom), () => []);
+  const operators = useListed(operatorsAtom);
   const columns: ReadonlyArray<Column<ReferenceCode>> = [
     column("Code", (o) => o.code, mono),
     column("Operator", (o) => o.description),
