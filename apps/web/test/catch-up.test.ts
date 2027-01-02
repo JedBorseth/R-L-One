@@ -263,7 +263,7 @@ describe.each(screens)("the %s screen left open", (name) => {
   it.each(["pointerdown", "keydown"])(
     "asks at the first %s after a long idle spell",
     async (type) => {
-      // A barcode scanner's listener got there first and lets nothing past it (`useScanner`).
+      // A barcode scanner's listener got there first and lets nothing past it (`lib/scans.ts`).
       world.window.addEventListener(type, (event) => event.stopPropagation(), { capture: true });
       const touch = () => void world.window.dispatchEvent(new Event(type));
       const screen = await open(name);

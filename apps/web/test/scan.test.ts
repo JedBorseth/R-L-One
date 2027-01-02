@@ -1,33 +1,46 @@
 import { describe, expect, it } from "vitest";
-import { parseJobNumber, scanBuffer } from "../src/lib/scan.ts";
+import { parseJobNumber, type Scan, scanBurst } from "../src/lib/scan.ts";
 
-const press = (buffer: ReturnType<typeof scanBuffer>, keys: string, from: number, gap: number) =>
-  [...keys].map((key, i) => buffer(key === "\n" ? "Enter" : key, from + i * gap)).at(-1);
+const press = (
+  burst: ReturnType<typeof scanBurst>,
+  keys: string,
+  from: number,
+  gap: number,
+): Scan | null =>
+  [...keys].map((key, i) => burst.key(key === "\n" ? "Enter" : key, from + i * gap)).at(-1)?.scan ??
+  null;
 
 describe("barcode scans", () => {
-  it("reads a burst of keys ended by Enter", () => {
-    const buffer = scanBuffer();
-    expect(press(buffer, "30014601\n", 1000, 5)).toBe("30014601");
-    expect(press(buffer, "10001\n", 1500, 5)).toBe("10001");
-    // The next scan starts clean.
-    expect(press(buffer, "1000042\n", 2000, 5)).toBe("1000042");
+  it("reads a burst of keys ended by Enter, and starts the next one clean", () => {
+    const burst = scanBurst();
+    expect(press(burst, "30014601\n", 1000, 5)).toEqual({ code: "30014601", widest: 5 });
+    expect(press(burst, "10001\n", 1046, 5)?.code).toBe("10001");
+    // A location's label, in capitals: the scanner holds Shift for them.
+    burst.key("Shift", 2000);
+    burst.key("G", 2003);
+    burst.key("Shift", 2006);
+    burst.key("L", 2009);
+    expect(burst.key("Enter", 2014).scan).toEqual({ code: "GL", widest: 6 });
   });
 
-  it("ignores keys pressed by hand, a lone Enter and modifier keys", () => {
-    const buffer = scanBuffer();
-    expect(press(buffer, "30014601\n", 1000, 200)).toBeNull();
-    expect(buffer("Enter", 9000)).toBeNull();
-    buffer("3", 10_000);
-    press(buffer, "1000042", 11_000, 5);
-    buffer("Shift", 11_040);
-    expect(buffer("Enter", 11_045)).toBe("1000042");
+  it("is no scan typed by hand, by a lone Enter, or after another key", () => {
+    const burst = scanBurst();
+    expect(press(burst, "30014601\n", 1000, 120)).toBeNull();
+    expect(burst.key("Enter", 9000).scan).toBeNull();
+    expect(press(burst, "7\n", 10_000, 5)).toBeNull();
+    press(burst, "1000", 11_000, 5);
+    burst.key("Backspace", 11_020);
+    expect(burst.key("Enter", 11_025).scan).toBeNull();
+    // A stray key before it is not part of it.
+    burst.key("3", 12_000);
+    expect(press(burst, "1000042\n", 12_200, 5)?.code).toBe("1000042");
   });
 
-  it("takes no notice of a key press without a key, as autofill fires", () => {
-    const buffer = scanBuffer();
-    press(buffer, "1000", 1000, 5);
-    expect(buffer(undefined, 1020)).toBeNull();
-    expect(press(buffer, "042\n", 1025, 5)).toBe("1000042");
+  it("says where a burst began, and how slow it was", () => {
+    const burst = scanBurst();
+    expect([..."12"].map((key, i) => burst.key(key, 1000 + i * 60).began)).toEqual([true, false]);
+    // Quick typing in a box comes near it: what hears it asks for less there.
+    expect(burst.key("Enter", 1130).scan).toEqual({ code: "12", widest: 70 });
   });
 
   it("takes a job number however it is written, and nothing else", () => {

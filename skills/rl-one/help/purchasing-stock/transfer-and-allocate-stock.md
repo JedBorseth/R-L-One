@@ -18,11 +18,11 @@ Moves free stock off one pallet onto a new pallet of another part of the same ki
 version of the item, or the same box under another customer's part number.
 
 1. Click **Transfer**.
-2. **From pallet**: choose one (only free pallets are offered).
+2. **From pallet**: choose one (only free pallets are offered), or scan its load tag.
 3. **Quantity**: up to what is on the pallet.
 4. **To part**: the part to move it to.
 5. Optional: **Pallet reference** (printed on the new pallet; blank shows where it came from),
-   **To location**, **To warehouse** (blank = same as the pallet).
+   **To location** (or scan its label), **To warehouse** (blank = same as the pallet).
 6. Click **Transfer**.
 
 "Every pallet of this part is allocated to a job" means there is no free stock to move.

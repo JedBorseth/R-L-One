@@ -25,6 +25,7 @@ has the button only on a PO that delivers to the customer
 2. Type the **Supplier advice note** (the delivery note number) and **Received on** (today by
    default; a date still to come is refused). **Put in** is the location the pallets go to: it
    starts on your own default, else the main one. It isn't asked for board, which has no location.
+   Scanning a location's label picks it, whichever box the cursor is in.
    Pallets that end up in different places are [moved](finished-stock.md#move-a-pallet) afterwards.
 3. For each line that arrived, type the quantity received. Every line starts blank; leave the
    ones that didn't come that way. If the whole order came, press **Receive all**: it fills in

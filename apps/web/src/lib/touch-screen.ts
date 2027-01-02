@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { hearScans } from "@/lib/scans";
 
 /**
  * The screens used with a finger or a scanner: the shop floor's tablet, the forklift's, the driver's
@@ -15,12 +16,17 @@ export const SCAN_TARGET = "[data-scan-target]";
 const MARK = "data-touch-screen";
 let open = 0;
 
-/** Marks the page a touch screen while the component is on it: its dialogs open outside it. */
+/**
+ * Marks the page a touch screen while the component is on it: its dialogs open outside it. A scan is
+ * never typed into a number there, and no button is pressed by a key nobody meant (`lib/scans.ts`).
+ */
 export function useTouchScreen() {
   useEffect(() => {
     open += 1;
     document.documentElement.setAttribute(MARK, "");
+    const stop = hearScans();
     return () => {
+      stop();
       open -= 1;
       if (open === 0) document.documentElement.removeAttribute(MARK);
     };
@@ -30,16 +36,9 @@ export function useTouchScreen() {
 export const isTouchScreen = () => document.documentElement.hasAttribute(MARK);
 
 /**
- * Where a dialog on a touch screen opens: at the box scans go into. Else never in a box: on a phone
- * the keyboard would cover what there is to press, and a job sheet scanned would be typed there. One
- * with boxes (`typing`) then has no focus but its own; one of buttons only starts at its main one.
+ * Where a dialog on a touch screen opens: at the box scans go into, else at the window itself. Not in
+ * a box: on a phone the keyboard would cover what there is to press. Nor at a button, which a
+ * scanner's Enter would press.
  */
-export const openOnTouchScreen = (
-  content: HTMLElement,
-  typing: boolean,
-  buttons: ReadonlyArray<HTMLElement>,
-) => {
-  const main = buttons.find((b) => b.dataset.variant === "default") ?? buttons[0];
-  const to = content.querySelector<HTMLElement>(SCAN_TARGET) ?? (typing ? content : main);
-  (to ?? content).focus();
-};
+export const openOnTouchScreen = (content: HTMLElement) =>
+  (content.querySelector<HTMLElement>(SCAN_TARGET) ?? content).focus();

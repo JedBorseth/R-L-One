@@ -2,6 +2,7 @@ import { AlertDialog as AlertDialogPrimitive } from "radix-ui";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { keepWhereItWent } from "@/lib/settle-focus";
+import { isTouchScreen, openOnTouchScreen } from "@/lib/touch-screen";
 import { cn } from "@/lib/utils";
 
 function AlertDialog({ ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {
@@ -64,6 +65,9 @@ function AlertDialogContent({
         onOpenAutoFocus={(event) => {
           before.current = document.activeElement;
           onOpenAutoFocus?.(event);
+          if (event.defaultPrevented || !isTouchScreen()) return;
+          event.preventDefault();
+          openOnTouchScreen(event.currentTarget as HTMLElement);
         }}
         onCloseAutoFocus={keepWhereItWent((event) => {
           onCloseAutoFocus?.(event);

@@ -33,9 +33,13 @@ On Windows, use Ctrl wherever this page says ⌘.
   editing** puts the cursor back where it was.
 - **Something is still missing: show me** takes the cursor to the box that needs something.
 - Ctrl-click or middle-click a list row to open it in a new tab.
-- **Barcode scanners** that type like a keyboard work on the shop-floor tablet and stocktake
-  counts: scan with the cursor outside a text box and RL One picks the scan up. The scanner's
-  Enter doesn't press whatever button has focus.
+- **Barcode scanners** that type like a keyboard work on the shop-floor tablet, the Forklift screen,
+  stocktake counts, batch bookings, and where stock is moved, transferred or received. Scan without
+  tapping a box first, one code after another: RL One knows a scan from typing and takes it for what it
+  is. Scanned into a box for a number it says **That was a scan, not a count** and leaves the box as it
+  was.
+- On those touch screens a key presses no button unless you went to it with Tab or the arrows: tap
+  what you want.
 - On the shop-floor tablet, the Forklift screen, the driver's phone and the stocktake count, a window
   opens without the cursor in a box (a scan box, a note and the tablet's own keypad aside), so no
   keyboard covers the buttons. Tap a box to type in it.

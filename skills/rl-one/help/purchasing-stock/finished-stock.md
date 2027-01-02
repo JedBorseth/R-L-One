@@ -63,7 +63,8 @@ Puts a whole pallet somewhere else. Its item, job and count stay the same, and t
 Production / Planning, Purchasing, Warehouse / Shipping, Manager, Admin).
 
 1. Press **Move** on the pallet (here or on the part's page).
-2. Press the location it goes to. Type part of its code or name to shorten the list.
+2. Press the location it goes to. Type part of its code or name to shorten the list, or scan
+   the location's label.
 
 To move several at once, tick them (the box in the heading ticks every one shown), press **Move N
 pallets** above the list and pick the location: they all go, or none does. **Undo** in the message

@@ -28,6 +28,9 @@ Inventory → Stocktakes → the stocktake → **Count**. Needs `stock.edit`.
    counting. Working down the list, it goes on from the line you counted last; **Start from the
    top** shows it from the beginning again.
 3. Type the **Quantity counted** (`1,044` is fine) and press Enter (or click **Add count**).
+   The count is typed, never scanned: scan the next part or pallet with the cursor there and it
+   becomes the one you are counting. With a count typed and not added yet, it asks you to add that
+   first. Scanning the label of one of the list's locations picks it in step 1.
 4. Carry on with the next one straight away, even while the last one is still saving: counts are
    saved one by one, in the order you typed them. **Clear** empties the fields.
 

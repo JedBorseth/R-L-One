@@ -70,7 +70,7 @@ describe("the pick list", () => {
 
 describe("a pallet's number", () => {
   it("is read as the tag and the app write it", () => {
-    expect(["274", "#274", " # 274 "].map(palletNumber)).toEqual([274, 274, 274]);
+    expect(["274", "#274", " # 274 ", "P274"].map(palletNumber)).toEqual([274, 274, 274, 274]);
     expect(["", "0", "ZZ-A", "27.4"].map(palletNumber)).toEqual([null, null, null, null]);
   });
 });

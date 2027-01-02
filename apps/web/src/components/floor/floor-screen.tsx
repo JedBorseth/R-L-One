@@ -10,7 +10,7 @@ import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CalendarDaysIcon, SearchIcon, UserIcon, UserPenIcon, WifiOffIcon } from "lucide-react";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EmptyMessage } from "@/components/app/page";
 import { BoardStatusProvider } from "@/components/production/board-status";
 import { describeFailure } from "@/components/production/status";
@@ -19,6 +19,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeError } from "@/lib/errors";
 import { parseJobNumber } from "@/lib/scan";
+import { useScanQueue, useTakesScans } from "@/lib/scans";
 import { useTouchScreen } from "@/lib/touch-screen";
 import { cn } from "@/lib/utils";
 import {
@@ -40,7 +41,7 @@ import { IdleRail } from "./idle-rail";
 import { TagDialog } from "./job-print";
 import { JobQueue, lineSize } from "./job-queue";
 import { JobView } from "./job-view";
-import { lastKnown, useCatchUp, useScanner, useScreenAwake } from "./live";
+import { lastKnown, useCatchUp, useScreenAwake } from "./live";
 import { MachinePicker } from "./machine-picker";
 import { NoticeAlert } from "./notice-alert";
 import { OperatorDialog } from "./operator-dialog";
@@ -113,11 +114,11 @@ function MachineScreen({
   const [calendar, setCalendar] = useState(false);
   const [railRequest, setRailRequest] = useState<RailRequest | null>(null);
   // Heard from the start: a job sheet scanned while the machine is still loading opens once it is.
-  const [scanned, setScanned] = useState<string | null>(null);
-  useScanner((text) => {
-    // With a dialog open the scan is not for picking a job.
-    if (document.querySelector("[role=dialog]") === null) setScanned(text);
-  });
+  const openScan = useRef<((text: string) => Promise<void>) | null>(null);
+  const scans = useScanQueue({ take: (text) => openScan.current?.(text), busy: line === null });
+  useTakesScans((code, into) =>
+    into !== "none" && parseJobNumber(code) === null ? null : () => scans.add(code),
+  );
   const timers = line?.timers ?? [];
   // Shift change: nobody hands over to themselves.
   const canHandOver =
@@ -232,8 +233,7 @@ function MachineScreen({
           onSearched={() => setSearching(false)}
           railRequest={railRequest}
           onRailRequest={setRailRequest}
-          scanned={scanned}
-          onScanTaken={() => setScanned(null)}
+          openScan={openScan}
         />
       ) : AsyncResult.isFailure(result) ? (
         <EmptyMessage
@@ -388,8 +388,7 @@ function MachineBody({
   onSearched,
   railRequest,
   onRailRequest,
-  scanned,
-  onScanTaken,
+  openScan,
 }: {
   readonly machine: FloorMachine;
   readonly fetchedAt: number;
@@ -400,9 +399,8 @@ function MachineBody({
   /** A dialog the clock's controls are asked to open. */
   readonly railRequest: RailRequest | null;
   readonly onRailRequest: (request: RailRequest | null) => void;
-  /** What was just scanned, until it is taken. */
-  readonly scanned: string | null;
-  readonly onScanTaken: () => void;
+  /** Given what opens the job sheet that was scanned. */
+  readonly openScan: RefObject<((text: string) => Promise<void>) | null>;
 }) {
   const find = useAtomSet(findFloorJobAtom, { mode: "promiseExit" });
   const start = useAtomSet(startTimerAtom, { mode: "promiseExit" });
@@ -547,13 +545,9 @@ function MachineBody({
       woNo === null ? `"${text.trim().slice(0, 30)}" is not a job number.` : await openNumber(woNo),
     );
   };
-  const takeScan = useEffectEvent((text: string) => {
-    onScanTaken();
-    void onScan(text);
+  useLayoutEffect(() => {
+    openScan.current = onScan;
   });
-  useEffect(() => {
-    if (scanned !== null) takeScan(scanned);
-  }, [scanned]);
 
   const begin = async (target: FloorJob, kind: TimerKind, reason: string | null, code: string) => {
     setBusy(true);

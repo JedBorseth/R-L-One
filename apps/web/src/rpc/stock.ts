@@ -110,6 +110,8 @@ export const movePalletsAtom = RlOneClient.mutation("movePallets");
 /** One pallet in stock by the number on its load tag, and where it is; empty when there is none. */
 export const palletAtom = (palletId: number) =>
   RlOneClient.query("listPallets", { palletId, limit: 1 }, keys);
+/** The same, looked up once as a move is about to be made. */
+export const fetchPalletAtom = RlOneClient.lookup("listPallets");
 
 /**
  * Board sheets per PO lot: one part's, the lots a job can be issued (free and held for it), or

@@ -13,6 +13,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeCause } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
+import { parseJobNumber } from "@/lib/scan";
+import { useTakesScans } from "@/lib/scans";
 import { scanTarget } from "@/lib/touch-screen";
 import { sizeInches } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -72,6 +74,13 @@ export function FloorSearch({
     if (refused === null) onClose();
     else setError(refused);
   };
+  useTakesScans((code) => () => {
+    setTool(null);
+    setText(code);
+    setError(null);
+    const woNo = parseJobNumber(code);
+    if (woNo !== null) void openJob(woNo);
+  });
   const open = (hit: SearchHit) => {
     if (hit.kind === "job") void openJob(Number(hit.key));
     else setTool(Number(hit.key));

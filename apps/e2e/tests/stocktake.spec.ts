@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { scan } from "./scanner.ts";
 import { testCode } from "./test-codes.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -180,8 +181,7 @@ test("shows a question and what was saved above a phone's keyboard, and takes no
   // Nothing else can be counted: no boxes, no list to tap, and a scan is refused out loud.
   await expect(page.getByLabel("Part or pallet number")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: /^Still to count/ })).toHaveCount(0);
-  await page.keyboard.type(next);
-  await page.keyboard.press("Enter");
+  await scan(page, next);
   await expect(again.getByRole("alert")).toContainText("Answer this first");
   expect((await counts()).map((c) => c.quantity)).toEqual([140]);
 
@@ -762,7 +762,7 @@ test("leaves nothing of a refused count behind, and asks about the wrong locatio
   // Refused: the 10 goes, so the 0 typed next is 0 and not 100.
   await code.fill("P999999999");
   await code.press("Enter");
-  await quantity.pressSequentially("10");
+  await quantity.fill("10");
   await quantity.press("Enter");
   await expect(page.getByRole("alert")).toContainText("Not saved: 10 × P999999999");
   await expect(code).toHaveValue("");
@@ -777,7 +777,7 @@ test("leaves nothing of a refused count behind, and asks about the wrong locatio
   // The same pallet again: nothing is added until it is said which count is right.
   await code.fill(`P${a.palletId}`);
   await code.press("Enter");
-  await quantity.pressSequentially("1,190");
+  await quantity.fill("1,190");
   await quantity.press("Enter");
   const again = page.getByRole("region", { name: /is already counted/ });
   await expect(again).toContainText("Your count of 1,190 is NOT saved yet");

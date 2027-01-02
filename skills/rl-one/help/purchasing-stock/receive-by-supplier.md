@@ -34,7 +34,8 @@ goods, and can [ask them](../general/ask-a-colleague.md) from the purchase order
 5. **Pallets** says how a stocked line goes in, from the item's pallet quantity ("2 pallets of 100
    and 1 of 50"). If it came differently, click it, type the pallets and press **Use these
    pallets**.
-6. **Put in** is the location the pallets go to; it starts on the main one. One choice covers the
+6. **Put in** is the location the pallets go to; it starts on the main one. Scanning a
+   location's label picks it too. One choice covers the
    whole delivery: move a pallet that goes somewhere else afterwards. Board in the delivery is kept
    by the sheet and stays at the main location, whatever is chosen here.
 7. For board bought for jobs, tick **Issue the board to its job now** if it goes straight to them.
