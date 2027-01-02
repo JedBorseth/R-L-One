@@ -15,7 +15,6 @@ import {
 import { formatInteger, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/** One line of a pallet breakdown, as typed: so many pallets of so many each. */
 export interface PalletRow {
   readonly count: string;
   readonly perPallet: string;
@@ -61,39 +60,18 @@ export const expandRows = (rows: ReadonlyArray<PalletRow>): ReadonlyArray<number
       : Array.from({ length: values.count }, () => values.perPallet);
   });
 
-/** What goes on each pallet of a booking, and whether it adds up. */
-export interface PalletSplit {
-  readonly quantity: number;
-  readonly perPallet: number;
-  /** The breakdown as typed: number of pallets and quantity a pallet, line by line. */
-  readonly rows: ReadonlyArray<PalletRow>;
-  /** Each pallet's quantity, the lines expanded: what the server is sent. */
-  readonly quantities: ReadonlyArray<number>;
-  readonly total: number;
-  /** The pallets add up to the quantity. */
-  readonly balanced: boolean;
-  /** Every line is filled in, there are not too many pallets, and they add up. */
-  readonly valid: boolean;
-  /** Why it is not valid, in words; null when it is. */
-  readonly problem: string | null;
-  /** Someone typed lines of their own, so they no longer follow the quantity. */
-  readonly own: boolean;
-  readonly setRows: (rows: ReadonlyArray<PalletRow>) => void;
-  /** Back to full pallets and a part pallet for the rest, following the quantity again. */
-  readonly refill: () => void;
-}
+export type PalletSplit = ReturnType<typeof palletSplitOf>;
 
 /**
- * The pallet breakdown of a booking of `quantity`, given the lines someone typed (`own`, null
- * while they have typed none) and how to keep them: for a form that holds several breakdowns,
- * where {@link usePalletSplit} holds one.
+ * For a form that holds several breakdowns, where {@link usePalletSplit} holds one. `own` is null
+ * while nobody has typed a line.
  */
 export const palletSplitOf = (
   quantity: number,
   perPallet: number,
   own: ReadonlyArray<PalletRow> | null,
   setOwn: (rows: ReadonlyArray<PalletRow> | null) => void,
-): PalletSplit => {
+) => {
   const rows = own ?? palletRows(palletFill(quantity, perPallet));
   const quantities = expandRows(rows);
   const total = quantities.reduce((sum, q) => sum + q, 0);
@@ -115,32 +93,31 @@ export const palletSplitOf = (
     quantity,
     perPallet,
     rows,
+    /** What the server is sent. */
     quantities,
     total,
     balanced,
+    /** Every line is filled in, there are not too many pallets, and they add up. */
     valid: problem === null,
     problem,
+    /** Someone typed lines of their own, so they no longer follow the quantity. */
     own: own !== null,
-    setRows: setOwn,
+    setRows: (typed: ReadonlyArray<PalletRow>) => setOwn(typed),
+    /** Back to full pallets and a part pallet for the rest, following the quantity again. */
     refill: () => setOwn(null),
   };
 };
 
 /**
- * The pallet breakdown of a booking of `quantity`: lines of so many pallets at so many each,
- * starting from full pallets of `perPallet` and a part pallet for the rest (gap 5.6), and
- * following the quantity until someone types a line of their own.
+ * Starts from full pallets of `perPallet` and a part pallet for the rest (gap 5.6), and follows
+ * the quantity until someone types a line of their own.
  */
-export function usePalletSplit(quantity: number, perPallet: number): PalletSplit {
+export function usePalletSplit(quantity: number, perPallet: number) {
   const [own, setOwn] = useState<ReadonlyArray<PalletRow> | null>(null);
   return palletSplitOf(quantity, perPallet, own, setOwn);
 }
 
-/**
- * The pallet breakdown, as the old system's Booking screen has it: a table of lines, each so
- * many pallets at so many a pallet, with its line total, and a total that must match the
- * quantity booked.
- */
+/** As the old system's Booking screen has it: the lines' total must match the quantity booked. */
 export function PalletQuantities({
   split,
   autoFocus = false,
@@ -150,8 +127,23 @@ export function PalletQuantities({
   readonly autoFocus?: boolean;
 }) {
   const { rows, quantity, total, balanced } = split;
-  const change = (index: number, field: keyof PalletRow, text: string) =>
-    split.setRows(rows.map((r, i) => (i === index ? { ...r, [field]: text } : r)));
+  const box = (index: number, field: keyof PalletRow, label: string) => (
+    <TableCell className="py-1">
+      <Input
+        type="number"
+        inputMode="numeric"
+        min={1}
+        step="1"
+        aria-label={`${label}, line ${index + 1}`}
+        autoFocus={autoFocus && index === 0 && field === "count"}
+        className="h-8 tabular"
+        value={rows[index]![field]}
+        onChange={(e) =>
+          split.setRows(rows.map((r, i) => (i === index ? { ...r, [field]: e.target.value } : r)))
+        }
+      />
+    </TableCell>
+  );
   const remaining = Math.max(0, quantity - total);
   return (
     <fieldset className="grid gap-2" data-testid="pallet-breakdown">
@@ -174,31 +166,8 @@ export function PalletQuantities({
               return (
                 // The position is the line's place in the breakdown, so it is the key.
                 <TableRow key={index}>
-                  <TableCell className="py-1">
-                    <Input
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      step="1"
-                      aria-label={`No. pallets, line ${index + 1}`}
-                      autoFocus={autoFocus && index === 0}
-                      className="h-8 tabular"
-                      value={row.count}
-                      onChange={(e) => change(index, "count", e.target.value)}
-                    />
-                  </TableCell>
-                  <TableCell className="py-1">
-                    <Input
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      step="1"
-                      aria-label={`Qty per pallet, line ${index + 1}`}
-                      className="h-8 tabular"
-                      value={row.perPallet}
-                      onChange={(e) => change(index, "perPallet", e.target.value)}
-                    />
-                  </TableCell>
+                  {box(index, "count", "No. pallets")}
+                  {box(index, "perPallet", "Qty per pallet")}
                   <TableCell className="text-right tabular">
                     {values === null ? "—" : formatInteger(values.count * values.perPallet)}
                   </TableCell>

@@ -6,8 +6,8 @@ import { actorId } from "../shared/Actor.ts";
 type Wording = Pick<QuotingSettingsValue, "terms" | "closing" | "printValidUntil">;
 
 /**
- * The number and day of Setup's wording of the terms, kept as a new version when it is not the
- * latest one kept. Runs in the caller's transaction.
+ * A new version is kept when the wording is not the latest one kept. Runs in the caller's
+ * transaction.
  */
 export const termsVersion = (sql: SqlClient.SqlClient, now: Wording) =>
   Effect.gen(function* () {
@@ -40,10 +40,7 @@ export const termsVersion = (sql: SqlClient.SqlClient, now: Wording) =>
     return { version, day: businessDate() };
   }).pipe(Effect.orDie);
 
-/**
- * What a quote being sent keeps (`Quote.sentTerms`): its own terms or Setup's, with Setup's
- * closing, and the number of the wording.
- */
+/** Its own terms or Setup's, with Setup's closing. */
 export const termsToSend = (sql: SqlClient.SqlClient, settings: Wording, ownTerms: string | null) =>
   Effect.map(termsVersion(sql, settings), ({ version, day }) => ({
     version,

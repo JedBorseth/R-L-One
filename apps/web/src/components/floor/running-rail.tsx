@@ -1,12 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import {
-  type FloorJob,
-  type PauseReason,
-  ProductionTimer,
-  type ReferenceCode,
-  type TimerKind,
-} from "@rl-one/domain";
-import * as Cause from "effect/Cause";
+import { type FloorJob, ProductionTimer, type ReferenceCode, type TimerKind } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import {
   CirclePauseIcon,
@@ -24,6 +17,7 @@ import { describeFailure } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
+import { given } from "@/lib/given";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import {
@@ -41,7 +35,8 @@ import { kindLabel, kindSolid, pauseLabel, timerLabel } from "./kinds";
 import { formatClock, lastKnown, serverNow, timerClock, useTimerClock } from "./live";
 import { longClock } from "./long-clock";
 import { minutesText, runPace, setupPace } from "./pace";
-import { BookedHours, Rail, RailButtons } from "./rail";
+import { BookedHours, Rail, RailButtons, wideButton } from "./rail";
+import { refusedAs } from "./refused-as";
 import type { Said } from "./said";
 import {
   AddCountDialog,
@@ -55,66 +50,50 @@ import {
 } from "./timer-dialogs";
 import { Alert, bigButton, ControlButton, FloorDialog } from "./touch";
 
-/** The server answered no: nothing was booked. Anything else may have gone through. */
-const wasRefused = (exit: Exit.Failure<unknown, unknown>) => {
-  const failure = Cause.squash(exit.cause);
-  return (
-    typeof failure === "object" &&
-    failure !== null &&
-    "_tag" in failure &&
-    ["InvalidState", "ValidationFailed", "NotFound"].includes(String(failure._tag))
-  );
-};
-
 /** A timer can be thrown away on the tablet for this long; after that the office does it. */
 const MISTAKE_SECONDS = 300;
 
 /** Something asked from outside the rail: the header's Hand over, a problem's Stopped. */
 export type RailRequest = "handover" | "stopped";
 
-interface Ask {
-  readonly dialog:
-    | "stop"
-    | "count"
-    | "down"
-    | "stopped"
-    | "handover"
-    | "discard"
-    | "pause"
-    | "helpers"
-    | "time";
+/** A dialog that ends in a booking of the clock's time. */
+type BookingDialog = "stop" | "count" | "down" | "stopped" | "handover";
+
+/** What a press that books goes on to: a question, the next timer, or just a stop. */
+interface Then {
+  readonly dialog?: BookingDialog;
+  readonly next?: { readonly kind: TimerKind };
+}
+
+interface Counts {
   /** When the button was pressed: typing the quantities does not add run time. */
   readonly stoppedAt: Date;
   /** One per press: a retry after a lost answer stops and books once. */
   readonly idempotencyKey: string;
-  /** The clock looked forgotten (`dialog: "time"`): what it says, and what was pressed. */
-  readonly clock?: {
-    readonly seconds: number;
-    readonly plannedMinutes: number | null;
-    /** The next question, the kind to start, or null to just stop. */
-    readonly then:
-      | { readonly dialog: "stop" | "count" | "down" | "stopped" | "handover" }
-      | { readonly kind: TimerKind }
-      | null;
-  };
   /** The minutes it really ran, when the clock was put right. */
   readonly workedMinutes?: number;
 }
 
-type Counts = Omit<Ask, "dialog">;
+interface Ask extends Counts {
+  readonly dialog: BookingDialog | "discard" | "pause" | "helpers" | "time";
+  /** The clock looked forgotten (`dialog: "time"`): what it says, and what was pressed. */
+  readonly clock?: {
+    readonly seconds: number;
+    readonly plannedMinutes: number | null;
+    readonly then: Then;
+  };
+}
 
 /** What a button did, for the spinner on it while the server answers. */
 type Action = TimerKind | "stop" | "handover" | "pause" | "resume" | "hold";
 
 /** The time kept from earlier on the step for this kind of timer, by timers stopped for now. */
 const heldSeconds = (timer: ProductionTimer, job: FloorJob | null) =>
-  job === null
+  job === null || timer.kind === "down"
     ? 0
     : timer.kind === "setup"
       ? job.heldSetupSeconds
-      : timer.kind === "run"
-        ? job.heldRunSeconds
-        : 0;
+      : job.heldRunSeconds;
 
 /** The clock on the machine, and what can be done with it. */
 export function RunningRail({
@@ -216,26 +195,21 @@ export function RunningRail({
     stoppedAt: serverNow(timer, fetchedAt),
     idempotencyKey: crypto.randomUUID(),
   });
+  /** Asks the next question, or stops the clock. */
+  const go = ({ dialog, next }: Then, at: Counts) => {
+    if (dialog) setAsk({ ...at, dialog });
+    else void send(at, next ? { next } : {});
+  };
   /** A press that books the clock's time: a clock that looks forgotten is asked about first. */
-  const pressBooking = (then: NonNullable<Ask["clock"]>["then"]) => {
+  const pressBooking = (then: Then) => {
     setError(null);
     const at = press();
     const { seconds, pausedFor } = timerClock(timer, fetchedAt);
     const long = longClock({ timer, job, seconds, pausedFor, now: at.stoppedAt });
     if (long) setAsk({ dialog: "time", ...at, clock: { ...long, seconds, then } });
-    else if (then !== null && "dialog" in then) setAsk({ dialog: then.dialog, ...at });
-    else void send(at, then ? { next: { kind: then.kind } } : {});
+    else go(then, at);
   };
-  const open = (dialog: Ask["dialog"]) => {
-    if (
-      dialog === "stop" ||
-      dialog === "count" ||
-      dialog === "down" ||
-      dialog === "stopped" ||
-      dialog === "handover"
-    ) {
-      return pressBooking({ dialog });
-    }
+  const open = (dialog: "discard" | "pause" | "helpers") => {
     setError(null);
     setAsk({ dialog, ...press() });
   };
@@ -243,12 +217,16 @@ export function RunningRail({
   useEffect(() => {
     if (request === null) return;
     onRequestTaken();
-    if (canCall("stopTimer") && !busy) open(request);
+    if (canCall("stopTimer") && !busy) pressBooking({ dialog: request });
   }, [request]);
 
   const send = async (
     at: Counts,
-    options: {
+    {
+      quantities: q,
+      finished,
+      next,
+    }: {
       readonly quantities?: RunQuantities | null;
       readonly finished?: boolean;
       readonly next?: {
@@ -261,36 +239,38 @@ export function RunningRail({
   ) => {
     if (bookable === null) return setError(movedText);
     setBusy(true);
-    setPressed(options.next?.operator ? "handover" : (options.next?.kind ?? "stop"));
+    setPressed(next?.operator ? "handover" : (next?.kind ?? "stop"));
     setError(null);
-    const q = options.quantities;
     const exit = await stop({
       payload: {
         timerId: bookable.id,
         stoppedAt: moved ? serverNow(bookable, fetchedAt) : at.stoppedAt,
         idempotencyKey: at.idempotencyKey,
-        // Said of the clock it was asked about, not of one another screen started since.
-        ...(at.workedMinutes !== undefined && !moved ? { workedMinutes: at.workedMinutes } : {}),
-        ...(q?.note ? { notes: q.note } : {}),
-        ...(q ? { goodQty: q.goodQty } : {}),
-        ...(q && q.scrapQty > 0 ? { scrapQty: q.scrapQty } : {}),
-        ...(q?.wasteReasonCode ? { wasteReasonCode: q.wasteReasonCode } : {}),
-        ...(options.finished !== undefined ? { completeOperation: options.finished } : {}),
-        ...(options.next
-          ? {
-              next: {
-                kind: options.next.kind,
-                ...(options.next.reason ? { downtimeReasonCode: options.next.reason } : {}),
-                ...(options.next.operator ? { operatorCode: options.next.operator.code } : {}),
-              },
-            }
-          : {}),
+        ...given({
+          // Said of the clock it was asked about, not of one another screen started since.
+          workedMinutes: moved ? undefined : at.workedMinutes,
+          notes: q?.note || undefined,
+          goodQty: q?.goodQty,
+          scrapQty: q && q.scrapQty > 0 ? q.scrapQty : undefined,
+          wasteReasonCode: q?.wasteReasonCode || undefined,
+          completeOperation: finished,
+        }),
+        ...(next && {
+          next: {
+            kind: next.kind,
+            ...given({
+              downtimeReasonCode: next.reason || undefined,
+              operatorCode: next.operator?.code,
+            }),
+          },
+        }),
       },
       reactivityKeys: timerKeys,
     });
     setBusy(false);
     if (Exit.isFailure(exit)) {
-      setUnanswered(!wasRefused(exit));
+      // Refused, nothing was booked. Anything else may have gone through.
+      setUnanswered(!refusedAs(exit, "InvalidState", "ValidationFailed", "NotFound"));
       setError(describeFailure(exit));
       return;
     }
@@ -298,13 +278,13 @@ export function RunningRail({
     setAsk(null);
     // As the server has it: a press sent again returns the first one's figures.
     const booked = exit.value.booking?.goodQty ?? q?.goodQty ?? 0;
-    if (options.next?.operator) {
-      onHandedOver(options.next.operator);
+    if (next?.operator) {
+      onHandedOver(next.operator);
       onSaid({
-        message: `${options.next.operator.description || options.next.operator.code} has taken over job ${timer.woNo}`,
+        message: `${next.operator.description || next.operator.code} has taken over job ${timer.woNo}`,
       });
     }
-    onChanged(exit.value.next === null && options.finished === true, booked);
+    onChanged(exit.value.next === null && finished === true, booked);
     if (q && q.goodQty + q.scrapQty > 0) {
       // Offers the production tags for what came off, with the quantity in (Trello card 103).
       onSaid({
@@ -314,92 +294,56 @@ export function RunningRail({
             ? { label: "Print tag", onClick: () => onOfferTag(booked) }
             : undefined,
       });
-    } else if (!options.next) {
+    } else if (!next) {
       onSaid({ message: `${kindLabel[timer.kind]} stopped on job ${timer.woNo}` });
     }
   };
 
-  /** Pause, resume or stop for now: the timer stays the same record, nothing is booked. */
+  /** Anything that leaves the clock's time unbooked. */
   const change = async (
-    action: "pause" | "resume" | "hold",
-    call: () => Promise<Exit.Exit<ProductionTimer, unknown>>,
+    answer: Promise<Exit.Exit<unknown, unknown>>,
+    then: () => void,
+    action?: Action,
   ) => {
     setBusy(true);
-    setPressed(action);
+    if (action) setPressed(action);
     setError(null);
-    const exit = await call();
-    setBusy(false);
-    if (Exit.isFailure(exit)) {
-      setError(describeFailure(exit));
-      return;
-    }
-    setAsk(null);
-    if (action === "hold") {
-      onChanged(false, 0);
-      onSaid({
-        message: `${kindLabel[timer.kind]} stopped for now on job ${timer.woNo}; its time is kept`,
-      });
-    } else onPaused();
-  };
-  const pause = (reason: PauseReason | null) =>
-    change("pause", () =>
-      pauseTimer({
-        payload: { timerId: timer.id, ...(reason ? { reason } : {}) },
-        reactivityKeys: timerKeys,
-      }),
-    );
-  const resume = () =>
-    change("resume", () =>
-      resumeTimer({ payload: { timerId: timer.id }, reactivityKeys: timerKeys }),
-    );
-  /** At the press of Pause when it was asked there, or now. */
-  const hold = (at: Counts = press()) => {
-    return change("hold", () =>
-      holdTimer({
-        payload: { timerId: timer.id, stoppedAt: at.stoppedAt, idempotencyKey: at.idempotencyKey },
-        reactivityKeys: timerKeys,
-      }),
-    );
-  };
-
-  const saveHelpers = async (operatorCodes: ReadonlyArray<ReferenceCode["code"]>) => {
-    setBusy(true);
-    setError(null);
-    const exit = await setHelpers({
-      payload: { timerId: (current ?? timer).id, operatorCodes },
-      reactivityKeys: timerKeys,
-    });
+    const exit = await answer;
     setBusy(false);
     if (Exit.isFailure(exit)) return setError(describeFailure(exit));
     setAsk(null);
-    onPaused();
+    then();
   };
-
-  const throwAway = async () => {
-    setBusy(true);
-    setError(null);
-    const exit = await discard({ payload: { timerId: timer.id }, reactivityKeys: timerKeys });
-    setBusy(false);
-    if (Exit.isFailure(exit)) {
-      setError(describeFailure(exit));
-      return;
-    }
-    setAsk(null);
-    onChanged(false, 0);
-  };
+  /** At the press of Pause when it was asked there, or now. */
+  const hold = ({ stoppedAt, idempotencyKey }: Counts = press()) =>
+    change(
+      holdTimer({
+        payload: { timerId: timer.id, stoppedAt, idempotencyKey },
+        reactivityKeys: timerKeys,
+      }),
+      () => {
+        onChanged(false, 0);
+        onSaid({
+          message: `${kindLabel[timer.kind]} stopped for now on job ${timer.woNo}; its time is kept`,
+        });
+      },
+      "hold",
+    );
 
   const spinning = busy || locked ? pressed : null;
-  const carryOn = (kind: TimerKind) => pressBooking({ kind });
-  const stopNow = () => pressBooking(timer.kind === "run" ? { dialog: "stop" } : null);
+  const button = (action: Action, onPress: () => unknown) => ({
+    busy: spinning === action,
+    disabled,
+    onClick: () => void onPress(),
+  });
+  const stopNow = () => pressBooking(timer.kind === "run" ? { dialog: "stop" } : {});
   const downtime = (
     <ControlButton
       icon={PauseIcon}
       label="Downtime"
-      busy={spinning === "down"}
-      disabled={disabled}
+      {...button("down", () => pressBooking({ dialog: "down" }))}
       variant="outline"
       className="bg-card [&>svg]:text-floor-down dark:[&>svg]:text-critical-ink"
-      onClick={() => open("down")}
     />
   );
   const stopButton = (
@@ -407,14 +351,14 @@ export function RunningRail({
       icon={SquareIcon}
       label="Stop"
       detail={timer.kind === "run" ? "Count and book the run" : undefined}
-      busy={spinning === "stop"}
-      disabled={disabled}
-      className={cn(timer.kind === "run" && "col-span-2 min-h-24 short:min-h-18")}
-      onClick={stopNow}
+      {...button("stop", stopNow)}
+      className={cn(timer.kind === "run" && wideButton)}
     />
   );
 
-  const clock = ask?.dialog === "time" ? (ask.clock ?? null) : null;
+  const clock = ask?.dialog === "time" ? ask.clock : undefined;
+  const dialog = { timer, busy, error, onClose: () => setAsk(null) };
+  const booking = { ...dialog, timer: shown, job, error: problem, ended };
 
   return (
     <Rail>
@@ -445,31 +389,28 @@ export function RunningRail({
                 icon={PlayIcon}
                 label="Resume"
                 detail={`Carry on the ${kindLabel[timer.kind].toLowerCase()}`}
-                busy={spinning === "resume"}
-                disabled={disabled}
-                className={cn(
-                  kindSolid[timer.kind],
-                  "col-span-2 min-h-24 short:min-h-18 hover:opacity-90",
+                {...button("resume", () =>
+                  change(
+                    resumeTimer({ payload: { timerId: timer.id }, reactivityKeys: timerKeys }),
+                    onPaused,
+                    "resume",
+                  ),
                 )}
-                onClick={() => void resume()}
+                className={cn(kindSolid[timer.kind], wideButton, "hover:opacity-90")}
               />
               <ControlButton
                 icon={SquareIcon}
                 label="Stop & book"
                 detail={timer.kind === "run" ? "Count and book the run" : "Book the time"}
-                busy={spinning === "stop"}
-                disabled={disabled}
-                onClick={stopNow}
+                {...button("stop", stopNow)}
               />
               <ControlButton
                 icon={CirclePauseIcon}
                 label="Stop for now"
                 detail="Book the time later"
-                busy={spinning === "hold"}
-                disabled={disabled}
+                {...button("hold", () => hold())}
                 variant="outline"
                 className="bg-card"
-                onClick={() => void hold()}
               />
             </>
           ) : timer.kind === "run" ? (
@@ -477,11 +418,9 @@ export function RunningRail({
               <ControlButton
                 icon={PackagePlusIcon}
                 label="Add count"
-                busy={spinning === "run"}
-                disabled={disabled}
+                {...button("run", () => pressBooking({ dialog: "count" }))}
                 variant="outline"
                 className="bg-card [&>svg]:text-floor-run dark:[&>svg]:text-success-ink"
-                onClick={() => open("count")}
               />
               {downtime}
               {stopButton}
@@ -491,23 +430,16 @@ export function RunningRail({
               <ControlButton
                 icon={PlayIcon}
                 label={timer.kind === "down" ? "Back to run" : "Start run"}
-                busy={spinning === "run"}
-                disabled={disabled}
-                className={cn(
-                  kindSolid.run,
-                  "hover:bg-floor-run/90 col-span-2 min-h-24 short:min-h-18",
-                )}
-                onClick={() => carryOn("run")}
+                {...button("run", () => pressBooking({ next: { kind: "run" } }))}
+                className={cn(kindSolid.run, wideButton, "hover:bg-floor-run/90")}
               />
               {timer.kind === "down" ? (
                 <ControlButton
                   icon={WrenchIcon}
                   label="Back to setup"
-                  busy={spinning === "setup"}
-                  disabled={disabled}
+                  {...button("setup", () => pressBooking({ next: { kind: "setup" } }))}
                   variant="outline"
                   className="bg-card [&>svg]:text-floor-setup dark:[&>svg]:text-info-ink"
-                  onClick={() => carryOn("setup")}
                 />
               ) : (
                 downtime
@@ -518,13 +450,12 @@ export function RunningRail({
         </RailButtons>
       </div>
 
-      {ask !== null && clock !== null && (
+      {ask && clock && (
         <ClockTimeDialog
-          timer={timer}
+          {...dialog}
           seconds={clock.seconds}
           plannedMinutes={clock.plannedMinutes}
-          goesOn={clock.then !== null && "dialog" in clock.then}
-          busy={busy}
+          goesOn={clock.then.dialog !== undefined}
           ended={moved}
           error={
             ended
@@ -533,69 +464,49 @@ export function RunningRail({
                 ? "This clock was changed from another screen. Close this to see what is running now."
                 : error
           }
-          onClose={() => setAsk(null)}
-          onAnswer={(minutes) => {
-            const { clock: _, dialog: __, ...at } = ask;
-            const answered = minutes === null ? at : { ...at, workedMinutes: minutes };
-            const { then } = clock;
-            if (then !== null && "dialog" in then) setAsk({ dialog: then.dialog, ...answered });
-            else void send(answered, then ? { next: { kind: then.kind } } : {});
-          }}
+          onAnswer={(minutes) =>
+            go(clock.then, {
+              stoppedAt: ask.stoppedAt,
+              idempotencyKey: ask.idempotencyKey,
+              ...(minutes !== null && { workedMinutes: minutes }),
+            })
+          }
         />
       )}
       {ask?.dialog === "stop" && (
         <StopRunDialog
-          timer={shown}
-          job={job}
-          busy={busy}
-          error={problem}
-          ended={ended}
-          onClose={() => setAsk(null)}
+          {...booking}
           onStop={(quantities, finished) => send(ask, { quantities, finished })}
         />
       )}
       {ask?.dialog === "count" && (
         <AddCountDialog
-          timer={shown}
-          job={job}
-          busy={busy}
-          error={problem}
-          ended={ended}
-          onClose={() => setAsk(null)}
+          {...booking}
           onAdd={(quantities) => send(ask, { quantities, next: { kind: "run" } })}
         />
       )}
       {ask?.dialog === "helpers" && (
         <HelpersDialog
-          timer={timer}
+          {...dialog}
           operators={everyone.filter((o) => o.code !== timer.operatorCode)}
-          busy={busy}
-          error={error}
-          onClose={() => setAsk(null)}
-          onSave={(codes) => void saveHelpers(codes)}
+          onSave={(operatorCodes) =>
+            void change(
+              setHelpers({
+                payload: { timerId: (current ?? timer).id, operatorCodes },
+                reactivityKeys: timerKeys,
+              }),
+              onPaused,
+            )
+          }
         />
       )}
       {ask?.dialog === "handover" && (
         <HandOverDialog
-          timer={shown}
-          job={job}
+          {...booking}
           operators={takers.filter((o) => o.code !== shown.operatorCode)}
-          busy={busy}
-          error={problem}
-          ended={ended}
-          onClose={() => setAsk(null)}
           onHandOver={(operator, quantities) =>
             send(ask, {
-              // A run has to say what it made; what is not counted now is counted at its end.
-              quantities:
-                timer.kind === "run"
-                  ? (quantities ?? {
-                      goodQty: 0,
-                      scrapQty: 0,
-                      wasteReasonCode: null,
-                      note: null,
-                    })
-                  : null,
+              quantities,
               next: { kind: timer.kind, reason: timer.downtimeReasonCode, operator },
             })
           }
@@ -603,13 +514,8 @@ export function RunningRail({
       )}
       {(ask?.dialog === "down" || ask?.dialog === "stopped") && (
         <DowntimeDialog
+          {...booking}
           reported={ask.dialog === "stopped"}
-          timer={shown}
-          job={job}
-          busy={busy}
-          error={problem}
-          ended={ended}
-          onClose={() => setAsk(null)}
           onStart={(reason, quantities) =>
             send(ask, { quantities, next: { kind: "down", reason } })
           }
@@ -617,28 +523,42 @@ export function RunningRail({
       )}
       {ask?.dialog === "pause" && (
         <PauseDialog
-          timer={timer}
-          busy={busy}
-          error={error}
-          onClose={() => setAsk(null)}
-          onPause={(reason) => void pause(reason)}
+          {...dialog}
+          onPause={(reason) =>
+            void change(
+              pauseTimer({
+                payload: { timerId: timer.id, ...(reason && { reason }) },
+                reactivityKeys: timerKeys,
+              }),
+              onPaused,
+              "pause",
+            )
+          }
           onHold={() => void hold(ask)}
         />
       )}
       {ask?.dialog === "discard" && (
         <FloorDialog
+          {...dialog}
           title="Throw this timer away?"
           description={`Its time is not booked to job ${timer.woNo}.`}
-          onClose={() => setAsk(null)}
-          busy={busy}
           className="sm:max-w-lg"
         >
-          {error && <Alert>{error}</Alert>}
           <div className="grid grid-cols-2 gap-4">
-            <Button variant="outline" className={bigButton} onClick={() => setAsk(null)}>
+            <Button variant="outline" className={bigButton} onClick={dialog.onClose}>
               Keep it
             </Button>
-            <Button variant="destructive" className={bigButton} disabled={busy} onClick={throwAway}>
+            <Button
+              variant="destructive"
+              className={bigButton}
+              disabled={busy}
+              onClick={() =>
+                void change(
+                  discard({ payload: { timerId: timer.id }, reactivityKeys: timerKeys }),
+                  () => onChanged(false, 0),
+                )
+              }
+            >
               Throw away
             </Button>
           </div>
@@ -652,6 +572,12 @@ interface RunningTimer {
   readonly timer: ProductionTimer;
   readonly fetchedAt: number;
 }
+
+/** A button on the clock's colour. Its height overlaps what is around it, so the clock keeps its size. */
+const onClock = cn(
+  bigButton,
+  "h-14 shrink-0 border-white/50 bg-white/15 text-current hover:bg-white/25 hover:text-current dark:bg-white/15",
+);
 
 /** What the machine is doing, in one colour with the clock as large as it fits. */
 function TimerPanel({
@@ -709,11 +635,7 @@ function TimerPanel({
               variant="outline"
               disabled={pause.disabled}
               onClick={pause.onPress}
-              className={cn(
-                bigButton,
-                // Its height overlaps the clock's margin, so the clock keeps its size.
-                "-my-4 h-14 shrink-0 border-white/50 bg-white/15 px-5 text-current hover:bg-white/25 hover:text-current dark:bg-white/15",
-              )}
+              className={cn(onClock, "-my-4 px-5")}
             >
               {pause.busy ? <LoaderCircleIcon className="animate-spin" /> : <CoffeeIcon />}
               Pause
@@ -756,15 +678,7 @@ function TimerPanel({
             </p>
           </div>
           {onHelpers && (
-            <Button
-              variant="outline"
-              onClick={onHelpers}
-              className={cn(
-                bigButton,
-                // Its height overlaps the space around it, so the clock keeps its size.
-                "-my-3 h-14 shrink-0 border-white/50 bg-white/15 px-4 text-current hover:bg-white/25 hover:text-current dark:bg-white/15",
-              )}
-            >
+            <Button variant="outline" onClick={onHelpers} className={cn(onClock, "-my-3 px-4")}>
               <UsersIcon />
               {timer.helpers.length === 0 ? "Add person" : "Who's on it"}
             </Button>
@@ -809,13 +723,14 @@ function Pace({
       bookedHours: job.setupHours,
       plannedMinutes: job.setupMinutes,
     });
-    if (pace === null) return null;
     return (
-      <p className="text-lg font-medium">
-        {pace.minutesLeft >= 0
-          ? `${minutesText(pace.minutesLeft)} left of ${minutesText(job.setupMinutes)}`
-          : `${minutesText(-pace.minutesLeft)} over the ${minutesText(job.setupMinutes)} planned`}
-      </p>
+      pace && (
+        <p className="text-lg font-medium">
+          {pace.minutesLeft >= 0
+            ? `${minutesText(pace.minutesLeft)} left of ${minutesText(job.setupMinutes)}`
+            : `${minutesText(-pace.minutesLeft)} over the ${minutesText(job.setupMinutes)} planned`}
+        </p>
+      )
     );
   }
   const pace = runPace({
@@ -823,13 +738,14 @@ function Pace({
     runSpeed: job.runSpeed,
     remainingQty: job.remainingQty,
   });
-  if (pace === null) return null;
   return (
-    <p className="text-lg font-medium tabular">
-      {pace.minutesLeft > 0
-        ? `Plan: ${formatInteger(pace.expected)} made by now, ${minutesText(pace.minutesLeft)} left`
-        : "Past the planned run time"}
-    </p>
+    pace && (
+      <p className="text-lg font-medium tabular">
+        {pace.minutesLeft > 0
+          ? `Plan: ${formatInteger(pace.expected)} made by now, ${minutesText(pace.minutesLeft)} left`
+          : "Past the planned run time"}
+      </p>
+    )
   );
 }
 

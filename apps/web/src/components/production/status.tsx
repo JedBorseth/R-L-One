@@ -42,8 +42,8 @@ export function WorksOrderStatusBadge({ status }: { readonly status: WorksOrderS
 }
 
 /**
- * An unfinished job whose order line has shipped in full, from stock or another job, or was closed
- * short: there is nothing to make, only to complete.
+ * An unfinished job whose order line has shipped in full or was closed short: there is nothing to
+ * make, only to complete.
  */
 export function ShippedBadge({
   closedShort = false,
@@ -59,7 +59,6 @@ export function ShippedBadge({
   );
 }
 
-/** The same on a planning card, where there is room for a tag only. */
 export function OrderShippedTag({ shipped }: { readonly shipped: boolean | undefined }) {
   if (!shipped) return null;
   return (
@@ -82,13 +81,12 @@ export const dueTone = (dueOn: string, status: WorksOrderStatus, today = todayIs
   return "neutral" as const;
 };
 
-export const dueText: Record<"neutral" | "warning" | "critical", string> = {
+export const dueText = {
   neutral: "text-muted-foreground",
   warning: "text-warning-ink",
   critical: "text-critical-ink",
 };
 
-/** "in 3 days" / "2 days late", coloured by urgency, for an outstanding job. */
 export function DueLabel({
   dueOn,
   status,
@@ -106,7 +104,16 @@ export function DueLabel({
   );
 }
 
-/** A thin progress bar; `value` is 0–1. */
+const meterTone = {
+  brand: "bg-brand",
+  success: "bg-success",
+  info: "bg-info",
+  serious: "bg-serious",
+  critical: "bg-critical",
+  muted: "bg-muted-foreground/40",
+};
+
+/** `value` is 0–1. */
 export function Meter({
   value,
   tone = "brand",
@@ -114,7 +121,7 @@ export function Meter({
   label,
 }: {
   readonly value: number;
-  readonly tone?: "brand" | "success" | "info" | "serious" | "critical" | "muted";
+  readonly tone?: keyof typeof meterTone;
   readonly className?: string;
   readonly label?: string;
 }) {
@@ -129,15 +136,7 @@ export function Meter({
       className={cn("bg-muted relative h-1.5 w-full overflow-hidden rounded-full", className)}
     >
       <div
-        className={cn(
-          "h-full rounded-full transition-[width] duration-500",
-          tone === "brand" && "bg-brand",
-          tone === "success" && "bg-success",
-          tone === "info" && "bg-info",
-          tone === "serious" && "bg-serious",
-          tone === "critical" && "bg-critical",
-          tone === "muted" && "bg-muted-foreground/40",
-        )}
+        className={cn("h-full rounded-full transition-[width] duration-500", meterTone[tone])}
         style={{ width: `${pct}%` }}
       />
     </div>

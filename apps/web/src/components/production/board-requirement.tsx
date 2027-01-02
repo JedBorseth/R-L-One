@@ -1,14 +1,13 @@
 import { boardToIssue, type WorksOrder } from "@rl-one/domain";
 import { formatInteger, formatNumber } from "@/lib/format";
+import { Count } from "./job-dialog";
 
 /**
- * The board a job needs against what is issued: sheets needed (quantity over the number up,
- * no overs), the stock board overage on top when it applies (not on the job's own board ordered
- * for what the stock sheets leave), the sheets to issue in all,
- * issued, and still to issue. `overagePct` defaults to the job's own
- * (`WorksOrder.boardOveragePct`); the issue dialog passes the percent chosen in it. Null when
- * the job needs no board. Once a booking has said all its board is used ("Material issue
- * complete"), nothing is still to issue.
+ * The board a job needs against what is issued, in sheets with no overs; null when it needs none.
+ * The stock board overage goes on top when it applies, not on the job's own board ordered for what
+ * the stock sheets leave. `overagePct` defaults to the job's own; the issue dialog passes the
+ * percent chosen in it. Once a booking has said "Material issue complete", nothing is still to
+ * issue.
  */
 export function boardRequirement(job: WorksOrder, overagePct: number = job.boardOveragePct) {
   if (job.boardRequiredQty === null) return null;
@@ -17,16 +16,13 @@ export function boardRequirement(job: WorksOrder, overagePct: number = job.board
   const left = required - job.boardIssuedQty;
   const complete = job.boardIssueCompletedAt !== null;
   return {
-    /** Sheets the job needs, without the overage. */
     needed: job.boardRequiredQty,
     /** Of those, its own board ordered beside the stock sheets chosen: no overage on them. */
     rest,
     /** The sheets that come from stock, without the overage and with it. */
     stock: job.boardRequiredQty - rest,
     stockRequired: required - rest,
-    /** Percent; 0 when no overage applies. */
     overagePct,
-    /** Sheets to issue in all: needed plus the overage. */
     required,
     issued: job.boardIssuedQty,
     /** A booking said all the board is used: none is still to issue. */
@@ -38,10 +34,9 @@ export function boardRequirement(job: WorksOrder, overagePct: number = job.board
 }
 
 /**
- * "500 sheets needed · 300 issued · 200 to issue"; with stock board's overage, "400 needed +
- * 5% = 420 sheets · ..."; with its own board ordered beside them, "100 from stock + 5% = 105, and 50
- * of its own board = 155 sheets · ...". "· all issued" once it is, "· 20 over" when more went out than that.
- * Null when the job needs no board.
+ * "500 sheets needed · 300 issued · 200 to issue"; with stock board's overage, "400 needed + 5% =
+ * 420 sheets · ..."; with its own board ordered beside them, "100 from stock + 5% = 105, and 50 of
+ * its own board = 155 sheets · ...". Null when the job needs no board.
  */
 export function BoardRequirement({
   job,
@@ -50,7 +45,6 @@ export function BoardRequirement({
   inline = false,
 }: {
   readonly job: WorksOrder;
-  /** The overage, percent; defaults to the job's. */
   readonly overagePct?: number;
   readonly className?: string;
   /** Inside a line of other text (a span, not a paragraph). */
@@ -63,33 +57,21 @@ export function BoardRequirement({
     <Tag className={className}>
       {need.overagePct > 0 && need.rest > 0 ? (
         <>
-          <span className="text-foreground font-medium tabular">{formatInteger(need.stock)}</span>{" "}
-          from stock + {formatNumber(need.overagePct)}% = {formatInteger(need.stockRequired)}, and{" "}
-          {formatInteger(need.rest)} of its own board ={" "}
-          <span className="text-foreground font-medium tabular">
-            {formatInteger(need.required)}
-          </span>{" "}
-          sheets ·{" "}
+          <Count count={need.stock} /> from stock + {formatNumber(need.overagePct)}% ={" "}
+          {formatInteger(need.stockRequired)}, and {formatInteger(need.rest)} of its own board ={" "}
+          <Count count={need.required} /> sheets ·{" "}
         </>
       ) : need.overagePct > 0 ? (
         <>
-          <span className="text-foreground font-medium tabular">{formatInteger(need.needed)}</span>{" "}
-          needed + {formatNumber(need.overagePct)}% ={" "}
-          <span className="text-foreground font-medium tabular">
-            {formatInteger(need.required)}
-          </span>{" "}
-          sheets ·{" "}
+          <Count count={need.needed} /> needed + {formatNumber(need.overagePct)}% ={" "}
+          <Count count={need.required} /> sheets ·{" "}
         </>
       ) : (
         <>
-          <span className="text-foreground font-medium tabular">
-            {formatInteger(need.required)}
-          </span>{" "}
-          sheets needed ·{" "}
+          <Count count={need.required} /> sheets needed ·{" "}
         </>
       )}
-      <span className="text-foreground font-medium tabular">{formatInteger(need.issued)}</span>{" "}
-      issued ·{" "}
+      <Count count={need.issued} /> issued ·{" "}
       {need.over > 0 ? (
         <span className="text-warning-ink font-medium tabular">
           {formatInteger(need.over)} over
@@ -98,8 +80,7 @@ export function BoardRequirement({
         "issue complete"
       ) : need.toIssue > 0 ? (
         <>
-          <span className="text-foreground font-medium tabular">{formatInteger(need.toIssue)}</span>{" "}
-          to issue
+          <Count count={need.toIssue} /> to issue
         </>
       ) : (
         "all issued"

@@ -6,10 +6,7 @@ import {
   type StaffUser,
 } from "@rl-one/domain";
 
-/*
- * Potential values (a spec's estimated business a year, and an account's total) are selling
- * values: staff without `prices.view` get them blanked, zero where the field is not nullable.
- */
+/* Potential values are selling values: blanked without `prices.view`, zero where not nullable. */
 
 export const redactCustomer = (user: StaffUser, customer: Customer): Customer =>
   user.can("prices.view")

@@ -7,13 +7,11 @@ import {
 } from "@rl-one/domain";
 import { useEffect, useState } from "react";
 import type { Tone } from "@/components/app/page";
+import { minutesText } from "@/components/floor/pace";
 import { formatInteger } from "@/lib/format";
 import { sizeInches } from "@/lib/units";
 
-/**
- * What the operator's Request button and the Forklift screen say about a request, so both say
- * it the same way (docs/sheet-requests.md).
- */
+/** What the tablet and the Forklift screen both say about a request (docs/sheet-requests.md). */
 
 export const STATUS_TONES: Record<SheetRequestStatus, Tone> = {
   requested: "warning",
@@ -22,10 +20,7 @@ export const STATUS_TONES: Record<SheetRequestStatus, Tone> = {
   cancelled: "neutral",
 };
 
-const clock = businessFormat("en-CA", {
-  hour: "numeric",
-  minute: "2-digit",
-});
+const clock = businessFormat("en-CA", { hour: "numeric", minute: "2-digit" });
 
 /** "10:42 a.m." in the plant's time. */
 export const timeText = (at: Date) => clock.format(at);
@@ -34,9 +29,7 @@ export const timeText = (at: Date) => clock.format(at);
 export const agoText = (at: Date, now: number) => {
   const minutes = Math.floor((now - at.getTime()) / 60_000);
   if (minutes < 1) return "just now";
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return h === 0 ? `${m} min` : m === 0 ? `${h} h` : `${h} h ${m} min`;
+  return minutesText(minutes);
 };
 
 /** "12 min ago", or "just now". */

@@ -6,13 +6,12 @@ import { PackageCheckIcon, PackageOpenIcon, TagIcon, Undo2Icon } from "lucide-re
 import { useState } from "react";
 import { DialogHead } from "@/components/dialog-parts";
 import { BoardRequirement } from "@/components/production/board-requirement";
-import { formatDateTime } from "@/components/production/job-detail-tables";
 import { isOutstanding } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { formatInteger } from "@/lib/format";
+import { dateTime, formatInteger } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 import { worksOrderQuery } from "@/rpc/production";
@@ -29,8 +28,8 @@ const ReturnIssueDialog = openedLater(() =>
 );
 
 /**
- * Issue board when the machine's controls may open it too. The window stays here: it is still up when
- * the first of its boards is issued, and the controls no longer say that there is none.
+ * Issue board opened from the controls too. The window stays here: it is still up when the first
+ * board is issued, and the controls no longer say that there is none.
  */
 export interface IssueFromControls {
   readonly open: boolean;
@@ -39,11 +38,7 @@ export interface IssueFromControls {
   readonly buttonThere: boolean;
 }
 
-/**
- * Board in and stock out at the machine: issue the job's board, return what is left, book what came off to stock
- * and print its pallet labels, with the office's own dialogs at the tablet's sizes, so the floor
- * can finish a job.
- */
+/** Board in and stock out at the machine, with the office's own dialogs at the tablet's sizes. */
 export function FloorJobActions({
   woNo,
   kitJob = false,
@@ -180,10 +175,7 @@ function Actions({
   );
 }
 
-/**
- * Board left over goes back to stock, onto the pallet it came off, with the office's own dialog.
- * A job issued board more than once asks which issue first.
- */
+/** Board left over goes back onto its pallet. A job issued board more than once asks which. */
 function ReturnBoard({
   job,
   issues,
@@ -221,7 +213,7 @@ function ReturnBoard({
                 {i.partNo} · {formatInteger(i.returnableQty)} sheets
               </span>
               <span className="text-muted-foreground text-base font-normal">
-                Issued {formatDateTime(i.issuedAt)}
+                Issued {dateTime(i.issuedAt)}
               </span>
             </Button>
           ))}

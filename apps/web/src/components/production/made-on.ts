@@ -2,17 +2,15 @@ import { longHours, plantNoon } from "@rl-one/domain";
 import { daysBetween, formatDate, todayIso } from "@/lib/format";
 
 /**
- * The day a booking's work was done: yesterday's paper typed in this morning counts on
- * yesterday in every report. Today's is booked now; an earlier day's at midday that day.
+ * Today's is booked now; an earlier day's (yesterday's paper typed in this morning) at midday that
+ * day.
  */
 export const madeOnPayload = (madeOn: string): { readonly bookedAt?: Date } =>
   madeOn === "" || madeOn === todayIso() ? {} : { bookedAt: plantNoon(madeOn) };
 
-/** " for 12/30/26" after what was booked, when it was not today. */
 export const madeOnText = (madeOn: string): string =>
   madeOn === "" || madeOn === todayIso() ? "" : ` for ${formatDate(madeOn)}`;
 
-/** Why a "Made on" date can't be booked, or null. */
 export const madeOnProblem = (madeOn: string): string | null =>
   madeOn === ""
     ? "Enter the day it was made."
@@ -24,8 +22,8 @@ export const madeOnProblem = (madeOn: string): string | null =>
 const RAISED_LATE_DAYS = 7;
 
 /**
- * Why a "Made on" date looks wrong: the work would be on a day long before its job was raised, most
- * often last year's date typed in January. Null when it looks right.
+ * The work would be on a day long before its job was raised, most often last year's date typed in
+ * January. Null when it looks right.
  */
 export const madeOnDoubt = (
   madeOn: string,
@@ -47,7 +45,6 @@ export const madeOnDoubt = (
       ].join(", ")}.`;
 };
 
-/** A new booking as typed: its job, and its setup, run and down hours. */
 export interface BookingToDoubt {
   readonly woNo: number;
   readonly raisedOn?: string | undefined;
@@ -55,8 +52,8 @@ export interface BookingToDoubt {
 }
 
 /**
- * Why a booking typed by hand, or a batch of them, looks wrong: its day (`madeOnDoubt`), or more
- * than a day's hours, which a correction is asked about too. Null when it looks right.
+ * Its day (`madeOnDoubt`), or more than a day's hours, which a correction is asked about too. Null
+ * when it looks right.
  */
 export const bookingDoubt = (
   madeOn: string,

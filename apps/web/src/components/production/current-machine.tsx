@@ -4,8 +4,8 @@ import { Choice } from "@/components/choice";
 import { machinesAtom } from "@/rpc/production";
 
 /**
- * A job's current machine is the machine of its first step not done (`nextMachineCode`): the
- * first step's before it starts, "outwork" while a supplier has it, none once every step is done.
+ * The machine of its first step not done (`nextMachineCode`): "outwork" while a supplier has it,
+ * none once every step is done.
  */
 
 /** A current machine in words for a list or the CSV: "Outwork" for a supplier's step. */
@@ -27,7 +27,6 @@ export function useCurrentMachineOptions(
   return options;
 }
 
-/** The Production list's compact filter on the current machine. */
 export function CurrentMachineSelect({
   value,
   onChange,

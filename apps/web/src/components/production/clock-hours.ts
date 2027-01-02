@@ -17,8 +17,8 @@ export interface OfficeClock {
 }
 
 /**
- * What such a clock counts. Only the total of earlier pauses is known, not when they were, so
- * with one the time is exact only where none of it was moved: `about` says it may be off.
+ * Only the total of earlier pauses is known, not when they were, so with one the time is exact
+ * only where none of it was moved: `about` says it may be off.
  */
 export const clockCount = ({ timer, startedAt, until }: OfficeClock, moved: boolean) => {
   const between = (from: number, to: number) => Math.max(0, (to - from) / 1000);
@@ -39,8 +39,8 @@ const totalText = ({ seconds, about }: { readonly seconds: number; readonly abou
   `${about ? "about " : ""}${minutesText(seconds / 60)}`;
 
 /**
- * "3 h 30 min", or for a clock on past midnight how much of it falls on each day, as it is booked:
- * "5 h: 3 h on 12/31/26 and 2 h on 01/01/27". Null where it is no time at all.
+ * "3 h 30 min", or on past midnight as it is booked: "5 h: 3 h on 12/31/26 and 2 h on 01/01/27".
+ * Null where it is no time at all.
  */
 export const clockText = (clock: OfficeClock, moved: boolean): string | null => {
   if (clock.until <= clock.startedAt) return null;
@@ -57,8 +57,8 @@ export const clockText = (clock: OfficeClock, moved: boolean): string | null => 
 };
 
 /**
- * Why the office's stop or start leaves a clock that looks wrong, by the tablet's own rule
- * (`longClock`); null when it looks right, or when it is so long the server refuses it.
+ * Why a clock looks wrong, by the tablet's own rule (`longClock`); null when it looks right, or
+ * when it is so long the server refuses it.
  */
 export const clockDoubt = (
   clock: OfficeClock,

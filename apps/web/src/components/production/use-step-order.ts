@@ -7,10 +7,7 @@ import { productionKey, reorderJobOperationsAtom, worksOrderQuery } from "@/rpc/
 import { movedTo, sorted } from "./job-rules";
 import { describeFailure } from "./status";
 
-/**
- * A job's steps in route order, and changing that order. The new order shows straight away and
- * goes back if the server refuses it.
- */
+/** The new order shows straight away and goes back if the server refuses it. */
 export function useStepOrder(job: WorksOrder) {
   const reorder = useAtomSet(reorderJobOperationsAtom, { mode: "promiseExit" });
   const refresh = useAtomRefresh(worksOrderQuery(job.woNo));

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { SearchHit, SearchKind, Tooling } from "@rl-one/domain";
+import type { SearchHit } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   ArrowLeftIcon,
@@ -9,10 +9,12 @@ import {
   ScissorsIcon,
   SearchIcon,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { submits } from "@/components/dialog-parts";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useSettled } from "@/hooks/use-settled";
 import { describeCause } from "@/lib/errors";
-import { formatDate } from "@/lib/format";
+import { formatDate, label } from "@/lib/format";
 import { parseJobNumber } from "@/lib/scan";
 import { useTakesScans } from "@/lib/scans";
 import { scanTarget } from "@/lib/touch-screen";
@@ -23,30 +25,14 @@ import { RlOneClient } from "@/rpc-client";
 import { lastKnown } from "./live";
 import { Alert, card, FloorDialog, pressCard } from "./touch";
 
-/**
- * What an operator looks up at the machine: jobs, dies and printing plates, and nothing from
- * the office (orders, quotes, customers). A job opens on the tablet; a die or plate shows
- * where it is kept and what it is in place.
- */
-const FLOOR_KINDS: ReadonlyArray<SearchKind> = ["job", "die", "plate"];
-
-const kinds = {
-  job: { heading: "Jobs", icon: FactoryIcon },
-  die: { heading: "Dies", icon: ScissorsIcon },
-  plate: { heading: "Printing plates", icon: DiamondIcon },
-} as const;
+/** What an operator looks up at the machine: jobs, dies and plates, and nothing from the office. */
+const KINDS = [
+  { kind: "job", heading: "Jobs", icon: FactoryIcon },
+  { kind: "die", heading: "Dies", icon: ScissorsIcon },
+  { kind: "plate", heading: "Printing plates", icon: DiamondIcon },
+] as const;
 
 const noSearch = RlOneClient.query("globalSearch", { query: "", kinds: [] }, { transient: true });
-
-/** Waits for typing to pause before searching. */
-const useSettled = (text: string, ms: number) => {
-  const [settled, setSettled] = useState(text);
-  useEffect(() => {
-    const id = window.setTimeout(() => setSettled(text), ms);
-    return () => window.clearTimeout(id);
-  }, [text, ms]);
-  return settled;
-};
 
 export function FloorSearch({
   onClose,
@@ -61,7 +47,7 @@ export function FloorSearch({
   const [error, setError] = useState<string | null>(null);
   const query = useSettled(text.trim(), 200);
   const atom = useMemo(
-    () => (query === "" ? noSearch : globalSearchAtom({ query, kinds: [...FLOOR_KINDS] })),
+    () => (query === "" ? noSearch : globalSearchAtom({ query, kinds: KINDS.map((k) => k.kind) })),
     [query],
   );
   const result = useAtomValue(atom);
@@ -102,13 +88,12 @@ export function FloorSearch({
       className="sm:max-w-3xl"
     >
       <form
-        onSubmit={(event) => {
-          event.preventDefault();
+        onSubmit={submits(() => {
           // A whole job number opens the job without waiting for the list; a longer one (a carton's
           // barcode) is no job, and the list says what it found.
           if (/^\d{4,9}$/.test(text.trim())) void openJob(Number(text.trim()));
           else if (hits[0]) open(hits[0]);
-        }}
+        })}
       >
         <label className="relative block">
           <span className="sr-only">Search jobs, dies and plates</span>
@@ -141,10 +126,9 @@ export function FloorSearch({
             <p className="text-muted-foreground text-lg">Nothing found for "{query}".</p>
           )
         ) : (
-          FLOOR_KINDS.map((kind) => {
+          KINDS.map(({ kind, heading, icon: Icon }) => {
             const found = hits.filter((h) => h.kind === kind);
             if (found.length === 0) return null;
-            const { heading, icon: Icon } = kinds[kind as keyof typeof kinds];
             return (
               <section key={kind} aria-label={heading} className="space-y-2">
                 <h3 className="text-muted-foreground text-base font-semibold">{heading}</h3>
@@ -182,13 +166,6 @@ export function FloorSearch({
   );
 }
 
-const conditionText: Record<Tooling["condition"], string> = {
-  good: "Good",
-  worn: "Worn",
-  damaged: "Damaged",
-  retired: "Retired",
-};
-
 /** A die or plate as the floor needs it: where it is, what shape it is in, what it makes. */
 function ToolingCard({ id, onBack }: { readonly id: number; readonly onBack: () => void }) {
   const atom = useMemo(() => RlOneClient.query("getTooling", { id }), [id]);
@@ -222,7 +199,7 @@ function ToolingCard({ id, onBack }: { readonly id: number; readonly onBack: () 
             <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-lg sm:grid-cols-3">
               <Fact label="Kept at">{tool.location || "Not recorded"}</Fact>
               <Fact label="Condition">
-                {conditionText[tool.condition]}
+                {label(tool.condition)}
                 {tool.conditionNote && ` · ${tool.conditionNote}`}
               </Fact>
               {tool.length16ths > 0 && tool.width16ths > 0 && (

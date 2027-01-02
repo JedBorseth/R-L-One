@@ -13,12 +13,10 @@ import { invalidState } from "../shared/refusals.ts";
 import type { StockLedger } from "../shared/StockLedger.ts";
 
 /**
- * Closes the job of an order line that needs no more made, with the jobs split off it: cancelled
- * when nothing was done on it, else completed as it stands, keeping what was booked, issued and
- * made. Board held for it is freed and board on order cancelled or kept (`boardPo`); finished
- * stock it made that has not shipped goes to waste or to stock (`madeStock`). Refuses while a
- * timer runs on it, while a supplier is doing it, and until both questions that apply are
- * answered. Production is told. Joins the caller's transaction.
+ * Closes the job of a line that needs no more made, with those split off it: cancelled when nothing
+ * was done on it, else completed as it stands. Refuses while a timer runs or a supplier has it, and
+ * until what becomes of its board (`boardPo`) and made stock (`madeStock`) is answered. Joins the
+ * caller's transaction.
  */
 export const closeLineJob = Effect.fn("closeLineJob")(function* (
   services: {
@@ -29,7 +27,6 @@ export const closeLineJob = Effect.fn("closeLineJob")(function* (
   },
   input: {
     readonly lineId: number;
-    /** Kept on a job completed for it: "Order line cancelled". */
     readonly reason: string;
     readonly boardPo: CancelLineBoardPo | undefined;
     readonly madeStock: CancelLineMadeStock | undefined;
@@ -38,8 +35,8 @@ export const closeLineJob = Effect.fn("closeLineJob")(function* (
   const { sql, ledger, jobs, kits } = services;
   const { boardPo, madeStock } = input;
   const refuse = (message: string) => invalidState("SalesOrderLine", input.lineId, message);
-  // Bookings, issues, receipts and timers lock the job row, not the line: this locks it too, and
-  // counts what was done after, so whatever its holder committed meanwhile is counted.
+  // Bookings, issues, receipts and timers lock the job row, not the line: counted after this lock,
+  // whatever its holder committed meanwhile is in.
   const own = yield* jobs.progressOfLine(input.lineId);
   if (own === undefined) return;
   const closing = [];
@@ -80,7 +77,7 @@ export const closeLineJob = Effect.fn("closeLineJob")(function* (
       `${input.reason}: the job is ${started ? "completed as it stands" : "cancelled"}. Take its job sheet off the floor.`,
     );
   }
-  // What they made is held under the line's own job, one that is already complete included.
+  // Held under the line's own job, even one already complete.
   if (own.status !== "cancelled") {
     yield* settleMadeStock(sql, ledger, {
       woNo: own.woNo,

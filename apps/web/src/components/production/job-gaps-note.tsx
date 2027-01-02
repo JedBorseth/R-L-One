@@ -4,8 +4,8 @@ import { ItemGapsNote } from "@/components/specs/item-gaps-note";
 import { jobSheetQuery } from "@/rpc/production";
 
 /**
- * What a job's item has no record of, above its steps and board: the job sheet prints without it.
- * Steps given to the job itself make up for an item with no route.
+ * The job sheet prints without what the item has no record of. Steps given to the job itself make
+ * up for an item with no route.
  */
 export function JobGapsNote({
   woNo,

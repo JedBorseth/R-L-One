@@ -5,30 +5,21 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { invalidState } from "../shared/refusals.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { atomic, rowAs, rowsOf } from "../shared/rows.ts";
 import { settingsFrom } from "./QuotingSetupRepo.ts";
 
-const CountRow = Schema.Struct({
-  noCharge: Schema.Number,
-  other: Schema.Number,
-  standard: Schema.Number,
-});
-const readCounts = rowsAs(CountRow);
-const UpdatedRow = Schema.Struct({ specId: Schema.Number });
-const readUpdated = rowsAs(UpdatedRow);
+const readCounts = rowAs(
+  Schema.Struct({ noCharge: Schema.Number, other: Schema.Number, standard: Schema.Number }),
+);
+const readUpdated = rowsOf({ specId: Schema.Number });
 
 /** To the cent, as `numeric(12, 2)` keeps it. */
 const cents = (n: number) => Math.round(n * 100) / 100;
 
 /**
  * The default pallet price applied to existing items in one go (Trello card 123; docs/quoting.md,
- * "The pallet charge"). Items imported from the old system and from old quotes often have no
- * pallet charge; a new quote starts at the default, and this brings the items already made to it.
- *
- * It changes the item only: every version that is not dead of each item that is not archived,
- * in place, as `setSpecPalletPrice` does. Order lines keep the copy they took and invoices bill
- * what they billed. The `change_history` trigger records each version changed against the item,
- * by whoever applied it.
+ * "The pallet charge"). Order lines keep the copy they took, and the `change_history` trigger
+ * records each version changed.
  */
 export class ItemPalletCharges extends Context.Service<ItemPalletCharges>()(
   "rl-one/quoting/ItemPalletCharges",
@@ -36,10 +27,6 @@ export class ItemPalletCharges extends Context.Service<ItemPalletCharges>()(
     make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
-      const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-        sql.withTransaction(effect).pipe(Effect.catchTag("SqlError", Effect.die));
-
-      /** The default pallet price and size from the quoting settings. */
       const standard = Effect.fn("ItemPalletCharges.standard")(function* (lock = false) {
         const [row] = yield* sql<{ value: unknown }>`
           SELECT value FROM quoting_settings WHERE id = 1 ${lock ? sql`FOR SHARE` : sql``}
@@ -54,7 +41,7 @@ export class ItemPalletCharges extends Context.Service<ItemPalletCharges>()(
       const counts = Effect.fn("ItemPalletCharges.counts")(function* () {
         const { price, size } = yield* standard();
         // An item counts once: by a version with no charge first, then one at another price.
-        const [row] = yield* sql`
+        const items = yield* sql`
           SELECT count(*) FILTER (WHERE has_none)::int AS "noCharge",
                  count(*) FILTER (WHERE NOT has_none AND has_other)::int AS other,
                  count(*) FILTER (WHERE NOT has_none AND NOT has_other)::int AS standard
@@ -66,38 +53,30 @@ export class ItemPalletCharges extends Context.Service<ItemPalletCharges>()(
             GROUP BY s.id
           ) items
         `.pipe(readCounts);
-        return {
-          price,
-          size,
-          noCharge: row?.noCharge ?? 0,
-          other: row?.other ?? 0,
-          standard: row?.standard ?? 0,
-        };
+        return { price, size, ...items };
       });
 
       const apply = Effect.fn("ItemPalletCharges.apply")(function* (
         scope: ItemPalletChargeScope,
         shown: number,
       ) {
-        return yield* transaction(
-          Effect.gen(function* () {
-            // Shared, so the default can't change while the items take it.
-            const { price } = yield* standard(true);
-            if (price === null) {
-              return yield* invalidState(
-                "QuotingSettings",
-                "palletPrices",
-                "The default pallet price has no price: type one under Pallet prices and save it first",
-              );
-            }
-            if (Math.abs(price - cents(shown)) >= 0.005) {
-              return yield* invalidState(
-                "QuotingSettings",
-                "palletPrices",
-                `The default pallet price is now $${price.toFixed(2)}, so nothing was changed. Look at the counts again and apply it.`,
-              );
-            }
-            const rows = yield* sql`
+        // Shared, so the default can't change while the items take it.
+        const { price } = yield* standard(true);
+        if (price === null) {
+          return yield* invalidState(
+            "QuotingSettings",
+            "palletPrices",
+            "The default pallet price has no price: type one under Pallet prices and save it first",
+          );
+        }
+        if (Math.abs(price - cents(shown)) >= 0.005) {
+          return yield* invalidState(
+            "QuotingSettings",
+            "palletPrices",
+            `The default pallet price is now $${price.toFixed(2)}, so nothing was changed. Look at the counts again and apply it.`,
+          );
+        }
+        const rows = yield* sql`
               UPDATE spec_versions v
               SET pallet_price = ${price}::numeric, updated_at = now()
               FROM specs s
@@ -109,14 +88,12 @@ export class ItemPalletCharges extends Context.Service<ItemPalletCharges>()(
                 }
               RETURNING v.spec_id AS "specId"
             `.pipe(readUpdated);
-            return {
-              price,
-              items: new Set(rows.map((r) => r.specId)).size,
-              versions: rows.length,
-            };
-          }),
-        );
-      });
+        return {
+          price,
+          items: new Set(rows.map((r) => r.specId)).size,
+          versions: rows.length,
+        };
+      }, atomic(sql));
 
       return { counts, apply };
     }),

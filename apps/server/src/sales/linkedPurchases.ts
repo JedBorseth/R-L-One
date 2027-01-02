@@ -1,38 +1,21 @@
-import {
-  CurrentUser,
-  dateText,
-  Forbidden,
-  type IsoDate,
-  LinkedPurchaseLine,
-  type PurchaseLineChange,
-  unitCount,
-} from "@rl-one/domain";
+import { dateText, LinkedPurchaseLine, type PurchaseLineChange, unitCount } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import type * as SqlClient from "effect/sql/SqlClient";
-import { invalid, invalidState } from "../shared/refusals.ts";
+import { invalid, invalidState, needs } from "../shared/refusals.ts";
 import { rowsAs } from "../shared/rows.ts";
 
 const LinkedRow = Schema.Struct({
-  id: Schema.Int,
-  poNo: Schema.Int,
-  lineNo: Schema.Int,
-  kind: Schema.Literals(["bought_in", "board"]),
-  supplierName: Schema.String,
-  quantity: Schema.Number,
-  receivedQty: Schema.Number,
-  unitCode: Schema.String,
+  ...Struct.omit(LinkedPurchaseLine.fields, ["locked", "proposedQuantity", "note"]),
   status: Schema.String,
-  printedOn: Schema.NullOr(Schema.String),
 });
-export type LinkedRow = typeof LinkedRow.Type;
+type LinkedRow = typeof LinkedRow.Type;
 const readLinked = rowsAs(LinkedRow);
 
 /**
- * PO lines bought for order line `lineId` or the board of its job `woNo`, still to come or
- * with goods received: back-to-back lines for the item (by the line, or by its job), and board
- * PO lines for the job. A back-to-back line complete with nothing received was closed unused
- * and is left out. With `lock`, the lines are locked for the caller's transaction.
+ * PO lines bought for the order line or its job's board, still to come or with goods received. One
+ * complete with nothing received was closed unused and is left out.
  */
 export const linkedPurchaseLines = Effect.fn("linkedPurchaseLines")(function* (
   sql: SqlClient.SqlClient,
@@ -62,11 +45,8 @@ export const linkedPurchaseLines = Effect.fn("linkedPurchaseLines")(function* (
 
 const label = (line: LinkedRow) => `PO ${line.poNo} line ${line.lineNo}`;
 
-/**
- * Why a PO line can be neither changed nor cancelled with its order line: goods have been
- * received on it, or its PO was printed and is locked (PCKs016). Null when it can be.
- */
-export const whyLocked = (line: LinkedRow): string | null => {
+/** Received on, or its PO was printed and is locked (PCKs016). */
+const whyLocked = (line: LinkedRow): string | null => {
   if (line.status === "complete") return `${label(line)} is complete`;
   if (line.receivedQty > 0) {
     return `${label(line)} has ${line.receivedQty.toLocaleString("en-CA")} received: change it on the PO`;
@@ -77,14 +57,12 @@ export const whyLocked = (line: LinkedRow): string | null => {
   return null;
 };
 
-/** The new quantity of a board line when its job goes from `from` to `to`. */
 const scaledBoard = (quantity: number, from: number, to: number) =>
   Math.max(Math.ceil((quantity * to) / from - 1e-9), 1);
 
 /**
- * The linked lines as the amendment preview shows them: what the order line going from
- * `from` to `to` would make each (`proposedQuantity`), or why nothing does. A board line
- * follows the job, so only when `job` can change its quantity.
+ * What a new quantity would make each, or why nothing does. A board line follows the job, so only
+ * when `job` can change.
  */
 export const previewLines = (
   lines: ReadonlyArray<LinkedRow>,
@@ -112,23 +90,9 @@ export const previewLines = (
           ? line.quantity
           : scaledBoard(line.quantity, change.job.quantity, change.to);
     }
-    return new LinkedPurchaseLine({
-      id: line.id,
-      poNo: line.poNo,
-      lineNo: line.lineNo,
-      kind: line.kind,
-      supplierName: line.supplierName,
-      quantity: line.quantity,
-      receivedQty: line.receivedQty,
-      unitCode: line.unitCode,
-      printedOn: line.printedOn as IsoDate | null,
-      locked,
-      proposedQuantity,
-      note,
-    });
+    return new LinkedPurchaseLine({ ...line, locked, proposedQuantity, note });
   });
 
-/** Recompute the given POs' status from their lines (as PurchasingRepo keeps it). */
 const refreshStatus = (sql: SqlClient.SqlClient, poNos: ReadonlyArray<number>) =>
   poNos.length === 0
     ? Effect.void
@@ -142,16 +106,7 @@ const refreshStatus = (sql: SqlClient.SqlClient, poNos: ReadonlyArray<number>) =
         WHERE ${sql.in("po.po_no", [...new Set(poNos)])}
       `.pipe(Effect.asVoid, Effect.orDie);
 
-const requirePurchasing = Effect.gen(function* () {
-  if (!(yield* CurrentUser).can("purchasing.edit")) {
-    return yield* new Forbidden({ permission: "purchasing.edit" });
-  }
-});
-
-/**
- * Changes the linked PO lines the caller confirmed to their new quantities, in the caller's
- * transaction. Each must be one of `lines` and neither received on nor locked.
- */
+/** In the caller's transaction. Each must be one of `lines`, and neither received on nor locked. */
 export const changeLinkedLines = Effect.fn("changeLinkedLines")(function* (
   sql: SqlClient.SqlClient,
   lines: ReadonlyArray<LinkedRow>,
@@ -170,7 +125,7 @@ export const changeLinkedLines = Effect.fn("changeLinkedLines")(function* (
     if (change.quantity !== line.quantity) changing.push({ line, quantity: change.quantity });
   }
   if (changing.length === 0) return;
-  yield* requirePurchasing;
+  yield* needs("purchasing.edit");
   for (const { line, quantity } of changing) {
     yield* sql`UPDATE purchase_order_lines SET quantity = ${quantity} WHERE id = ${line.id}`.pipe(
       Effect.orDie,
@@ -182,11 +137,7 @@ export const changeLinkedLines = Effect.fn("changeLinkedLines")(function* (
   );
 });
 
-/**
- * The back-to-back lines of an order line being cancelled: cancelled with it when the caller
- * says so (`boughtInPo`), else the line is refused. Refused too when one has goods received
- * or its PO is locked. Joins the caller's transaction.
- */
+/** Cancelled with the line when the caller says so (`boughtInPo`), else the line is refused. */
 export const cancelBoughtInLines = Effect.fn("cancelBoughtInLines")(function* (
   sql: SqlClient.SqlClient,
   lineId: number,
@@ -205,7 +156,7 @@ export const cancelBoughtInLines = Effect.fn("cancelBoughtInLines")(function* (
       `the item is bought in on ${bought.map(label).join(", ")}: cancel the PO line with it`,
     );
   }
-  yield* requirePurchasing;
+  yield* needs("purchasing.edit");
   yield* sql`
     UPDATE purchase_order_lines SET status = 'cancelled', completed_at = now()
     WHERE ${sql.in(

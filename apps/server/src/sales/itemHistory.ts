@@ -15,9 +15,8 @@ const readProblems = rowsAs(ProblemRow);
 const readNotes = rowsAs(LastJobNote);
 
 /**
- * What went wrong with an item before, for `customerCode`: complaints about an order or BOL
- * with it (when a return is linked to the complaint, one that has the item), goods sent back
- * for being bad, and jobs that made it again. A return in a complaint is told by the complaint.
+ * What went wrong with an item before: complaints, returns and remakes. A return in a complaint is
+ * told by the complaint.
  */
 export const itemHistoryOf = Effect.fn("itemHistoryOf")(function* (
   sql: SqlClient.SqlClient,
