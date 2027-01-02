@@ -6,36 +6,18 @@ import {
   useEffect,
   useSyncExternalStore,
 } from "react";
+import { createSignal, createStore } from "./store";
 
-/**
+/*
  * Who is editing the page on screen (docs/live-updates.md, "Who else is editing"): forms say
  * here that they hold unsaved changes, `components/app/page-editing.tsx` tells the server and
  * asks who else does, and `components/app/editing-label.tsx` shows it. This file has no Effect
  * in it, as every dialog loads it.
  */
 
-const store = <T>(initial: T) => {
-  let value = initial;
-  const listeners = new Set<() => void>();
-  return {
-    get: () => value,
-    set: (next: T) => {
-      if (next === value) return;
-      value = next;
-      for (const listener of [...listeners]) listener();
-    },
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-  };
-};
-
-const forms = store(0);
+const forms = createStore(0);
 const NOBODY: ReadonlyArray<string> = [];
-const others = store(NOBODY);
+const others = createStore(NOBODY);
 
 const EditsThisPage = createContext(true);
 
@@ -64,25 +46,13 @@ export const useEditingHere = () =>
   useSyncExternalStore(forms.subscribe, anyFormEditing, () => false);
 
 /** The names of everyone else editing the page. */
-export const useOtherEditors = () =>
-  useSyncExternalStore(others.subscribe, others.get, () => NOBODY);
+export const useOtherEditors = others.useValue;
 
 export const showOtherEditors = (names: ReadonlyArray<string>) =>
   others.set(names.length === 0 ? NOBODY : names);
 
-const editingListeners = new Set<() => void>();
-
 /** Someone, somewhere, started or stopped editing. */
-export const noteEditingChange = () => {
-  for (const listener of [...editingListeners]) listener();
-};
-
-export const onEditingChange = (listener: () => void): (() => void) => {
-  editingListeners.add(listener);
-  return () => {
-    editingListeners.delete(listener);
-  };
-};
+export const { tell: noteEditingChange, subscribe: onEditingChange } = createSignal();
 
 /**
  * Pages without a record of their own that people still edit together: setup, and lists whose

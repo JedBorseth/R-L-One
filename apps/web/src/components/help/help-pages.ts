@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-/**
+/*
  * Finding a page of the user guide (skills/rl-one/help): for a screen, or for what somebody typed.
  * The guide loads when it is first asked for (apps/web/help-pages.ts), never with the app.
  */
@@ -59,6 +59,10 @@ const FILLER = new Set(
 const wordsOf = (text: string): ReadonlyArray<string> =>
   text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
+const askedFor = (typed: string) => [
+  ...new Set(wordsOf(typed).filter((word) => !FILLER.has(word))),
+];
+
 /** "returning" finds "return" and "ret" finds "returns"; short words must start the word. */
 const meets = (word: string, typed: string) =>
   word.startsWith(typed) || (word.length >= 4 && typed.startsWith(word));
@@ -82,38 +86,29 @@ export const searchHelp = (
   typed: string,
   limit: number,
 ): ReadonlyArray<HelpEntry> => {
-  const asked = [...new Set(wordsOf(typed).filter((w) => !FILLER.has(w)))];
+  const asked = askedFor(typed);
   if (asked.length === 0) return [];
   const question = questionOf(typed);
   const needed = asked.length <= 2 ? asked.length : Math.ceil(asked.length * 0.6);
   return pages
     .flatMap((page) => {
       const title = wordsOf(page.title);
-      const words = page.words.flatMap(wordsOf);
-      const headings = page.headings.flatMap(wordsOf);
-      const summary = wordsOf(page.summary);
+      const places = [
+        [5, title],
+        [4, page.words.flatMap(wordsOf)],
+        [2, page.headings.flatMap(wordsOf)],
+        [1, wordsOf(page.summary)],
+      ] as const;
       let score = [page.title, ...page.words].some((text) => questionOf(text) === question)
         ? 100
         : 0;
       let found = 0;
       for (const word of asked) {
-        const isIn = (text: ReadonlyArray<string>) => text.some((w) => meets(w, word));
-        // "Stocktake" is "Run a stocktake" before anything about stock.
-        const named = title.some((w) => w.startsWith(word));
-        const worth = named
-          ? 5.5
-          : isIn(title)
-            ? 5
-            : isIn(words)
-              ? 4
-              : isIn(headings)
-                ? 2
-                : isIn(summary)
-                  ? 1
-                  : 0;
-        if (worth === 0) continue;
+        const place = places.find(([, text]) => text.some((w) => meets(w, word)));
+        if (!place) continue;
         found += 1;
-        score += worth;
+        // "Stocktake" is "Run a stocktake" before anything about stock.
+        score += title.some((w) => w.startsWith(word)) ? 5.5 : place[0];
       }
       if (found < needed) return [];
       // Of titles with the same words, the one that says little else.
@@ -129,7 +124,7 @@ export const searchHelp = (
  * is "Print a BOL", not the companies with "print" in their names. One word alone never says so.
  */
 export const answersInTitle = (page: HelpEntry, typed: string): boolean => {
-  const asked = [...new Set(wordsOf(typed).filter((w) => !FILLER.has(w)))];
+  const asked = askedFor(typed);
   return (
     asked.length > 1 &&
     [page.title, ...page.words].some((text) => {
@@ -199,19 +194,21 @@ export const loadHelpPage = async (path: string): Promise<string | null> => {
 
 export type Loaded<A> = { readonly value: A } | "loading" | "failed";
 
-/** The list of pages, once `wanted`. */
-export const useHelpIndex = (wanted: boolean): Loaded<ReadonlyArray<HelpEntry>> => {
-  const [index, setIndex] = useState<Loaded<ReadonlyArray<HelpEntry>>>("loading");
+/** What `load` gives; nothing is loaded until there is one. Each new `load` runs. */
+export const useLoaded = <A>(load: (() => Promise<A>) | undefined): Loaded<A> => {
+  const [loaded, setLoaded] = useState<Loaded<A>>("loading");
   useEffect(() => {
-    if (!wanted) return;
     let current = true;
-    loadHelpIndex().then(
-      (value) => current && setIndex({ value }),
-      () => current && setIndex("failed"),
+    load?.().then(
+      (value) => current && setLoaded({ value }),
+      () => current && setLoaded("failed"),
     );
     return () => {
       current = false;
     };
-  }, [wanted]);
-  return index;
+  }, [load]);
+  return loaded;
 };
+
+/** The list of pages, once `wanted`. */
+export const useHelpIndex = (wanted: boolean) => useLoaded(wanted ? loadHelpIndex : undefined);

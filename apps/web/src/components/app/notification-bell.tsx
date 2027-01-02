@@ -10,6 +10,7 @@ import {
   CalendarClockIcon,
   CheckCheckIcon,
   InboxIcon,
+  type LucideIcon,
   MegaphoneIcon,
   SettingsIcon,
   SmartphoneIcon,
@@ -52,57 +53,58 @@ const NotificationSettingsDialog = openedLater(() =>
   import("./notification-settings").then((m) => m.NotificationSettingsDialog),
 );
 
-/** "Angela Smith mentioned you on Quote 1234 · ZZ Boxes". */
-const headline = (n: Notification) => {
+/** What goes before the record's name: "Angela Smith", "mentioned you on". */
+const headline = (n: Notification): readonly [who: string, what: string] => {
   const who = n.actorName ?? "Someone";
   switch (n.kind) {
     case "mention":
-      return { who, what: "mentioned you on", where: n.recordLabel };
+      return [who, "mentioned you on"];
     case "reply":
     case "watched":
-      return { who, what: "commented on", where: n.recordLabel };
+      return [who, "commented on"];
     case "change":
-      return { who, what: "updated", where: n.recordLabel };
+      return [who, "updated"];
     case "assigned":
-      return {
-        who,
-        what: n.recordKind === "quoteRequest" ? "gave you" : "gave you a follow-up on",
-        where: n.recordLabel,
-      };
+      return [who, n.recordKind === "quoteRequest" ? "gave you" : "gave you a follow-up on"];
     case "due":
       return n.recordKind === "quoteRequest"
-        ? { who: "Price due", what: "for", where: n.recordLabel }
-        : n.recordKind === "supplierRequest"
-          ? { who: "Reply due", what: "on", where: n.recordLabel }
-          : { who: "Follow-up due", what: "on", where: n.recordLabel };
+        ? ["Price due", "for"]
+        : [n.recordKind === "supplierRequest" ? "Reply due" : "Follow-up due", "on"];
     case "problem":
-      return { who: "Problem reported", what: "on", where: n.recordLabel };
+      return ["Problem reported", "on"];
     case "approval":
       return n.recordKind === "quote" || n.recordKind === "spec"
-        ? { who: "Approval", what: "of", where: n.recordLabel }
-        : { who, what: "needs you on", where: n.recordLabel };
+        ? ["Approval", "of"]
+        : [who, "needs you on"];
     case "newJob":
-      return { who, what: "raised", where: n.recordLabel };
+      return [who, "raised"];
     case "request":
       // A quote for a request they logged has its prices.
-      if (n.recordKind === "quote") return { who, what: "priced", where: n.recordLabel };
+      if (n.recordKind === "quote") return [who, "priced"];
       return n.recordKind === "quoteRequest" ||
         n.recordKind === "designRequest" ||
         n.recordKind === "supplierRequest"
-        ? { who, what: "has news on", where: n.recordLabel }
-        : { who: "New request", what: "from", where: n.recordLabel };
+        ? [who, "has news on"]
+        : ["New request", "from"];
     case "alert":
-      return { who: "Alert", what: "from", where: n.recordLabel };
+      return ["Alert", "from"];
   }
 };
 
+/** What shows in place of a person's initials. */
+const icons: { readonly [Kind in Notification["kind"]]?: LucideIcon } = {
+  due: CalendarClockIcon,
+  problem: TriangleAlertIcon,
+  approval: BadgeCheckIcon,
+  request: InboxIcon,
+  alert: MegaphoneIcon,
+};
+
 /**
- * The bell at the top right (docs/notifications.md): how many notifications are unread, and
- * the latest of them. Clicking one marks it read and opens the record at the comment; a read
- * one leaves the list `READ_NOTIFICATION_DAYS` later. The gear opens what they are notified
- * about; below the list, notifications can be turned on for this device. A notification that arrives while
- * RL One is open also shows as a toast. A staff alert has no page: clicking it only marks
- * it read, and its toast stays until it is closed.
+ * The bell at the top right (docs/notifications.md): how many notifications are unread, and the
+ * latest of them. Clicking one marks it read and opens the record at the comment. One that arrives
+ * while RL One is open also shows as a toast. A staff alert has no page: clicking it only marks it
+ * read, and its toast stays until it is closed.
  */
 export function NotificationBell() {
   const settings = useNotificationSettingsTab();
@@ -207,7 +209,8 @@ function Bell() {
           ) : (
             <ul aria-label="Notifications" className="divide-y">
               {page.notifications.map((n) => {
-                const { who, what, where } = headline(n);
+                const [who, what] = headline(n);
+                const Icon = icons[n.kind];
                 return (
                   <li key={n.id}>
                     <button
@@ -222,24 +225,12 @@ function Bell() {
                         aria-hidden
                         className="bg-muted text-muted-foreground mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full text-[0.7rem] font-semibold"
                       >
-                        {n.kind === "due" ? (
-                          <CalendarClockIcon className="size-3.5" />
-                        ) : n.kind === "problem" ? (
-                          <TriangleAlertIcon className="size-3.5" />
-                        ) : n.kind === "approval" ? (
-                          <BadgeCheckIcon className="size-3.5" />
-                        ) : n.kind === "request" ? (
-                          <InboxIcon className="size-3.5" />
-                        ) : n.kind === "alert" ? (
-                          <MegaphoneIcon className="size-3.5" />
-                        ) : (
-                          initials(who)
-                        )}
+                        {Icon ? <Icon className="size-3.5" /> : initials(who)}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm">
                           <span className="font-medium">{who}</span> {what}{" "}
-                          <span className="font-medium">{where}</span>
+                          <span className="font-medium">{n.recordLabel}</span>
                         </span>
                         <span
                           className={cn(
@@ -324,8 +315,7 @@ function useArrivalToasts(
     const since = newest.current;
     newest.current = Math.max(since, top);
     for (const n of notifications.filter((x) => x.id > since && x.readAt === null).reverse()) {
-      const { who, what, where } = headline(n);
-      toast(`${who} ${what} ${where}`, {
+      toast([...headline(n), n.recordLabel].join(" "), {
         id: toastId(n),
         description:
           n.images.length === 0
@@ -340,6 +330,9 @@ function useArrivalToasts(
     }
   }, [notifications]);
 }
+
+const failed = (exit: Exit.Exit<unknown, unknown>) =>
+  void toast.error(describeExit(exit) ?? "Could not turn on notifications");
 
 /** The switch that sends this user's notifications to this device as well. */
 function PushSettings() {
@@ -374,20 +367,11 @@ function PushSettings() {
 
   const turnOn = async () => {
     const setup = await getSetup({ payload: undefined });
-    if (Exit.isFailure(setup)) {
-      toast.error(describeExit(setup) ?? "Could not turn on notifications");
-      return;
-    }
+    if (Exit.isFailure(setup)) return failed(setup);
     const result = await subscribeBrowser(setup.value.publicKey);
-    if (!result.ok) {
-      toast.error(result.message);
-      return;
-    }
+    if (!result.ok) return void toast.error(result.message);
     const saved = await subscribe({ payload: result.subscription });
-    if (Exit.isFailure(saved)) {
-      toast.error(describeExit(saved) ?? "Could not turn on notifications");
-      return;
-    }
+    if (Exit.isFailure(saved)) return failed(saved);
     setOn(true);
     const test = await sendTest({ payload: { endpoint: result.subscription.endpoint } });
     if (Exit.isSuccess(test) && !test.value.delivered) {

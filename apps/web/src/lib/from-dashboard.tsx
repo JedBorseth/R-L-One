@@ -1,6 +1,7 @@
 import { type ParsedLocation, useRouter, useRouterState } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
 import { type MouseEvent, useEffect, useSyncExternalStore } from "react";
+import { createSignal } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 /**
@@ -30,9 +31,7 @@ const storageKey = "rl-one:from-dashboard";
 const limit = 100;
 
 let visits: Record<string, DashboardVisit> | undefined;
-const listeners = new Set<() => void>();
-
-const isBrowser = () => typeof window !== "undefined";
+const { tell, subscribe } = createSignal();
 
 function read(): Record<string, DashboardVisit> {
   if (visits) return visits;
@@ -55,13 +54,8 @@ function remember(key: string, visit: DashboardVisit) {
   } catch {
     // Storage full or blocked: the link still shows until the tab reloads.
   }
-  for (const listener of listeners) listener();
+  tell();
 }
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-};
 
 const keyOf = (location: ParsedLocation): string | undefined =>
   location.state.__TSR_key ?? location.state.key;
@@ -122,7 +116,7 @@ export function useDashboardVisit(): DashboardVisit | undefined {
   const key = useRouterState({ select: (s) => keyOf(s.location) });
   return useSyncExternalStore(
     subscribe,
-    () => (key && isBrowser() ? read()[key] : undefined),
+    () => (key ? read()[key] : undefined),
     () => undefined,
   );
 }

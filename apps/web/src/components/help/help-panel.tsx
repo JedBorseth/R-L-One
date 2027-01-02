@@ -1,6 +1,6 @@
 import { useMatches, useRouterState } from "@tanstack/react-router";
 import { ArrowLeftIcon, SearchIcon } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { navItemFor } from "@/components/app/nav";
@@ -17,13 +17,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   anchorOf,
   type HelpEntry,
-  type Loaded,
   linkedPage,
   loadHelpPage,
   pagesForScreen,
   screenOfRoute,
   searchHelp,
   useHelpIndex,
+  useLoaded,
 } from "./help-pages";
 import { type HelpView, showHelp, useHelpView } from "./help-store";
 
@@ -34,7 +34,7 @@ const START = "general/README.md";
  * Help beside the screen it is about: the user guide's pages for this screen, a search over all of
  * them, and the page picked. It is not modal, so the steps can be followed with it open.
  */
-export function HelpPanel() {
+export default function HelpPanel() {
   const view = useHelpView();
   return (
     <Sheet modal={false} open={view !== null} onOpenChange={(open) => !open && showHelp(null)}>
@@ -112,14 +112,12 @@ function HelpBody({ view }: { readonly view: HelpView }) {
           <Loading />
         ) : index === "failed" ? (
           <Failed />
+        ) : found.length > 0 ? (
+          <PageList heading="Help pages" pages={found} onOpen={open} />
         ) : search.trim() !== "" ? (
-          found.length > 0 ? (
-            <PageList heading="Help pages" pages={found} onOpen={open} />
-          ) : (
-            <p className="text-muted-foreground px-2 text-sm">
-              No help page matches. Try the name of the screen or the thing you are working on.
-            </p>
-          )
+          <p className="text-muted-foreground px-2 text-sm">
+            No help page matches. Try the name of the screen or the thing you are working on.
+          </p>
         ) : (
           <div className="grid gap-5">
             {about.length > 0 && (
@@ -198,19 +196,9 @@ function PageText({
   readonly at: string;
   readonly onOpen: (path: string) => void;
 }) {
-  const [path, anchor = ""] = at.split("#");
-  const [text, setText] = useState<Loaded<string | null>>("loading");
+  const [path = "", anchor = ""] = at.split("#");
+  const text = useLoaded(useCallback(() => loadHelpPage(path), [path]));
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    let current = true;
-    loadHelpPage(path ?? "").then(
-      (value) => current && setText({ value }),
-      () => current && setText("failed"),
-    );
-    return () => {
-      current = false;
-    };
-  }, [path]);
   const shown = typeof text === "object";
   useEffect(() => {
     if (!shown || anchor === "") return;
@@ -233,7 +221,7 @@ function PageText({
       </h4>
     ),
     a: ({ href = "", children }) => {
-      const linked = linkedPage(path ?? "", href);
+      const linked = linkedPage(path, href);
       if (linked) {
         return (
           <button
@@ -282,5 +270,3 @@ function PageText({
     </div>
   );
 }
-
-export default HelpPanel;

@@ -35,26 +35,34 @@ function Fallback({
 }) {
   const inShell = useInStaffShell();
   useCrumbLabel(inShell ? title : undefined);
-  if (inShell) {
-    return (
-      <Page>
-        <Panel>
-          <h1 className="sr-only">{title}</h1>
-          <EmptyMessage icon={icon} title={title} description={description} action={action} />
-        </Panel>
-      </Page>
-    );
-  }
-  return (
+  const message = (
+    <>
+      <h1 className="sr-only">{title}</h1>
+      <EmptyMessage icon={icon} title={title} description={description} action={action} />
+    </>
+  );
+  return inShell ? (
+    <Page>
+      <Panel>{message}</Panel>
+    </Page>
+  ) : (
     <main className="bg-background flex min-h-screen flex-col items-center justify-center gap-6 p-4">
       <BrandMark className="size-10" />
       <div className="bg-card text-card-foreground shadow-card w-full max-w-md rounded-xl">
-        <h1 className="sr-only">{title}</h1>
-        <EmptyMessage icon={icon} title={title} description={description} action={action} />
+        {message}
       </div>
     </main>
   );
 }
+
+const DashboardButton = ({ children }: { readonly children: ReactNode }) => (
+  <Button asChild variant="outline" size="sm">
+    <Link to="/">
+      <HomeIcon />
+      {children}
+    </Link>
+  </Button>
+);
 
 /** Customers reach RL One only through order-status links; they have no dashboard to go to. */
 const useIsCustomerPage = () =>
@@ -74,16 +82,7 @@ export function NotFoundPage() {
           address{customer ? " you were sent" : ", or pick a screen from the menu"}.
         </>
       }
-      action={
-        customer ? null : (
-          <Button asChild variant="outline" size="sm">
-            <Link to="/">
-              <HomeIcon />
-              Go to the dashboard
-            </Link>
-          </Button>
-        )
-      }
+      action={!customer && <DashboardButton>Go to the dashboard</DashboardButton>}
     />
   );
 }
@@ -117,14 +116,7 @@ export function ErrorPage({ error }: ErrorComponentProps) {
             <RotateCwIcon />
             Try again
           </Button>
-          {!customer && (
-            <Button asChild variant="outline" size="sm">
-              <Link to="/">
-                <HomeIcon />
-                Dashboard
-              </Link>
-            </Button>
-          )}
+          {!customer && <DashboardButton>Dashboard</DashboardButton>}
         </div>
       }
     />

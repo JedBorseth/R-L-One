@@ -1,29 +1,9 @@
-import { useSyncExternalStore } from "react";
-
-/*
- * Whether the notification settings are open. The bell, the user menu and ⌘K all open them, and
- * the top bar shows them.
- */
+import { createStore } from "@/lib/store";
 
 export type NotificationSettingsTab = "settings" | "watching";
 
-let open: NotificationSettingsTab | null = null;
-const listeners = new Set<() => void>();
+const open = createStore<NotificationSettingsTab | null>(null);
 
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-};
-
-/** Opens the notification settings, or closes them with null. */
-export const showNotificationSettings = (tab: NotificationSettingsTab | null) => {
-  open = tab;
-  for (const listener of listeners) listener();
-};
-
-export const useNotificationSettingsTab = () =>
-  useSyncExternalStore(
-    subscribe,
-    () => open,
-    () => null,
-  );
+/** Opens the notification settings, which the top bar shows, or closes them with null. */
+export const showNotificationSettings = open.set;
+export const useNotificationSettingsTab = open.useValue;

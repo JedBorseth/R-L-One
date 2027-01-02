@@ -1,6 +1,7 @@
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { type PagedPayload, type PagedRow, type PagedTag, useInfiniteList } from "@/lib/paged-list";
+import { createSignal } from "@/lib/store";
 import { customerListPaging } from "@/rpc/customers";
 import { orderBookPaging } from "@/rpc/orders";
 import { quoteListPaging } from "@/rpc/quotes";
@@ -23,11 +24,7 @@ const paging = {
 export type RecordListTag = keyof typeof paging & PagedTag;
 
 const storageKey = (tag: RecordListTag) => `rl-one:list:${tag}`;
-const listeners = new Set<() => void>();
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-};
+const { tell, subscribe } = createSignal();
 
 const read = (tag: RecordListTag): string | null => {
   // Storage can be blocked, so every access may throw.
@@ -50,7 +47,7 @@ export function useRememberRecordList<Tag extends RecordListTag>(
     } catch {
       return;
     }
-    for (const listener of listeners) listener();
+    tell();
   }, [tag, stored]);
 }
 

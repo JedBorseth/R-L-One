@@ -35,8 +35,24 @@ export function NoAccessYet({
   readonly onSignOut: () => void;
 }) {
   const disabled = user.status === "disabled";
-  const restricted = user.status === "restricted";
   const hours = user.accessHours ? `${user.accessHours.from} to ${user.accessHours.until}` : "";
+  const [icon, title, why] = disabled
+    ? [
+        <ShieldOffIcon key="disabled" className="text-critical-ink size-5" />,
+        "Your account is disabled",
+        "An admin has turned off your RL One account. Ask them to turn it back on if you still need it.",
+      ]
+    : user.status === "restricted"
+      ? [
+          <ClockIcon key="restricted" className="text-warning-ink size-5" />,
+          "Outside your access hours",
+          `You can use RL One from ${hours} (Vancouver time). Ask an admin if you need it at other times.`,
+        ]
+      : [
+          <HourglassIcon key="pending" className="text-muted-foreground size-5" />,
+          "Waiting for access",
+          "You're signed in, but an admin hasn't given you a role yet. Ask them to open Setup → Users and roles and give you one, then reload this page.",
+        ];
   return (
     <main className="bg-sidebar flex min-h-screen items-center justify-center px-6 py-12">
       <div className="bg-card shadow-card w-full max-w-md rounded-2xl p-8">
@@ -45,28 +61,12 @@ export function NoAccessYet({
           <span className="text-lg font-semibold tracking-tight">RL One</span>
         </div>
         <div className="mb-4 flex items-center gap-2">
-          {disabled ? (
-            <ShieldOffIcon className="text-critical-ink size-5" />
-          ) : restricted ? (
-            <ClockIcon className="text-warning-ink size-5" />
-          ) : (
-            <HourglassIcon className="text-muted-foreground size-5" />
-          )}
+          {icon}
           <h1 className="text-xl font-semibold tracking-[-0.02em]" data-testid="no-access-title">
-            {disabled
-              ? "Your account is disabled"
-              : restricted
-                ? "Outside your access hours"
-                : "Waiting for access"}
+            {title}
           </h1>
         </div>
-        <p className="text-muted-foreground text-sm">
-          {disabled
-            ? "An admin has turned off your RL One account. Ask them to turn it back on if you still need it."
-            : restricted
-              ? `You can use RL One from ${hours} (Vancouver time). Ask an admin if you need it at other times.`
-              : "You're signed in, but an admin hasn't given you a role yet. Ask them to open Setup → Users and roles and give you one, then reload this page."}
-        </p>
+        <p className="text-muted-foreground text-sm">{why}</p>
         <p className="text-muted-foreground mt-4 text-xs">
           Signed in as <span className="text-foreground font-medium">{user.email}</span>
         </p>

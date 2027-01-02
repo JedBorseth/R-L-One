@@ -1,7 +1,7 @@
 import { LoaderCircleIcon, SaveIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useDirtyDialog } from "@/components/confirm";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent, DialogFooter } from "@/components/ui/dialog";
@@ -133,28 +133,25 @@ const steps: ReadonlyArray<Step> = [
 
 const formats = ["Saved", "Very saved", "Updated (legacy)"] as const;
 
+/** A page nobody has touched yet. */
+const untouched = { agreed: false, format: "", typed: "", pressed: 0, busy: false };
+
 /** The pages of one run; it starts again each time the dialog opens. */
 function SaveMarathonBody() {
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
   const [index, setIndex] = useState(0);
   const [clicks, setClicks] = useState(0);
-  const [agreed, setAgreed] = useState(false);
-  const [format, setFormat] = useState("");
-  const [typed, setTyped] = useState("");
-  const [pressed, setPressed] = useState(0);
-  const [busy, setBusy] = useState(false);
+  const [page, setPage] = useState(untouched);
+  const { agreed, format, typed, pressed, busy } = page;
+  const change = (next: Partial<typeof untouched>) => setPage({ ...page, ...next });
 
   const step = steps[index];
   const done = step === undefined;
   useDirtyDialog(!done);
 
   const next = () => {
-    setAgreed(false);
-    setFormat("");
-    setTyped("");
-    setPressed(0);
-    setBusy(false);
+    setPage(untouched);
     if (index + 1 === steps.length) void celebrate("confetti");
     setIndex(index + 1);
   };
@@ -196,29 +193,25 @@ function SaveMarathonBody() {
     );
   }
 
-  const ready =
-    !busy &&
-    (step.gate === "agree"
-      ? agreed
-      : step.gate === "format"
-        ? format !== ""
-        : step.gate === "type-save"
-          ? typed.trim().toUpperCase() === "SAVE"
-          : true);
+  const passed = {
+    agree: agreed,
+    format: format !== "",
+    "type-save": typed.trim().toUpperCase() === "SAVE",
+  };
+  const ready = !busy && (step.gate === undefined || passed[step.gate]);
   const pressesLeft = (step.presses ?? 1) - pressed;
 
   return (
     <form
       ref={form}
       className="grid gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
+      onSubmit={submits(() => {
         if (!ready) return;
         setClicks(clicks + 1);
-        if (pressesLeft > 1) setPressed(pressed + 1);
-        else if (step.slow) setBusy(true);
+        if (pressesLeft > 1) change({ pressed: pressed + 1 });
+        else if (step.slow) change({ busy: true });
         else next();
-      }}
+      })}
     >
       <DialogHead title={step.title}>{step.body}</DialogHead>
 
@@ -227,7 +220,7 @@ function SaveMarathonBody() {
           <Checkbox
             id={`${id}-agree`}
             checked={agreed}
-            onCheckedChange={(checked) => setAgreed(checked === true)}
+            onCheckedChange={(checked) => change({ agreed: checked === true })}
             className="mt-0.5"
           />
           <Label htmlFor={`${id}-agree`} className="font-normal">
@@ -236,7 +229,7 @@ function SaveMarathonBody() {
         </div>
       )}
       {step.gate === "format" && (
-        <RadioGroup value={format} onValueChange={setFormat}>
+        <RadioGroup value={format} onValueChange={(next) => change({ format: next })}>
           {formats.map((option) => (
             <div key={option} className="flex items-center gap-2.5">
               <RadioGroupItem id={`${id}-${option}`} value={option} />
@@ -253,7 +246,7 @@ function SaveMarathonBody() {
           placeholder="SAVE"
           autoComplete="off"
           value={typed}
-          onChange={(event) => setTyped(event.target.value)}
+          onChange={(event) => change({ typed: event.target.value })}
         />
       )}
 

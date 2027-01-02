@@ -95,10 +95,15 @@ const OUTSIDE_KINDS: Partial<typeof KINDS> = {
   alert: KINDS.alert,
 };
 
+const autoWatches = [
+  ["autoWatchCreate", "auto-watch-create", "Create a quote, sales order or item"],
+  ["autoWatchComment", "auto-watch-comment", "Comment on a record"],
+  ["autoWatchCustomers", "auto-watch-customers", "Get a new sales order from one of my customers"],
+] as const;
+
 /**
  * What the signed-in user is notified about, and the records they watch
- * (docs/notifications.md). Opened with `showNotificationSettings`, from the bell, the user menu
- * or ⌘K. Each switch saves as it is clicked.
+ * (docs/notifications.md). Each switch saves as it is clicked.
  */
 export function NotificationSettingsDialog({
   mode: tab,
@@ -143,7 +148,6 @@ function SettingsForm({ saved }: { readonly saved: NotificationSettings }) {
   const settings: NotificationSettings = { ...saved, ...clicked };
   const linked = !!useMyRepCode();
   const outside = isOutsideOnly(useAccess().user.permissions);
-  const kinds: Partial<typeof KINDS> = outside ? OUTSIDE_KINDS : KINDS;
 
   const change = async (patch: NotificationSettingsPatch) => {
     const before = clicked;
@@ -167,34 +171,30 @@ function SettingsForm({ saved }: { readonly saved: NotificationSettings }) {
         </div>
         <ul className="divide-y border-y">
           {NOTIFICATION_KINDS.map((kind) => {
-            const shown = kinds[kind];
+            const shown = outside ? OUTSIDE_KINDS[kind] : KINDS[kind];
             if (shown === undefined) return null;
             const { label, hint } = shown;
             const channels = channelsFor(settings, kind);
-            const set = (next: Partial<NotificationChannels>) =>
-              void change({ [kind]: { ...settings[kind], ...next } });
+            const channel = (name: keyof NotificationChannels, disabled: boolean) => (
+              <span className="flex w-10 shrink-0 justify-center">
+                <Switch
+                  aria-label={`${label}: ${name}`}
+                  checked={channels[name]}
+                  disabled={disabled}
+                  onCheckedChange={(on) =>
+                    void change({ [kind]: { ...settings[kind], [name]: on } })
+                  }
+                />
+              </span>
+            );
             return (
               <li key={kind} className="flex items-center gap-4 py-3 compact:py-2">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium">{label}</p>
                   <p className="text-muted-foreground text-xs">{hint}</p>
                 </div>
-                <span className="flex w-10 shrink-0 justify-center">
-                  <Switch
-                    aria-label={`${label}: bell`}
-                    checked={channels.bell}
-                    disabled={alwaysOnBell(kind)}
-                    onCheckedChange={(bell) => set({ bell })}
-                  />
-                </span>
-                <span className="flex w-10 shrink-0 justify-center">
-                  <Switch
-                    aria-label={`${label}: push`}
-                    checked={channels.push}
-                    disabled={!channels.bell}
-                    onCheckedChange={(push) => set({ push })}
-                  />
-                </span>
+                {channel("bell", alwaysOnBell(kind))}
+                {channel("push", !channels.bell)}
               </li>
             );
           })}
@@ -209,54 +209,28 @@ function SettingsForm({ saved }: { readonly saved: NotificationSettings }) {
           <legend className="mb-2 text-sm font-semibold">
             Watch records automatically when I…
           </legend>
-          <AutoWatch
-            id="auto-watch-create"
-            label="Create a quote, sales order or item"
-            checked={settings.autoWatchCreate}
-            onChange={(autoWatchCreate) => void change({ autoWatchCreate })}
-          />
-          <AutoWatch
-            id="auto-watch-comment"
-            label="Comment on a record"
-            checked={settings.autoWatchComment}
-            onChange={(autoWatchComment) => void change({ autoWatchComment })}
-          />
-          {linked && (
-            <AutoWatch
-              id="auto-watch-customers"
-              label="Get a new sales order from one of my customers"
-              checked={settings.autoWatchCustomers}
-              onChange={(autoWatchCustomers) => void change({ autoWatchCustomers })}
-            />
+          {autoWatches.map(
+            ([when, id, label]) =>
+              (when !== "autoWatchCustomers" || linked) && (
+                <div key={id} className="flex items-center justify-between gap-4">
+                  <label htmlFor={id} className="text-sm">
+                    {label}
+                  </label>
+                  <span className="flex w-10 shrink-0 justify-center">
+                    <Switch
+                      id={id}
+                      checked={settings[when]}
+                      onCheckedChange={(on) => void change({ [when]: on })}
+                    />
+                  </span>
+                </div>
+              ),
           )}
           <p className="text-muted-foreground text-xs">
             A record you stopped watching stays stopped until you watch it again yourself.
           </p>
         </fieldset>
       )}
-    </div>
-  );
-}
-
-function AutoWatch({
-  id,
-  label,
-  checked,
-  onChange,
-}: {
-  readonly id: string;
-  readonly label: string;
-  readonly checked: boolean;
-  readonly onChange: (checked: boolean) => void;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-4">
-      <label htmlFor={id} className="text-sm">
-        {label}
-      </label>
-      <span className="flex w-10 shrink-0 justify-center">
-        <Switch id={id} checked={checked} onCheckedChange={onChange} />
-      </span>
     </div>
   );
 }

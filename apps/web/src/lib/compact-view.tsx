@@ -1,11 +1,12 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { ScriptOnce } from "@tanstack/react-router";
-import { createIsomorphicFn } from "@tanstack/react-start";
-import { getCookie } from "@tanstack/react-start/server";
+
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 import { toast } from "sonner";
+import { readCookie, writeCookie } from "@/lib/cookies";
+import { createSignal } from "@/lib/store";
 import { myPreferencesAtom, setCompactViewMutation, staffKey } from "@/rpc/access";
 
 /*
@@ -21,24 +22,13 @@ import { myPreferencesAtom, setCompactViewMutation, staffKey } from "@/rpc/acces
  */
 
 const COOKIE = "rl-one-compact";
-const ONE_YEAR_SECONDS = 365 * 24 * 60 * 60;
-
-const readCookie = createIsomorphicFn()
-  .server(() => getCookie(COOKIE) !== "0")
-  .client(() => !document.cookie.split("; ").includes(`${COOKIE}=0`));
-
-const listeners = new Set<() => void>();
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-};
+const isOn = () => readCookie(COOKIE) !== "0";
+const { tell, subscribe } = createSignal();
 
 const remember = (compact: boolean) => {
-  if (readCookie() === compact) return;
-  // biome-ignore lint/suspicious/noDocumentCookie: the Cookie Store API isn't in every browser staff use.
-  document.cookie = `${COOKIE}=${compact ? "1" : "0"}; Path=/; Max-Age=${ONE_YEAR_SECONDS}; SameSite=Lax`;
-  for (const listener of listeners) listener();
+  if (isOn() === compact) return;
+  writeCookie(COOKIE, compact ? "1" : "0");
+  tell();
 };
 
 /** Changes on their way to the server: until they land, what it says is out of date. */
@@ -49,7 +39,7 @@ export function useCompactView(): {
   readonly compact: boolean;
   readonly setCompact: (compact: boolean) => void;
 } {
-  const compact = useSyncExternalStore(subscribe, readCookie, readCookie);
+  const compact = useSyncExternalStore(subscribe, isOn, isOn);
   const save = useAtomSet(setCompactViewMutation, { mode: "promiseExit" });
   const setCompact = useCallback(
     (next: boolean) => {
