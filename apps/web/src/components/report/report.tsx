@@ -9,7 +9,6 @@ import {
 import { TableFrame } from "@/components/data-table/frozen";
 import { useGrowingRows } from "@/components/data-table/growing";
 import { ariaSort, SortHeading, sortRows, useSorting } from "@/components/data-table/sort-heading";
-
 import { Button } from "@/components/ui/button";
 import {
   TableBody,
@@ -97,6 +96,12 @@ const show = <T,>(column: ReportColumn<T>, value: CsvValue | null): ReactNode =>
   return text(String(value));
 };
 
+/** How a column's cells are marked and drawn, in a row and in a total. */
+const cellProps = <T,>({ header, numeric, className }: ReportColumn<T>) => ({
+  "data-col": header,
+  className: cn(numeric && "text-right tabular-nums", className),
+});
+
 function TotalsRow<T>({
   columns,
   rows,
@@ -113,11 +118,7 @@ function TotalsRow<T>({
       {columns.map((column, i) => {
         const total = totalOf(column, rows);
         return (
-          <TableCell
-            key={column.header}
-            data-col={column.header}
-            className={cn(column.numeric && "text-right tabular-nums", column.className)}
-          >
+          <TableCell key={column.header} {...cellProps(column)}>
             {i === 0
               ? label
               : total === null && column.total !== "sum"
@@ -271,14 +272,7 @@ export function ReportTable<T>({
                     className={cn("break-inside-avoid", className)}
                   >
                     {columns.map((column) => (
-                      <TableCell
-                        key={column.header}
-                        data-col={column.header}
-                        className={cn(
-                          column.numeric && "text-right tabular-nums",
-                          column.className,
-                        )}
-                      >
+                      <TableCell key={column.header} {...cellProps(column)}>
                         {column.cell ? column.cell(row) : show(column, column.value(row))}
                       </TableCell>
                     ))}

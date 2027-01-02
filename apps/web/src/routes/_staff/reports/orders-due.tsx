@@ -73,6 +73,7 @@ const BY_LABEL: Record<OrdersDueGroupBy, string> = {
   part: "Item",
   machine: "Machine",
 };
+const MEASURE_LABEL: Record<OrdersDueMeasure, string> = { quantity: "Quantity", value: "Value" };
 
 /** The summary row a delivery belongs to, as `summariseOrdersDue` keys it. */
 const keyOf = (row: OrderDueRow, by: OrdersDueGroupBy) =>
@@ -103,11 +104,7 @@ function OrdersDuePage() {
               <Choice
                 label="Analyse by"
                 value={by}
-                options={[
-                  ["customer", "Customer"],
-                  ["part", "Item"],
-                  ["machine", "Machine"],
-                ]}
+                options={BY_LABEL}
                 onChange={(next) =>
                   setSearch({ by: next === "customer" ? undefined : next, key: undefined })
                 }
@@ -116,10 +113,7 @@ function OrdersDuePage() {
                 <Choice
                   label="Measure"
                   value={measure}
-                  options={[
-                    ["quantity", "Quantity"],
-                    ["value", "Value"],
-                  ]}
+                  options={MEASURE_LABEL}
                   onChange={(next) =>
                     setSearch({ measure: next === "value" ? "value" : undefined })
                   }
@@ -162,7 +156,8 @@ function Choice<T extends string>({
 }: {
   readonly label: string;
   readonly value: T;
-  readonly options: ReadonlyArray<readonly [T, string]>;
+  /** What each choice says, in order. */
+  readonly options: Readonly<Record<T, string>>;
   readonly onChange: (value: T) => void;
 }) {
   return (
@@ -175,7 +170,7 @@ function Choice<T extends string>({
         value={value}
         onValueChange={(next) => next && onChange(next as T)}
       >
-        {options.map(([v, text]) => (
+        {Object.entries<string>(options).map(([v, text]) => (
           <ToggleGroupItem key={v} value={v}>
             {text}
           </ToggleGroupItem>
@@ -204,15 +199,15 @@ function Analysis({
 }) {
   const groups = useMemo(() => summariseOrdersDue(analysis, by, measure), [analysis, by, measure]);
   const sorts = useSorting();
-  const sortedGroups = sorts.sorting
+  const { sorting } = sorts;
+  const sortedGroups = sorting
     ? sortRows(
         groups,
         (g) => {
-          const column = sorts.sorting?.column;
-          if (column === "name") return g.label;
-          return column === "total" ? g.total : g.due[Number(column)];
+          if (sorting.column === "name") return g.label;
+          return sorting.column === "total" ? g.total : g.due[Number(sorting.column)];
         },
-        sorts.sorting.desc,
+        sorting.desc,
       )
     : groups;
   const format = measure === "value" ? formatMoney : formatNumber;
@@ -262,7 +257,7 @@ function Analysis({
     { header: "Due qty", value: (r) => r.quantity, ...quantity, total: "sum" },
     ...(showPrices ? [{ header: "Value (C$)", value: (r: OrderDueRow) => r.value, ...money }] : []),
   ];
-  const filename = `orders-due-${analysis.asOf}`;
+  const deliveries = { columns, rows, rowKey: deliveryKey, empty: "No deliveries match." };
   const summaryColumns: ReadonlyArray<ReportColumn<(typeof groups)[number]>> = [
     { header: BY_LABEL[by], value: (g) => g.label, className: "max-w-56 truncate" },
     ...analysis.buckets.map((b, i) => ({
@@ -282,8 +277,8 @@ function Analysis({
     <div className="space-y-6">
       <ColumnChart
         data={chart}
-        ariaLabel={`${measure === "value" ? "Value" : "Quantity"} due by week`}
-        valueLabel={measure === "value" ? "Value due" : "Quantity due"}
+        ariaLabel={`${MEASURE_LABEL[measure]} due by week`}
+        valueLabel={`${MEASURE_LABEL[measure]} due`}
         format={measure === "value" ? formatMoneyCompact : formatCompact}
         height={220}
       />
@@ -398,7 +393,7 @@ function Analysis({
               </Button>
             )}
             <ReportActions
-              filename={filename}
+              filename={`orders-due-${analysis.asOf}`}
               columns={columns}
               rows={rows}
               print={{
@@ -413,25 +408,13 @@ function Analysis({
                     rowKey: (g) => g.key,
                     empty: "Nothing is due on open orders.",
                   }),
-                  printTable({
-                    label: deliveriesLabel,
-                    columns,
-                    rows,
-                    rowKey: deliveryKey,
-                    empty: "No deliveries match.",
-                  }),
+                  printTable({ label: deliveriesLabel, ...deliveries }),
                 ],
               }}
             />
           </div>
         </div>
-        <ReportTable
-          label="Deliveries due"
-          rows={rows}
-          columns={columns}
-          rowKey={deliveryKey}
-          empty="No deliveries match."
-        />
+        <ReportTable label="Deliveries due" {...deliveries} />
       </section>
     </div>
   );
