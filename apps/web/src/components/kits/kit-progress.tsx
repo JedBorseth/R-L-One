@@ -4,18 +4,18 @@ import { BoxesIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code, Panel, StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { columnIf } from "@/components/data-table/column-if";
 import { OrderRef, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { isOutstanding, Meter, WorksOrderStatusBadge } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney, formatNumber } from "@/lib/format";
-import { UnratedMachines } from "./unrated-machines";
+import { KitItem, UnratedMachines } from "./kit-parts";
 
 /**
- * A kit's progress: its components (each made on its own job, bought in, or taken from
- * stock), what is on hand for it, and the kits assembled. Shown on the kit job, on each component job, and
- * on the sales order. `currentWoNo` is the job being viewed, if any.
+ * A kit's components, what is on hand for it, and the kits assembled: on the kit's job, on each
+ * component's job and on the sales order. `currentWoNo` is the job being viewed, if any.
  */
 export function KitProgressPanel({
   kit,
@@ -29,6 +29,7 @@ export function KitProgressPanel({
   /** Offered on the kit job itself while it is outstanding. */
   readonly onAssemble?: () => void;
 }) {
+  const canOrder = useAccess().canCall("listKitPartProposals");
   const onKitJob = currentWoNo === kit.woNo;
   const done = kit.quantity > 0 ? kit.assembledQty / kit.quantity : 0;
   const short = kit.components.filter((c) => c.shortQty > 0);
@@ -92,25 +93,25 @@ export function KitProgressPanel({
         className="max-w-sm"
       />
       <UnratedMachines machines={kit.unratedMachines} />
-      <ComponentsTable components={kit.components} currentWoNo={currentWoNo} />
+      {/* biome-ignore lint/a11y/useSemanticElements: a fieldset is for form fields; this names a table. */}
+      <div role="group" aria-label="Kit components">
+        <DataTable
+          rows={componentLines(kit.components)}
+          columns={componentColumns(kit.components, currentWoNo, canOrder)}
+          rowKey={(line) => line.key}
+        />
+      </div>
     </Panel>
   );
 }
 
-/** A component, and one of the jobs or purchase orders bringing it in. */
-interface ComponentLine {
-  readonly key: string;
-  readonly component: KitComponentProgress;
-  /** The component's first line, which carries its own figures; the others leave them blank. */
-  readonly first: boolean;
-  readonly job: KitComponentProgress["jobs"][number] | null;
-  readonly purchase: KitComponentProgress["purchases"][number] | null;
-}
+type ComponentLine = ReturnType<typeof componentLines>[number];
 
-/** One line a job or purchase order; one line for a component with neither. */
-const componentLines = (
-  components: ReadonlyArray<KitComponentProgress>,
-): ReadonlyArray<ComponentLine> =>
+/**
+ * A component on a line for each job or purchase order bringing it in, or one for neither. Its
+ * `first` line carries its own figures; the others leave them blank.
+ */
+const componentLines = (components: ReadonlyArray<KitComponentProgress>) =>
   components.flatMap((component) => {
     const supply = [
       ...component.jobs.map((job) => ({ job, purchase: null })),
@@ -169,27 +170,12 @@ const componentColumns = (
     (cell: (c: KitComponentProgress) => ReactNode) =>
     ({ component, first }: ComponentLine) =>
       first ? cell(component) : null;
-  const some = (
-    test: (c: KitComponentProgress) => boolean,
-    column: Column<ComponentLine>,
-  ): ReadonlyArray<Column<ComponentLine>> => (components.some(test) ? [column] : []);
+  const some = (test: (c: KitComponentProgress) => boolean, column: Column<ComponentLine>) =>
+    columnIf(components.some(test), column);
   return [
     {
       header: "Component",
-      cell: figure((c) =>
-        c.specNo !== null ? (
-          <Link
-            to="/specs/$specNo"
-            params={{ specNo: String(c.specNo) }}
-            search={{}}
-            className="hover:text-brand underline-offset-4 hover:underline"
-          >
-            <Code>{c.partNo}</Code>
-          </Link>
-        ) : (
-          <Code>{c.partNo}</Code>
-        ),
-      ),
+      cell: figure((c) => <KitItem specNo={c.specNo}>{c.partNo}</KitItem>),
     },
     {
       header: "Description",
@@ -260,23 +246,3 @@ const componentColumns = (
     }),
   ];
 };
-
-function ComponentsTable({
-  components,
-  currentWoNo,
-}: {
-  readonly components: ReadonlyArray<KitComponentProgress>;
-  readonly currentWoNo: number | undefined;
-}) {
-  const canOrder = useAccess().canCall("listKitPartProposals");
-  return (
-    // biome-ignore lint/a11y/useSemanticElements: a fieldset is for form fields; this names a table.
-    <div role="group" aria-label="Kit components">
-      <DataTable
-        rows={componentLines(components)}
-        columns={componentColumns(components, currentWoNo, canOrder)}
-        rowKey={(line) => line.key}
-      />
-    </div>
-  );
-}

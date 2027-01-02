@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { Code, Panel, StatusBadge, type Tone } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { columnIf } from "@/components/data-table/column-if";
 import { JobLink, OrderRef, PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { DueDate } from "@/components/purchasing/po-meta";
@@ -22,30 +23,18 @@ const RaiseOutworkDialog = openedLater(() =>
   import("./raise-outwork-dialog").then((m) => m.RaiseOutworkDialog),
 );
 
-const statusLabel: Record<OutworkStatus, { readonly label: string; readonly tone: Tone }> = {
-  to_order: { label: "No PO yet", tone: "warning" },
-  ordered: { label: "On order", tone: "info" },
-  out: { label: "With supplier", tone: "info" },
-  part_back: { label: "Part back", tone: "brand" },
-  back: { label: "Back", tone: "success" },
-};
-
-export function OutworkStatusBadge({ status }: { readonly status: OutworkStatus }) {
-  const { label, tone } = statusLabel[status];
-  return <StatusBadge tone={tone}>{label}</StatusBadge>;
-}
-
-/** The order the work goes through its states in, for sorting. */
-const STATUS_ORDER: ReadonlyArray<OutworkStatus> = [
-  "to_order",
-  "ordered",
-  "out",
-  "part_back",
-  "back",
+/** In the order the work goes through them, for sorting. */
+const STATUSES: ReadonlyArray<readonly [OutworkStatus, label: string, tone: Tone]> = [
+  ["to_order", "No PO yet", "warning"],
+  ["ordered", "On order", "info"],
+  ["out", "With supplier", "info"],
+  ["part_back", "Part back", "brand"],
+  ["back", "Back", "success"],
 ];
+const statusAt = (item: OutworkItem) => STATUSES.findIndex(([status]) => status === item.status);
 
 /** What to raise a purchase order for, from a step that has none. */
-export const targetOf = (item: OutworkItem): OutworkTarget | null =>
+const targetOf = (item: OutworkItem): OutworkTarget | null =>
   item.operationId === null || item.woNo === null
     ? null
     : {
@@ -58,11 +47,7 @@ export const targetOf = (item: OutworkItem): OutworkTarget | null =>
         itemText: `${item.partNo} ${item.description}`.trim(),
       };
 
-/**
- * Work with suppliers: which step or item, on which purchase order, what went out and came
- * back, and when the rest is due. Shown on a job, an order and the planning screen; nothing
- * when there is none.
- */
+/** Work with suppliers, on a job, an order and the planning screen; nothing when there is none. */
 export function OutworkPanel({
   filter,
   description,
@@ -85,45 +70,42 @@ export function OutworkPanel({
   const canOpenOrder = canCall("getSalesOrder");
   const canReceive = can("goods.receive");
   const columns: ReadonlyArray<Column<OutworkItem>> = [
-    ...(showJob
-      ? [
-          {
-            header: "Job",
-            sort: (item: OutworkItem) => item.woNo ?? item.orderNo,
-            cell: (item: OutworkItem) =>
-              item.woNo !== null ? (
-                <JobLink woNo={item.woNo} />
-              ) : item.orderNo !== null ? (
-                <OneLine
-                  text={[
-                    item.customerPo && `PO ${item.customerPo}`,
-                    orderNumber({ orderNo: item.orderNo, lineNo: item.lineNo }),
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                  className="max-w-36 2xl:max-w-56"
-                >
-                  <OrderRef
-                    customerPo={item.customerPo}
-                    orderNo={item.orderNo}
-                    lineNo={item.lineNo}
-                    link={canOpenOrder}
-                  />
-                </OneLine>
-              ) : (
-                "—"
-              ),
-          },
-          {
-            header: "Customer",
-            priority: 1 as const,
-            sort: (item: OutworkItem) => item.customerName ?? "Stock job",
-            cell: (item: OutworkItem) => (
-              <OneLine className="max-w-44">{item.customerName ?? "Stock job"}</OneLine>
-            ),
-          },
-        ]
-      : []),
+    ...columnIf<OutworkItem>(
+      showJob,
+      {
+        header: "Job",
+        sort: (item) => item.woNo ?? item.orderNo,
+        cell: (item) =>
+          item.woNo !== null ? (
+            <JobLink woNo={item.woNo} />
+          ) : item.orderNo !== null ? (
+            <OneLine
+              text={[
+                item.customerPo && `PO ${item.customerPo}`,
+                orderNumber({ orderNo: item.orderNo, lineNo: item.lineNo }),
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              className="max-w-36 2xl:max-w-56"
+            >
+              <OrderRef
+                customerPo={item.customerPo}
+                orderNo={item.orderNo}
+                lineNo={item.lineNo}
+                link={canOpenOrder}
+              />
+            </OneLine>
+          ) : (
+            "—"
+          ),
+      },
+      {
+        header: "Customer",
+        priority: 1,
+        sort: (item) => item.customerName ?? "Stock job",
+        cell: (item) => <OneLine className="max-w-44">{item.customerName ?? "Stock job"}</OneLine>,
+      },
+    ),
     {
       header: "Work",
       sort: (item) => item.seq,
@@ -170,8 +152,11 @@ export function OutworkPanel({
     },
     {
       header: "Status",
-      sort: (item) => STATUS_ORDER.indexOf(item.status),
-      cell: (item) => <OutworkStatusBadge status={item.status} />,
+      sort: statusAt,
+      cell: (item) => {
+        const [, label, tone] = STATUSES[statusAt(item)]!;
+        return <StatusBadge tone={tone}>{label}</StatusBadge>;
+      },
     },
     {
       header: "Sent",
@@ -183,9 +168,9 @@ export function OutworkPanel({
     {
       header: "Last sent",
       priority: 3,
-      sort: (item) => item.sends[item.sends.length - 1]?.sentOn,
+      sort: (item) => item.sends.at(-1)?.sentOn,
       cell: (item) => {
-        const last = item.sends[item.sends.length - 1];
+        const last = item.sends.at(-1);
         return last ? formatDate(last.sentOn) : "—";
       },
     },
@@ -211,8 +196,7 @@ export function OutworkPanel({
     {
       header: <span className="sr-only">Actions</span>,
       cell: (item) => {
-        const live =
-          item.status === "ordered" || item.status === "out" || item.status === "part_back";
+        const live = item.status !== "to_order" && item.status !== "back";
         const target = item.status === "to_order" ? targetOf(item) : null;
         return (
           <span className="flex justify-end gap-1.5">

@@ -1,27 +1,16 @@
-import { useAtomValue } from "@effect/atom-react";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import {
-  type ComponentProps,
-  type RefObject,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ComponentProps, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { type StaffSuggestion, suggestStaff } from "@/lib/staff-suggestions";
+import { useLoaded } from "@/lib/use-loaded";
 import { cn } from "@/lib/utils";
 import { staffDirectoryAtom } from "@/rpc/access";
 import { queryIf } from "@/rpc/allowed";
 
-/** The `@…` being typed just before the caret, if any. */
+/** The `@…` being typed just before the caret: where its `@` is, and what follows it. */
 interface MentionQuery {
-  /** Where its `@` is. */
   readonly start: number;
-  /** What follows the `@`, up to the caret. */
   readonly text: string;
 }
 
@@ -39,21 +28,13 @@ export const mentionAt = (value: string, caret: number): MentionQuery | null => 
   return { start: at, text };
 };
 
-/**
- * The people `picked` whose `@Name` is still in `body`: who a comment mentions once edited.
- * Each person once.
- */
-export const mentionedIn = (
-  body: string,
-  picked: ReadonlyArray<StaffSuggestion>,
-): ReadonlyArray<StaffSuggestion> => {
-  const seen = new Set<string>();
-  return picked.filter((p) => {
-    const email = p.email.toLowerCase();
-    if (seen.has(email) || !body.includes(`@${p.name}`)) return false;
-    seen.add(email);
-    return true;
-  });
+const sameEmail = (a: StaffSuggestion, b: StaffSuggestion) =>
+  a.email.toLowerCase() === b.email.toLowerCase();
+
+/** The people `picked` whose `@Name` is still in `body`, each once: who an edited comment mentions. */
+export const mentionedIn = (body: string, picked: ReadonlyArray<StaffSuggestion>) => {
+  const left = picked.filter((p) => body.includes(`@${p.name}`));
+  return left.filter((p, i) => left.findIndex((other) => sameEmail(other, p)) === i);
 };
 
 /**
@@ -68,7 +49,6 @@ export function MentionTextarea({
   picked,
   onPick,
   onSubmit,
-  textareaRef,
   className,
   ...textarea
 }: {
@@ -77,18 +57,12 @@ export function MentionTextarea({
   readonly picked: ReadonlyArray<StaffSuggestion>;
   readonly onPick: (person: StaffSuggestion) => void;
   readonly onSubmit?: () => void;
-  readonly textareaRef?: RefObject<HTMLTextAreaElement | null>;
 } & Omit<ComponentProps<typeof Textarea>, "value" | "onChange" | "ref">) {
   const { user, canCall } = useAccess();
   // Somebody from outside the company has no staff list: they write, and we are told.
-  const staff =
-    AsyncResult.getOrElse(
-      useAtomValue(queryIf(canCall("listStaffDirectory"), () => staffDirectoryAtom)),
-      () => null,
-    ) ?? [];
+  const staff = useLoaded(queryIf(canCall("listStaffDirectory"), () => staffDirectoryAtom)) ?? [];
   const listId = useId();
-  const ownRef = useRef<HTMLTextAreaElement>(null);
-  const ref = textareaRef ?? ownRef;
+  const ref = useRef<HTMLTextAreaElement>(null);
   const activeRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState<MentionQuery | null>(null);
   const [active, setActive] = useState(0);
@@ -101,8 +75,8 @@ export function MentionTextarea({
           query.text,
           { exclude: [user.email.toLowerCase()] },
         ).slice(0, 8);
-  const open = found.length > 0;
-  const current = open ? found[Math.min(active, found.length - 1)] : undefined;
+  const current = found[Math.min(active, found.length - 1)];
+  const open = current !== undefined;
 
   useEffect(() => {
     if (current) activeRef.current?.scrollIntoView({ block: "nearest" });
@@ -116,7 +90,7 @@ export function MentionTextarea({
     caretAfter.current = null;
     el.focus();
     el.setSelectionRange(at, at);
-  }, [value, ref]);
+  }, [value]);
 
   const look = (text: string, caret: number) => {
     const next = mentionAt(text, caret);
@@ -131,7 +105,7 @@ export function MentionTextarea({
     const insert = `@${person.name} `;
     const next = value.slice(0, query.start) + insert + value.slice(caret);
     onChange(next);
-    if (!picked.some((p) => p.email.toLowerCase() === person.email.toLowerCase())) onPick(person);
+    if (!picked.some((p) => sameEmail(p, person))) onPick(person);
     setQuery(null);
     // Put the caret after the mention as soon as the new value is in the DOM, before the
     // next keystroke can land (a later frame would let fast typing slip in first).
@@ -160,18 +134,14 @@ export function MentionTextarea({
           }}
           onBlur={() => setQuery(null)}
           onKeyDown={(e) => {
-            if (open) {
+            if (current) {
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
-                const index = found.indexOf(current!);
-                setActive(
-                  e.key === "ArrowDown"
-                    ? (index + 1) % found.length
-                    : (index - 1 + found.length) % found.length,
-                );
+                const step = e.key === "ArrowDown" ? 1 : -1;
+                setActive((found.indexOf(current) + step + found.length) % found.length);
                 return;
               }
-              if ((e.key === "Enter" || e.key === "Tab") && current) {
+              if (e.key === "Enter" || e.key === "Tab") {
                 e.preventDefault();
                 pick(current);
                 return;

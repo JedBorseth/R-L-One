@@ -4,12 +4,13 @@ import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type ReactNode, useId, useState } from "react";
+import type * as Atom from "effect/reactivity/Atom";
+import { type ComponentProps, type ReactNode, useId, useState } from "react";
 import { Choice } from "@/components/choice";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { date, formatDate, formatInteger, qty, todayIso } from "@/lib/format";
@@ -23,10 +24,8 @@ import {
 } from "@/rpc/customer-page";
 
 /**
- * The customer's requests on their status page (OrderlineBOX PCKt022/PCKt023): ask for a quote,
- * or to repeat an item they have ordered before, and see what became of each request. Shown only
- * on a customer's link that staff opened to requests. Nothing is raised by itself: staff accept
- * or decline each, and the answer shows here.
+ * The customer's requests on their status page, on a link that staff opened to them: for a quote,
+ * or an item again. Staff accept or decline each, and the answer shows here.
  */
 export function PortalRequests({ token }: { readonly token: string }) {
   const result = useAtomValue(portalRequestsQuery(token));
@@ -44,21 +43,23 @@ export function PortalRequests({ token }: { readonly token: string }) {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant={form === "quote" ? "default" : "outline"}
-              onClick={() => setForm(form === "quote" ? null : "quote")}
-            >
-              Ask for a quote
-            </Button>
-            {view.items.length > 0 && (
-              <Button
-                size="sm"
-                variant={form === "order" ? "default" : "outline"}
-                onClick={() => setForm(form === "order" ? null : "order")}
-              >
-                Order again
-              </Button>
+            {(
+              [
+                ["quote", "Ask for a quote"],
+                ["order", "Order again"],
+              ] as const
+            ).map(
+              ([kind, label]) =>
+                (kind === "quote" || view.items.length > 0) && (
+                  <Button
+                    key={kind}
+                    size="sm"
+                    variant={form === kind ? "default" : "outline"}
+                    onClick={() => setForm(form === kind ? null : kind)}
+                  >
+                    {label}
+                  </Button>
+                ),
             )}
           </div>
         </div>
@@ -80,19 +81,14 @@ export function PortalRequests({ token }: { readonly token: string }) {
     .render();
 }
 
-const statusText: Record<PortalRequestView["status"], string> = {
-  new: "Waiting for us",
-  accepted: "Accepted",
-  declined: "Declined",
-};
-
-const statusClass: Record<PortalRequestView["status"], string> = {
-  new: "bg-warning-soft text-warning-ink",
-  accepted: "bg-success-soft text-success-ink",
-  declined: "bg-muted text-muted-foreground",
+const STATUS: Record<PortalRequestView["status"], readonly [text: string, className: string]> = {
+  new: ["Waiting for us", "bg-warning-soft text-warning-ink"],
+  accepted: ["Accepted", "bg-success-soft text-success-ink"],
+  declined: ["Declined", "bg-muted text-muted-foreground"],
 };
 
 function RequestRow({ request: r }: { readonly request: PortalRequestView }) {
+  const [status, statusClass] = STATUS[r.status];
   return (
     <li className="space-y-1 px-5 py-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
@@ -102,10 +98,10 @@ function RequestRow({ request: r }: { readonly request: PortalRequestView }) {
         <span
           className={cn(
             "inline-flex h-[22px] items-center rounded-full px-2 text-xs font-medium",
-            statusClass[r.status],
+            statusClass,
           )}
         >
-          {statusText[r.status]}
+          {status}
         </span>
       </div>
       <p className="text-muted-foreground text-xs tabular">
@@ -131,92 +127,95 @@ const failure = (exit: Exit.Exit<unknown, unknown>) => {
   return "We couldn't send it. Please check the form and try again.";
 };
 
-/** Contact fields every request carries. */
-function useContact() {
-  const [contactName, setName] = useState("");
-  const [contactEmail, setEmail] = useState("");
-  const [contactPhone, setPhone] = useState("");
-  const payload = {
-    contactName: contactName.trim(),
-    ...(contactEmail.trim() ? { contactEmail: contactEmail.trim() } : {}),
-    ...(contactPhone.trim() ? { contactPhone: contactPhone.trim() } : {}),
-  };
-  const fields = (
-    <div className="grid gap-3 sm:grid-cols-3">
-      <Field label="Your name">
-        {(id) => (
-          <Input
-            id={id}
-            value={contactName}
-            maxLength={60}
-            required
-            onChange={(e) => setName(e.target.value)}
-          />
-        )}
-      </Field>
-      <Field label="Email (optional)">
-        {(id) => (
-          <Input
-            id={id}
-            type="email"
-            value={contactEmail}
-            maxLength={100}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        )}
-      </Field>
-      <Field label="Phone (optional)">
-        {(id) => (
-          <Input
-            id={id}
-            value={contactPhone}
-            maxLength={35}
-            onChange={(e) => setPhone(e.target.value)}
-          />
-        )}
-      </Field>
-    </div>
-  );
-  return { payload, fields, ready: contactName.trim() !== "" };
-}
+type BoxName =
+  | "contactName"
+  | "contactEmail"
+  | "contactPhone"
+  | "description"
+  | "quantities"
+  | "dimensions"
+  | "customerRef"
+  | "style"
+  | "boardGrade"
+  | "colours"
+  | "closure"
+  | "quantity"
+  | "wantedOn"
+  | "customerPo"
+  | "notes";
 
-function Field({
-  label,
-  children,
-  className,
-}: {
-  readonly label: string;
-  readonly children: (id: string) => ReactNode;
-  readonly className?: string;
-}) {
+/** What is typed into a request, and its boxes. */
+function useRequest() {
   const id = useId();
-  return (
-    <div className={cn("grid gap-1.5", className)}>
-      <Label htmlFor={id}>{label}</Label>
-      {children(id)}
-    </div>
+  const [typed, setTyped] = useState<Partial<Record<BoxName, string>>>({});
+  const box = (name: BoxName) => ({
+    id: `${id}-${name}`,
+    value: typed[name] ?? "",
+    onChange: (e: { readonly target: { readonly value: string } }) => {
+      const { value } = e.target;
+      setTyped((now) => ({ ...now, [name]: value }));
+    },
+  });
+  const field = (label: string, name: BoxName, input?: ComponentProps<typeof Input>) => (
+    <Labelled tight id={`${id}-${name}`} label={label}>
+      <Input {...box(name)} {...input} />
+    </Labelled>
   );
+  return {
+    text: (name: BoxName) => typed[name] ?? "",
+    /** The boxes with something in them, without the spaces round it. */
+    filled: Object.fromEntries(
+      Object.entries(typed).flatMap(([name, text]) => (text.trim() ? [[name, text.trim()]] : [])),
+    ) as Partial<Record<BoxName, string>>,
+    field,
+    contact: (
+      <div className="grid gap-3 sm:grid-cols-3">
+        {field("Your name", "contactName", { maxLength: 60, required: true })}
+        {field("Email (optional)", "contactEmail", { type: "email", maxLength: 100 })}
+        {field("Phone (optional)", "contactPhone", { maxLength: 35 })}
+      </div>
+    ),
+    notes: (
+      <Labelled tight id={`${id}-notes`} label="Anything else (optional)">
+        <Textarea {...box("notes")} maxLength={2000} rows={3} />
+      </Labelled>
+    ),
+  };
 }
 
-function FormShell({
-  onSubmit,
-  error,
-  pending,
-  ready,
-  submitLabel,
-  onCancel,
-  children,
+function RequestForm<Payload>({
   label,
+  action,
+  atom,
+  payload,
+  onDone,
+  children,
 }: {
-  readonly onSubmit: () => void;
-  readonly error: string | null;
-  readonly pending: boolean;
-  readonly ready: boolean;
-  readonly submitLabel: string;
-  readonly onCancel: () => void;
-  readonly children: ReactNode;
   readonly label: string;
+  /** The button that sends it. */
+  readonly action: string;
+  readonly atom: Atom.AtomResultFn<
+    { readonly payload: Payload; readonly reactivityKeys: ReadonlyArray<unknown> },
+    unknown,
+    unknown
+  >;
+  /** Null until it can be sent. */
+  readonly payload: Payload | null;
+  readonly onDone: () => void;
+  readonly children: ReactNode;
 }) {
+  const send = useAtomSet(atom, { mode: "promiseExit" });
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async () => {
+    if (pending || payload === null) return;
+    setPending(true);
+    setError(null);
+    const exit = await send({ payload, reactivityKeys: [portalKey] });
+    setPending(false);
+    if (Exit.isSuccess(exit)) return onDone();
+    setError(failure(exit));
+  };
   return (
     <form
       aria-label={label}
@@ -224,16 +223,16 @@ function FormShell({
       className="grid gap-4 border-b px-5 py-4"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!pending && ready) onSubmit();
+        void submit();
       }}
     >
       {children}
       <Refusal message={error} plain />
       <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={pending || !ready}>
-          {pending ? "Sending…" : submitLabel}
+        <Button type="submit" size="sm" disabled={pending || payload === null}>
+          {pending ? "Sending…" : action}
         </Button>
-        <Button size="sm" variant="ghost" onClick={onCancel} disabled={pending}>
+        <Button size="sm" variant="ghost" onClick={onDone} disabled={pending}>
           Cancel
         </Button>
       </div>
@@ -255,168 +254,48 @@ function ReadAs({ text, values }: { text: string; values: ReadonlyArray<number> 
 }
 
 function QuoteForm({ token, onDone }: { readonly token: string; readonly onDone: () => void }) {
-  const send = useAtomSet(requestQuoteAtom, { mode: "promiseExit" });
-  const contact = useContact();
-  const [description, setDescription] = useState("");
-  const [dimensions, setDimensions] = useState("");
-  const [style, setStyle] = useState("");
-  const [boardGrade, setBoardGrade] = useState("");
-  const [colours, setColours] = useState("");
-  const [closure, setClosure] = useState("");
-  const [customerRef, setCustomerRef] = useState("");
-  const [quantities, setQuantities] = useState("");
-  const [notes, setNotes] = useState("");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const read = parseQuantityList(quantities);
-  const parsed =
+  const { text, filled, field, contact, notes } = useRequest();
+  const read = parseQuantityList(text("quantities"));
+  const quantities =
     read !== null && read.length <= 6 && read.every((q) => q <= MAX_ASKED_QUANTITY) ? read : null;
-  const ready = contact.ready && description.trim() !== "" && parsed !== null;
-  const optional = (value: string) => (value.trim() ? value.trim() : undefined);
-
-  const submit = async () => {
-    if (parsed === null) return;
-    setPending(true);
-    setError(null);
-    const fields = {
-      style: optional(style),
-      boardGrade: optional(boardGrade),
-      dimensions: optional(dimensions),
-      colours: optional(colours),
-      closure: optional(closure),
-      customerRef: optional(customerRef),
-      notes: optional(notes),
-    };
-    const exit = await send({
-      payload: {
-        token,
-        ...contact.payload,
-        description: description.trim(),
-        quantities: parsed,
-        ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)),
-      },
-      reactivityKeys: [portalKey],
-    });
-    setPending(false);
-    if (Exit.isSuccess(exit)) return onDone();
-    setError(failure(exit));
-  };
-
+  const { contactName, description } = filled;
   return (
-    <FormShell
+    <RequestForm
       label="Ask for a quote"
-      onSubmit={submit}
-      error={error}
-      pending={pending}
-      ready={ready}
-      submitLabel="Send quote request"
-      onCancel={onDone}
+      action="Send quote request"
+      atom={requestQuoteAtom}
+      payload={
+        contactName && description && quantities
+          ? { ...filled, token, contactName, description, quantities }
+          : null
+      }
+      onDone={onDone}
     >
-      {contact.fields}
-      <Field label="What is it?">
-        {(id) => (
-          <Input
-            id={id}
-            value={description}
-            maxLength={200}
-            placeholder="e.g. Shipper for 12 bottles"
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        )}
-      </Field>
+      {contact}
+      {field("What is it?", "description", {
+        maxLength: 200,
+        placeholder: "e.g. Shipper for 12 bottles",
+      })}
       <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="Quantities">
-          {(id) => (
-            <Input
-              id={id}
-              value={quantities}
-              placeholder="e.g. 500, 1000, 2500"
-              onChange={(e) => setQuantities(e.target.value)}
-            />
-          )}
-        </Field>
-        <Field label="Size (optional)">
-          {(id) => (
-            <Input
-              id={id}
-              value={dimensions}
-              maxLength={40}
-              placeholder="L x W x D"
-              onChange={(e) => setDimensions(e.target.value)}
-            />
-          )}
-        </Field>
-        <Field label="Your reference (optional)">
-          {(id) => (
-            <Input
-              id={id}
-              value={customerRef}
-              maxLength={30}
-              onChange={(e) => setCustomerRef(e.target.value)}
-            />
-          )}
-        </Field>
-        <Field label="Style (optional)">
-          {(id) => (
-            <Input
-              id={id}
-              value={style}
-              maxLength={40}
-              placeholder="e.g. regular slotted"
-              onChange={(e) => setStyle(e.target.value)}
-            />
-          )}
-        </Field>
-        <Field label="Board (optional)">
-          {(id) => (
-            <Input
-              id={id}
-              value={boardGrade}
-              maxLength={40}
-              onChange={(e) => setBoardGrade(e.target.value)}
-            />
-          )}
-        </Field>
-        <Field label="Print colours (optional)">
-          {(id) => (
-            <Input
-              id={id}
-              value={colours}
-              maxLength={60}
-              onChange={(e) => setColours(e.target.value)}
-            />
-          )}
-        </Field>
-        <Field label="Closure (optional)">
-          {(id) => (
-            <Input
-              id={id}
-              value={closure}
-              maxLength={40}
-              placeholder="e.g. glued, taped"
-              onChange={(e) => setClosure(e.target.value)}
-            />
-          )}
-        </Field>
+        {field("Quantities", "quantities", { placeholder: "e.g. 500, 1000, 2500" })}
+        {field("Size (optional)", "dimensions", { maxLength: 40, placeholder: "L x W x D" })}
+        {field("Your reference (optional)", "customerRef", { maxLength: 30 })}
+        {field("Style (optional)", "style", { maxLength: 40, placeholder: "e.g. regular slotted" })}
+        {field("Board (optional)", "boardGrade", { maxLength: 40 })}
+        {field("Print colours (optional)", "colours", { maxLength: 60 })}
+        {field("Closure (optional)", "closure", {
+          maxLength: 40,
+          placeholder: "e.g. glued, taped",
+        })}
       </div>
-      {quantities.trim() !== "" && parsed === null && (
+      {filled.quantities && quantities === null && (
         <p className="text-destructive text-xs">
           Give up to six whole quantities, like 500, 1000, 2500.
         </p>
       )}
-      <ReadAs text={quantities} values={parsed} />
-      <Field label="Anything else (optional)">
-        {(id) => (
-          <Textarea
-            id={id}
-            value={notes}
-            maxLength={2000}
-            rows={3}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-        )}
-      </Field>
-    </FormShell>
+      <ReadAs text={text("quantities")} values={quantities} />
+      {notes}
+    </RequestForm>
   );
 }
 
@@ -429,126 +308,56 @@ function OrderForm({
   readonly items: ReadonlyArray<PortalItem>;
   readonly onDone: () => void;
 }) {
-  const send = useAtomSet(requestOrderAtom, { mode: "promiseExit" });
-  const contact = useContact();
+  const { text, filled, field, contact, notes } = useRequest();
+  const id = useId();
   const [specNo, setSpecNo] = useState(items[0]?.specNo ?? "");
-  const [quantity, setQuantity] = useState("");
-  const [customerPo, setCustomerPo] = useState("");
-  const [wantedOn, setWantedOn] = useState("");
-  const [notes, setNotes] = useState("");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const today = todayIso();
-  const read = parseWholeQuantity(quantity);
-  const qtyValue = read !== null && read <= MAX_ASKED_QUANTITY ? read : null;
-  const ready =
-    contact.ready &&
-    specNo !== "" &&
-    qtyValue !== null &&
-    /^\d{4}-\d{2}-\d{2}$/.test(wantedOn) &&
-    wantedOn >= today;
-
-  const submit = async () => {
-    if (qtyValue === null) return;
-    setPending(true);
-    setError(null);
-    const exit = await send({
-      payload: {
-        token,
-        ...contact.payload,
-        specNo,
-        quantity: qtyValue,
-        wantedOn: wantedOn as IsoDate,
-        ...(customerPo.trim() ? { customerPo: customerPo.trim() } : {}),
-        ...(notes.trim() ? { notes: notes.trim() } : {}),
-      },
-      reactivityKeys: [portalKey],
-    });
-    setPending(false);
-    if (Exit.isSuccess(exit)) return onDone();
-    setError(failure(exit));
-  };
-
+  const read = parseWholeQuantity(text("quantity"));
+  const quantity = read !== null && read <= MAX_ASKED_QUANTITY ? read : null;
+  const { contactName } = filled;
+  const wantedOn = text("wantedOn");
+  const ready = specNo !== "" && /^\d{4}-\d{2}-\d{2}$/.test(wantedOn) && wantedOn >= today;
   return (
-    <FormShell
+    <RequestForm
       label="Order again"
-      onSubmit={submit}
-      error={error}
-      pending={pending}
-      ready={ready}
-      submitLabel="Send order request"
-      onCancel={onDone}
+      action="Send order request"
+      atom={requestOrderAtom}
+      payload={
+        ready && contactName && quantity !== null
+          ? { ...filled, token, contactName, specNo, quantity, wantedOn: wantedOn as IsoDate }
+          : null
+      }
+      onDone={onDone}
     >
-      {contact.fields}
-      <Field label="Item">
-        {(id) => (
-          <Choice
-            value={specNo}
-            onChange={setSpecNo}
-            options={items.map((item) => [
-              item.specNo,
-              <>
-                {item.specNo} · {item.description || "Item"}
-                {item.customerRef && ` (${item.customerRef})`}
-              </>,
-            ])}
-            id={id}
-            className="w-full"
-          />
-        )}
-      </Field>
+      {contact}
+      <Labelled tight id={id} label="Item">
+        <Choice
+          value={specNo}
+          onChange={setSpecNo}
+          options={items.map((item) => [
+            item.specNo,
+            <>
+              {item.specNo} · {item.description || "Item"}
+              {item.customerRef && ` (${item.customerRef})`}
+            </>,
+          ])}
+          id={id}
+          className="w-full"
+        />
+      </Labelled>
       <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="Quantity">
-          {(id) => (
-            <Input
-              reads="quantity"
-              id={id}
-              inputMode="numeric"
-              value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
-            />
-          )}
-        </Field>
-        <Field label="Wanted by">
-          {(id) => (
-            <Input
-              id={id}
-              type="date"
-              min={today}
-              value={wantedOn}
-              onChange={(e) => setWantedOn(e.target.value)}
-            />
-          )}
-        </Field>
-        <Field label="Your PO (optional)">
-          {(id) => (
-            <Input
-              id={id}
-              value={customerPo}
-              maxLength={30}
-              onChange={(e) => setCustomerPo(e.target.value)}
-            />
-          )}
-        </Field>
+        {field("Quantity", "quantity", { reads: "quantity", inputMode: "numeric" })}
+        {field("Wanted by", "wantedOn", { type: "date", min: today })}
+        {field("Your PO (optional)", "customerPo", { maxLength: 30 })}
       </div>
-      {quantity.trim() !== "" && qtyValue === null && (
+      {filled.quantity && quantity === null && (
         <p className="text-destructive text-xs">Give a whole quantity, like 2500.</p>
       )}
-      <ReadAs text={quantity} values={qtyValue === null ? null : [qtyValue]} />
-      <Field label="Anything else (optional)">
-        {(id) => (
-          <Textarea
-            id={id}
-            value={notes}
-            maxLength={2000}
-            rows={3}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-        )}
-      </Field>
+      <ReadAs text={text("quantity")} values={quantity === null ? null : [quantity]} />
+      {notes}
       <p className="text-muted-foreground text-xs">
         This is a request: we confirm the price and date before we make it.
       </p>
-    </FormShell>
+    </RequestForm>
   );
 }

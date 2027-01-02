@@ -31,9 +31,8 @@ import { dateTime, formatDate } from "@/lib/format";
 import { type HistorySource, historyAtom } from "@/rpc/history";
 
 /**
- * "History" on a quote's page: who changed it and its lines, when, and each field before
- * and after (docs/change-history.md). Hidden from staff who can't open the record. Other
- * records show the same list on their History tab (`components/app/record-tabs.tsx`).
+ * "History" on a record's page without a History tab: who changed it, when, and each field before
+ * and after (docs/change-history.md). Hidden from staff who can't open the record.
  */
 export function HistoryButton({
   kind,
@@ -41,7 +40,6 @@ export function HistoryButton({
   title,
 }: {
   readonly kind: HistoryKind;
-  /** The record as its page names it (a code, item number or document number). */
   readonly recordKey: string | number;
   /** The record's name, for the sheet's heading ("Order 1234"). */
   readonly title: string;
@@ -51,10 +49,7 @@ export function HistoryButton({
   return <HistorySheet source={{ kind, key: String(recordKey) }} title={title} />;
 }
 
-/**
- * "History" on a Setup screen or a shared board: every change to what it sets, removed rows
- * included. Hidden from staff who can't open the screen.
- */
+/** The same for all a Setup screen or a shared board sets, removed rows included. */
 export function AreaHistoryButton({
   area,
   title,
@@ -98,7 +93,7 @@ function HistorySheet({
           <SheetDescription>{title}: who changed what, newest first.</SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-          {open && <HistoryPage source={source} before={undefined} />}
+          {open && <HistoryPage source={source} />}
         </div>
       </SheetContent>
     </Sheet>
@@ -113,7 +108,7 @@ export function RecordHistory({
   readonly kind: HistoryKind;
   readonly recordKey: string;
 }) {
-  return <HistoryPage source={{ kind, key: recordKey }} before={undefined} />;
+  return <HistoryPage source={{ kind, key: recordKey }} />;
 }
 
 function HistoryPage({
@@ -121,7 +116,8 @@ function HistoryPage({
   before,
 }: {
   readonly source: HistorySource;
-  readonly before: number | undefined;
+  /** Where the page before it stopped. */
+  readonly before?: number;
 }) {
   const result = useAtomValue(historyAtom(source, before));
   const [older, setOlder] = useState(false);

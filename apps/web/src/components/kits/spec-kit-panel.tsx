@@ -1,15 +1,14 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { SpecComponentInput, SpecDetail, SpecKit } from "@rl-one/domain";
 import { isItemNo, itemNumber } from "@rl-one/domain/literals";
-import { Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { BoxesIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { toast } from "sonner";
-import { Code, EmptyMessage, Panel, StatusBadge } from "@/components/app/page";
+import { EmptyMessage, Panel, StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { columnIf } from "@/components/data-table/column-if";
+import { DialogButtons, DialogHead, dialogWhen } from "@/components/dialog-parts";
 import { ItemNumberField } from "@/components/kits/item-number-field";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { describeFailure } from "@/components/production/status";
@@ -18,7 +17,6 @@ import { Refusal } from "@/components/refusal";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { PartPicker } from "@/components/stock/part-picker";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -30,21 +28,16 @@ import {
 } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
 import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
+import { useLoaded } from "@/lib/use-loaded";
+import { useSave } from "@/lib/use-save";
 import { kitsKey, setSpecComponentsAtom, specKitQuery } from "@/rpc/kits";
 import { specsKey } from "@/rpc/specs";
 import { partsOfKindAtom } from "@/rpc/stock";
-import { UnratedMachines } from "./unrated-machines";
-
-/** Components can be changed on the latest version while it is pending or unapproved. */
-const canEditComponents = (spec: SpecDetail) =>
-  !spec.archived &&
-  spec.versionNo === spec.latestVersion &&
-  (spec.status === "pending" || spec.status === "unapproved");
+import { KitItem, UnratedMachines } from "./kit-parts";
 
 /**
- * The spec's kit: the specs and bought-in parts it is made of (quantity per kit), what a kit costs
- * (components plus assembly labour), and the kits this spec goes into. Hidden for a spec
- * that is neither a kit nor a component and cannot be edited.
+ * The items and bought-in parts a kit is made of, what one costs, and the kits this item goes
+ * into. Hidden for an item that is neither a kit nor a component and can't be edited.
  */
 export function SpecKitPanel({ spec }: { readonly spec: SpecDetail }) {
   const result = useAtomValue(specKitQuery(spec.specNo, spec.versionNo));
@@ -52,7 +45,11 @@ export function SpecKitPanel({ spec }: { readonly spec: SpecDetail }) {
   const { can, canCall } = useAccess();
   if (!AsyncResult.isSuccess(result)) return null;
   const kit = result.value;
-  const editable = canEditComponents(spec) && canCall("setSpecComponents");
+  const editable =
+    !spec.archived &&
+    spec.versionNo === spec.latestVersion &&
+    (spec.status === "pending" || spec.status === "unapproved") &&
+    canCall("setSpecComponents");
   const isKit = kit.components.length > 0;
   if (!isKit && kit.usedIn.length === 0 && !editable) return null;
 
@@ -76,7 +73,14 @@ export function SpecKitPanel({ spec }: { readonly spec: SpecDetail }) {
     >
       {isKit ? (
         <>
-          <ComponentsTable kit={kit} />
+          {/* biome-ignore lint/a11y/useSemanticElements: a fieldset is for form fields; this names a table. */}
+          <div role="group" aria-label="Components">
+            <DataTable
+              rows={kit.components}
+              columns={componentColumns(kit.components)}
+              rowKey={(c) => c.seq}
+            />
+          </div>
           {/* Without `costs.view` the server sends no costing. */}
           {can("costs.view") && <KitCosting kit={kit} />}
         </>
@@ -95,14 +99,7 @@ export function SpecKitPanel({ spec }: { readonly spec: SpecDetail }) {
           {kit.usedIn.map((use, i) => (
             <span key={use.specNo}>
               {i > 0 && ", "}
-              <Link
-                to="/specs/$specNo"
-                params={{ specNo: String(use.specNo) }}
-                search={{}}
-                className="hover:text-brand underline-offset-4 hover:underline"
-              >
-                <Code>{itemNumber(use.specNo, use.versionNo)}</Code>
-              </Link>{" "}
+              <KitItem specNo={use.specNo}>{itemNumber(use.specNo, use.versionNo)}</KitItem>{" "}
               <span className="text-muted-foreground">
                 ({formatNumber(use.qtyPerKit)} per kit
                 {use.description ? `, ${use.description}` : ""})
@@ -122,27 +119,15 @@ type KitComponent = SpecKit["components"][number];
 const componentColumns = (
   components: ReadonlyArray<KitComponent>,
 ): ReadonlyArray<Column<KitComponent>> => {
-  const when = (
-    some: (c: KitComponent) => boolean,
-    column: Column<KitComponent>,
-  ): ReadonlyArray<Column<KitComponent>> => (components.some(some) ? [column] : []);
+  const when = (some: (c: KitComponent) => boolean, column: Column<KitComponent>) =>
+    columnIf(components.some(some), column);
+  const nameOf = (c: KitComponent) =>
+    c.specNo === null ? c.partNo : itemNumber(c.specNo, c.versionNo);
   return [
     {
       header: "Component",
-      cell: (c) =>
-        c.specNo === null ? (
-          <Code>{c.partNo}</Code>
-        ) : (
-          <Link
-            to="/specs/$specNo"
-            params={{ specNo: String(c.specNo) }}
-            search={{}}
-            className="hover:text-brand underline-offset-4 hover:underline"
-          >
-            <Code>{itemNumber(c.specNo, c.versionNo)}</Code>
-          </Link>
-        ),
-      sort: (c) => (c.specNo === null ? c.partNo : itemNumber(c.specNo, c.versionNo)),
+      cell: (c) => <KitItem specNo={c.specNo}>{nameOf(c)}</KitItem>,
+      sort: nameOf,
     },
     {
       header: "Description",
@@ -216,19 +201,6 @@ const componentColumns = (
   ];
 };
 
-function ComponentsTable({ kit }: { readonly kit: SpecKit }) {
-  return (
-    // biome-ignore lint/a11y/useSemanticElements: a fieldset is for form fields; this names a table.
-    <div role="group" aria-label="Components">
-      <DataTable
-        rows={kit.components}
-        columns={componentColumns(kit.components)}
-        rowKey={(c) => c.seq}
-      />
-    </div>
-  );
-}
-
 function KitCosting({ kit }: { readonly kit: SpecKit }) {
   const uncosted = [
     ...new Set(kit.costs.flatMap((c) => [...c.uncostedSpecNos, ...c.uncostedPartNos])),
@@ -240,10 +212,11 @@ function KitCosting({ kit }: { readonly kit: SpecKit }) {
         <Table aria-label="Kit cost">
           <TableHeader>
             <TableRow>
-              <TableHead className="text-right">Kits</TableHead>
-              <TableHead className="text-right">Components</TableHead>
-              <TableHead className="text-right">Assembly labour</TableHead>
-              <TableHead className="text-right">Cost a kit</TableHead>
+              {["Kits", "Components", "Assembly labour", "Cost a kit"].map((heading) => (
+                <TableHead key={heading} className="text-right">
+                  {heading}
+                </TableHead>
+              ))}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -275,14 +248,14 @@ function KitCosting({ kit }: { readonly kit: SpecKit }) {
 
 interface Row {
   readonly key: string;
-  /** A spec made here (or bought in as a spec), or a bought-in part. */
+  /** An item, or a bought-in part. */
   readonly kind: "spec" | "part";
   specNo: string;
-  /** The bought-in part's id; 0 until one is chosen. */
+  /** 0 until one is chosen. */
   partId: number;
+  /** "" for no usual supplier. */
   supplierCode: string;
   unitCost: string;
-  /** A bought-in part's minimum order, overs % and set-up (rl-erp's kit template). */
   moq: string;
   oversPct: string;
   setupCost: string;
@@ -295,7 +268,7 @@ const newRow = (kind: Row["kind"] = "spec"): Row => ({
   kind,
   specNo: "",
   partId: 0,
-  supplierCode: NO_SUPPLIER,
+  supplierCode: "",
   unitCost: "",
   moq: "",
   oversPct: "",
@@ -304,28 +277,9 @@ const newRow = (kind: Row["kind"] = "spec"): Row => ({
   notes: "",
 });
 
-/** The select's value for "no usual supplier" (a select item cannot have an empty value). */
-const NO_SUPPLIER = "none";
+const aboveZero = (value: number | null) => (value !== null && value > 0 ? String(value) : "");
 
-function EditComponentsDialog({
-  spec,
-  kit,
-  open,
-  onOpenChange,
-}: {
-  readonly spec: SpecDetail;
-  readonly kit: SpecKit;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[640px]">
-        {open && <EditComponents spec={spec} kit={kit} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
+const EditComponentsDialog = dialogWhen("sm:max-w-[640px]", EditComponents);
 
 function EditComponents({
   spec,
@@ -336,27 +290,25 @@ function EditComponents({
   readonly kit: SpecKit;
   readonly onDone: () => void;
 }) {
-  const save = useAtomSet(setSpecComponentsAtom, { mode: "promiseExit" });
+  const save = useSave(setSpecComponentsAtom, [kitsKey, specsKey], describeFailure);
   const [rows, setRows] = useState<ReadonlyArray<Row>>(() =>
     kit.components.length > 0
       ? kit.components.map((c) => ({
           ...newRow(c.partId === null ? "spec" : "part"),
-          specNo: c.specNo === null ? "" : String(c.specNo),
+          specNo: c.specNo ?? "",
           partId: c.partId ?? 0,
-          supplierCode: c.supplierCode ?? NO_SUPPLIER,
+          supplierCode: c.supplierCode ?? "",
           unitCost: c.unitCost === null ? "" : String(c.unitCost),
-          moq: c.moq > 0 ? String(c.moq) : "",
-          oversPct: c.oversPct > 0 ? String(c.oversPct) : "",
-          setupCost: c.setupCost === null || c.setupCost === 0 ? "" : String(c.setupCost),
+          moq: aboveZero(c.moq),
+          oversPct: aboveZero(c.oversPct),
+          setupCost: aboveZero(c.setupCost),
           qtyPerKit: String(c.qtyPerKit),
           notes: c.notes,
         }))
       : [newRow()],
   );
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const seesCosts = useAccess().can("costs.view");
-  const parts = AsyncResult.getOrElse(useAtomValue(partsOfKindAtom("other")), () => []);
+  const parts = useLoaded(partsOfKindAtom("other")) ?? [];
   const update = (key: string, patch: Partial<Row>) =>
     setRows((current) => current.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   /** The line just added: the cursor goes to it, for its name to be typed. */
@@ -367,70 +319,52 @@ function EditComponents({
   };
 
   const onSave = async () => {
-    setError(null);
     const components: Array<SpecComponentInput> = [];
     for (const [index, row] of rows.entries()) {
+      const refuse = (why: string) => save.refuse(`Row ${index + 1}: ${why}`);
       if (row.kind === "spec" ? row.specNo.trim() === "" : row.partId === 0) continue;
       const qtyPerKit = Number(row.qtyPerKit);
       if (!Number.isFinite(qtyPerKit) || qtyPerKit <= 0) {
-        return setError(`Row ${index + 1}: enter how many go in one kit.`);
+        return refuse("enter how many go in one kit.");
       }
       const common = { qtyPerKit, ...(row.notes.trim() ? { notes: row.notes.trim() } : {}) };
       if (row.kind === "spec") {
         const specNo = row.specNo.trim().toUpperCase();
-        if (!isItemNo(specNo)) {
-          return setError(`Row ${index + 1}: enter an item number, like CPP1001.`);
-        }
+        if (!isItemNo(specNo)) return refuse("enter an item number, like CPP1001.");
         components.push({ componentSpecNo: specNo, ...common });
         continue;
       }
-      const unitCost = Number(row.unitCost);
-      if (!Number.isFinite(unitCost) || unitCost < 0) {
-        return setError(`Row ${index + 1}: enter what one costs, or leave it empty.`);
-      }
-      const terms: Record<"moq" | "oversPct" | "setupCost", number> = {
-        moq: 0,
-        oversPct: 0,
-        setupCost: 0,
-      };
-      for (const [field, label] of [
-        ["moq", "the minimum order"],
-        ["oversPct", "the overs %"],
-        ["setupCost", "the set-up"],
+      const figures = { unitCost: 0, moq: 0, oversPct: 0, setupCost: 0 };
+      for (const [field, what] of [
+        ["unitCost", "what one costs"],
+        ["moq", "the minimum order as a number"],
+        ["oversPct", "the overs % as a number"],
+        ["setupCost", "the set-up as a number"],
       ] as const) {
-        const text = row[field].trim();
-        const value = text === "" ? 0 : Number(text);
+        const value = Number(row[field]);
         if (!Number.isFinite(value) || value < 0) {
-          return setError(`Row ${index + 1}: enter ${label} as a number, or leave it empty.`);
+          return refuse(`enter ${what}, or leave it empty.`);
         }
-        terms[field] = value;
+        figures[field] = value;
       }
+      const { unitCost, setupCost, ...terms } = figures;
       components.push({
         componentPartId: row.partId,
         ...common,
-        ...(row.supplierCode === NO_SUPPLIER ? {} : { supplierCode: row.supplierCode }),
+        ...(row.supplierCode === "" ? {} : { supplierCode: row.supplierCode }),
         ...(row.unitCost.trim() === "" ? {} : { unitCost }),
-        moq: terms.moq,
-        oversPct: terms.oversPct,
-        ...(seesCosts ? { setupCost: terms.setupCost } : {}),
+        ...terms,
+        ...(seesCosts ? { setupCost } : {}),
       });
     }
-    setSaving(true);
-    const exit = await save({
-      payload: { specNo: spec.specNo, versionNo: spec.versionNo, components },
-      reactivityKeys: [kitsKey, specsKey],
-    });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(
-        components.length > 0
-          ? `Item ${spec.specNo} is a kit of ${components.length} ${components.length === 1 ? "component" : "components"}`
-          : `Item ${spec.specNo} is no longer a kit`,
-      );
-      onDone();
-    } else {
-      setError(describeFailure(exit));
-    }
+    const saved = await save.run({ specNo: spec.specNo, versionNo: spec.versionNo, components });
+    if (!saved) return;
+    toast.success(
+      components.length > 0
+        ? `Item ${spec.specNo} is a kit of ${components.length} ${components.length === 1 ? "component" : "components"}`
+        : `Item ${spec.specNo} is no longer a kit`,
+    );
+    onDone();
   };
 
   return (
@@ -450,6 +384,19 @@ function EditComponents({
         </div>
         {rows.map((row, index) => {
           const n = index + 1;
+          const box = (
+            name: string,
+            field: "unitCost" | "moq" | "oversPct" | "setupCost" | "qtyPerKit" | "notes",
+            rest: ComponentProps<typeof Input>,
+          ) => (
+            <Input
+              aria-label={`Component ${n} ${name}`}
+              value={row[field]}
+              onChange={(e) => update(row.key, { [field]: e.target.value })}
+              {...rest}
+            />
+          );
+          const figure = { type: "number", min: 0, step: "any", className: "tabular" };
           return (
             <div key={row.key} className="grid gap-2">
               {row.kind === "part" && (
@@ -473,33 +420,14 @@ function EditComponents({
                     onChange={(specNo) => update(row.key, { specNo })}
                   />
                 ) : (
-                  <Input
-                    aria-label={`Component ${n} cost each`}
-                    type="number"
-                    min={0}
-                    step="any"
-                    value={row.unitCost}
-                    onChange={(e) => update(row.key, { unitCost: e.target.value })}
-                    placeholder="$ each"
-                    disabled={!seesCosts}
-                    className="tabular"
-                  />
+                  box("cost each", "unitCost", {
+                    ...figure,
+                    placeholder: "$ each",
+                    disabled: !seesCosts,
+                  })
                 )}
-                <Input
-                  aria-label={`Component ${n} per kit`}
-                  type="number"
-                  min={0}
-                  step="any"
-                  value={row.qtyPerKit}
-                  onChange={(e) => update(row.key, { qtyPerKit: e.target.value })}
-                  className="tabular"
-                />
-                <Input
-                  aria-label={`Component ${n} notes`}
-                  value={row.notes}
-                  onChange={(e) => update(row.key, { notes: e.target.value })}
-                  placeholder="Optional"
-                />
+                {box("per kit", "qtyPerKit", figure)}
+                {box("notes", "notes", { placeholder: "Optional" })}
                 <Button
                   variant="ghost"
                   size="icon"
@@ -510,47 +438,23 @@ function EditComponents({
                 </Button>
               </div>
               {row.kind === "part" && (
-                <SupplierSelect
-                  label={`Component ${n} supplier`}
-                  anyLabel="No usual supplier"
-                  value={row.supplierCode === NO_SUPPLIER ? "" : row.supplierCode}
-                  onChange={(code) => update(row.key, { supplierCode: code || NO_SUPPLIER })}
-                />
-              )}
-              {row.kind === "part" && (
-                <div className="grid grid-cols-3 gap-2">
-                  <Input
-                    aria-label={`Component ${n} minimum order`}
-                    type="number"
-                    min={0}
-                    step="any"
-                    value={row.moq}
-                    onChange={(e) => update(row.key, { moq: e.target.value })}
-                    placeholder="Min. order"
-                    className="tabular"
+                <>
+                  <SupplierSelect
+                    label={`Component ${n} supplier`}
+                    anyLabel="No usual supplier"
+                    value={row.supplierCode}
+                    onChange={(code) => update(row.key, { supplierCode: code ?? "" })}
                   />
-                  <Input
-                    aria-label={`Component ${n} overs %`}
-                    type="number"
-                    min={0}
-                    step="any"
-                    value={row.oversPct}
-                    onChange={(e) => update(row.key, { oversPct: e.target.value })}
-                    placeholder="Overs %"
-                    className="tabular"
-                  />
-                  <Input
-                    aria-label={`Component ${n} set-up`}
-                    type="number"
-                    min={0}
-                    step="any"
-                    value={row.setupCost}
-                    onChange={(e) => update(row.key, { setupCost: e.target.value })}
-                    placeholder="$ set-up"
-                    disabled={!seesCosts}
-                    className="tabular"
-                  />
-                </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {box("minimum order", "moq", { ...figure, placeholder: "Min. order" })}
+                    {box("overs %", "oversPct", { ...figure, placeholder: "Overs %" })}
+                    {box("set-up", "setupCost", {
+                      ...figure,
+                      placeholder: "$ set-up",
+                      disabled: !seesCosts,
+                    })}
+                  </div>
+                </>
               )}
             </div>
           );
@@ -567,9 +471,14 @@ function EditComponents({
         </div>
       </div>
 
-      <Refusal message={error} />
+      <Refusal message={save.error} />
 
-      <DialogButtons onCancel={onDone} save="Save components" disabled={saving} onSave={onSave} />
+      <DialogButtons
+        onCancel={onDone}
+        save="Save components"
+        disabled={save.busy}
+        onSave={onSave}
+      />
     </div>
   );
 }

@@ -7,7 +7,6 @@ import {
   splitMentions,
 } from "@rl-one/domain";
 import { useRouterState } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { MessageSquareIcon, PencilIcon, SendIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -18,9 +17,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { WatchButton, WatcherNames } from "@/components/watching/watch-button";
 import { useAccess } from "@/lib/access";
 import { type CommentDraft, commentDraft, keepCommentDraft } from "@/lib/comment-drafts";
-import { describeCause, describeExit } from "@/lib/errors";
+import { describeCause } from "@/lib/errors";
 import { dateTime, initials, timeAgo } from "@/lib/format";
 import type { StaffSuggestion } from "@/lib/staff-suggestions";
+import { toastRefusal } from "@/lib/toast-refusal";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import {
   addCommentMutation,
@@ -31,6 +32,9 @@ import {
 } from "@/rpc/comments";
 import { notificationsKey } from "@/rpc/notifications";
 import { MentionTextarea, mentionedIn } from "./mention-textarea";
+
+/** What a comment that is added, changed or deleted refetches. */
+const changedKeys = [commentsKey, notificationsKey];
 
 /** The address's `#…`, without the `#`: `comment-12` when a notification was clicked. */
 export const useLocationHash = () => useRouterState({ select: (s) => s.location.hash });
@@ -50,10 +54,8 @@ const reportNotNotified = (posted: CommentPosted, kind: CommentKind) => {
 };
 
 /**
- * A record's comments, oldest first, and a box to add one (docs/notifications.md). Typing `@`
- * suggests staff to mention; they are notified, and so is everyone already in the
- * conversation and everyone watching the record, which the button above the comments turns on
- * and off. Each person can change or delete their own comments.
+ * A record's comments, oldest first, and a box to add one (docs/notifications.md). Each person
+ * can change or delete their own.
  */
 export function CommentThread({
   kind,
@@ -63,7 +65,6 @@ export function CommentThread({
   watchButton = true,
 }: {
   readonly kind: CommentKind;
-  /** The record as its page names it (a code, an item number or a document number). */
   readonly recordKey: string;
   readonly className?: string;
   readonly autoFocus?: boolean;
@@ -141,22 +142,6 @@ function CommentList({
   );
 }
 
-function CommentBody({ comment }: { readonly comment: Comment }) {
-  return (
-    <p className="text-sm break-words whitespace-pre-wrap">
-      {splitMentions(comment.body, comment.mentions).map((part, i) =>
-        part.mention ? (
-          <span key={i} className="bg-info-soft text-info-ink rounded px-0.5 font-medium">
-            {part.text}
-          </span>
-        ) : (
-          <span key={i}>{part.text}</span>
-        ),
-      )}
-    </p>
-  );
-}
-
 function CommentItem({
   comment,
   kind,
@@ -204,31 +189,41 @@ function CommentItem({
           )}
           {mine && !editing && (
             <span className="ml-auto flex gap-0.5">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="text-muted-foreground size-6"
-                aria-label="Edit comment"
-                onClick={() => setEditing(true)}
-              >
-                <PencilIcon className="size-3.5" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="text-muted-foreground size-6"
-                aria-label="Delete comment"
-                onClick={() => setConfirming(true)}
-              >
-                <Trash2Icon className="size-3.5" />
-              </Button>
+              {(
+                [
+                  ["Edit comment", PencilIcon, setEditing],
+                  ["Delete comment", Trash2Icon, setConfirming],
+                ] as const
+              ).map(([label, Icon, open]) => (
+                <Button
+                  key={label}
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-muted-foreground size-6"
+                  aria-label={label}
+                  onClick={() => open(true)}
+                >
+                  <Icon className="size-3.5" />
+                </Button>
+              ))}
             </span>
           )}
         </div>
         {editing ? (
           <EditComment comment={comment} kind={kind} onDone={() => setEditing(false)} />
         ) : (
-          <CommentBody comment={comment} />
+          <p className="text-sm break-words whitespace-pre-wrap">
+            {splitMentions(comment.body, comment.mentions).map((part, i) => (
+              <span
+                key={i}
+                className={
+                  part.mention ? "bg-info-soft text-info-ink rounded px-0.5 font-medium" : undefined
+                }
+              >
+                {part.text}
+              </span>
+            ))}
+          </p>
         )}
       </div>
       <ConfirmDialog
@@ -237,12 +232,7 @@ function CommentItem({
         title="Delete this comment?"
         description="It goes for everyone, with the notifications it sent."
         confirmLabel="Delete comment"
-        onConfirm={() =>
-          remove({
-            payload: { id: comment.id },
-            reactivityKeys: [commentsKey, notificationsKey],
-          })
-        }
+        onConfirm={() => remove({ payload: { id: comment.id }, reactivityKeys: changedKeys })}
       />
     </li>
   );
@@ -259,26 +249,19 @@ function EditComment({
 }) {
   const [body, setBody] = useState(comment.body);
   const [picked, setPicked] = useState<ReadonlyArray<StaffSuggestion>>(comment.mentions);
-  const [saving, setSaving] = useState(false);
-  const edit = useAtomSet(editCommentMutation, { mode: "promiseExit" });
+  const edit = useSave(editCommentMutation, changedKeys, toastRefusal);
 
   const save = async () => {
     const text = body.trim();
-    if (text === "" || saving) return;
-    setSaving(true);
-    const exit = await edit({
-      payload: {
-        id: comment.id,
-        body: text,
-        mentions: mentionedIn(text, picked).map((p) => p.email),
-      },
-      reactivityKeys: [commentsKey, notificationsKey],
+    if (text === "" || edit.busy) return;
+    const saved = await edit.run({
+      id: comment.id,
+      body: text,
+      mentions: mentionedIn(text, picked).map((p) => p.email),
     });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) {
-      reportNotNotified(exit.value, kind);
-      onDone();
-    } else toast.error(describeExit(exit) ?? "Could not save the comment");
+    if (!saved) return;
+    reportNotNotified(saved.value, kind);
+    onDone();
   };
 
   return (
@@ -294,10 +277,10 @@ function EditComment({
         maxLength={4000}
       />
       <div className="flex justify-end gap-2">
-        <Button variant="ghost" size="sm" onClick={onDone} disabled={saving}>
+        <Button variant="ghost" size="sm" onClick={onDone} disabled={edit.busy}>
           Cancel
         </Button>
-        <Button size="sm" onClick={() => void save()} disabled={saving || body.trim() === ""}>
+        <Button size="sm" onClick={() => void save()} disabled={edit.busy || body.trim() === ""}>
           Save
         </Button>
       </div>
@@ -324,36 +307,26 @@ function Composer({
     keepCommentDraft(draftKey, latest.current);
     setDraft(latest.current);
   };
-  const [sending, setSending] = useState(false);
-  const add = useAtomSet(addCommentMutation, { mode: "promiseExit" });
+  const add = useSave(addCommentMutation, changedKeys, toastRefusal);
 
   const send = async () => {
     const text = body.trim();
-    if (text === "" || sending) return;
-    setSending(true);
-    const exit = await add({
-      payload: {
-        kind,
-        key: recordKey,
-        body: text,
-        mentions: mentionedIn(text, picked).map((p) => p.email),
-        ...(draft.unanswered === text ? { again: true } : {}),
-      },
-      reactivityKeys: [commentsKey, notificationsKey],
+    if (text === "" || add.busy) return;
+    const saved = await add.run({
+      kind,
+      key: recordKey,
+      body: text,
+      mentions: mentionedIn(text, picked).map((p) => p.email),
+      ...(draft.unanswered === text ? { again: true } : {}),
     });
-    setSending(false);
-    if (Exit.isSuccess(exit)) {
-      // Words typed while it was sending stay in the box.
-      const now = latest.current.body;
-      change({
-        body: now.startsWith(body) ? now.slice(body.length).trimStart() : now,
-        unanswered: undefined,
-      });
-      reportNotNotified(exit.value, kind);
-    } else {
-      change({ unanswered: text });
-      toast.error(describeExit(exit) ?? "Could not post the comment");
-    }
+    if (!saved) return change({ unanswered: text });
+    // Words typed while it was sending stay in the box.
+    const now = latest.current.body;
+    change({
+      body: now.startsWith(body) ? now.slice(body.length).trimStart() : now,
+      unanswered: undefined,
+    });
+    reportNotNotified(saved.value, kind);
   };
 
   return (
@@ -375,7 +348,7 @@ function Composer({
           size="sm"
           className="ml-auto"
           onClick={() => void send()}
-          disabled={sending || body.trim() === ""}
+          disabled={add.busy || body.trim() === ""}
         >
           <SendIcon />
           Comment

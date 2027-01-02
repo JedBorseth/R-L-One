@@ -1,33 +1,26 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { IsoDate, type QuotedOutwork, type Supplier, unitChoice } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
-import { DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { FieldShell, useAppForm, useFieldContext, useFormDirty } from "@/components/form";
 import { describeFailure } from "@/components/production/status";
 import { dayPassedText } from "@/components/purchasing/order-checks";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+import { TickBox } from "@/components/tick-box";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { formatInteger } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
+import { useLoaded } from "@/lib/use-loaded";
+import { useSave } from "@/lib/use-save";
 import { queryIf } from "@/rpc/allowed";
 import {
   outsideProcessContractsAtom,
@@ -67,6 +60,8 @@ export type OutworkTarget =
 
 const required = (message: string) => Schema.String.check(Schema.isMinLength(1, { message }));
 
+const notNegative = (message: string) => Schema.isGreaterThanOrEqualTo(0, { message });
+
 const RaiseForm = Schema.Struct({
   processCode: Schema.String,
   supplierCode: required("Choose the supplier"),
@@ -77,18 +72,20 @@ const RaiseForm = Schema.Struct({
   ),
   unitCode: Schema.String,
   price: Schema.Number.annotate({ message: "Enter the price" }).check(
-    Schema.isGreaterThanOrEqualTo(0, { message: "A price can't be negative" }),
+    notNegative("A price can't be negative"),
   ),
   dueOn: Schema.String.check(
     Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message: "Pick the day it is due back" }),
   ),
-  shipping: Schema.UndefinedOr(
-    Schema.Number.check(
-      Schema.isGreaterThanOrEqualTo(0, { message: "A charge can't be negative" }),
-    ),
-  ),
+  shipping: Schema.UndefinedOr(Schema.Number.check(notNegative("A charge can't be negative"))),
   notes: Schema.String,
 });
+
+/** What is typed so far: the quantity and the price may still be missing. */
+type RaiseValues = Omit<typeof RaiseForm.Type, "quantity" | "price"> & {
+  readonly quantity: number | undefined;
+  readonly price: number | undefined;
+};
 
 const units = [
   { value: "EAC", label: "Each" },
@@ -99,11 +96,11 @@ const units = [
 /** What the order still needs, in the form's order: "Still needed: the price and the due-back date." */
 const stillNeeded = (value: RaiseValues): string | null => {
   const needs = [
-    value.supplierCode === "" ? "the supplier" : null,
-    value.quantity === undefined || !(value.quantity > 0) ? "the quantity" : null,
-    value.price === undefined || !(value.price >= 0) ? "the price" : null,
-    value.dueOn === "" ? "the day it is due back" : null,
-  ].filter((n): n is string => n !== null);
+    value.supplierCode === "" && "the supplier",
+    !(value.quantity !== undefined && value.quantity > 0) && "the quantity",
+    !(value.price !== undefined && value.price >= 0) && "the price",
+    value.dueOn === "" && "the day it is due back",
+  ].filter((need) => need !== false);
   if (needs.length === 0) return null;
   const last = needs.at(-1);
   return `Still needed: ${needs.length === 1 ? last : `${needs.slice(0, -1).join(", ")} and ${last}`}.`;
@@ -176,19 +173,6 @@ function RaiseStepForm({
   return <RaiseOutworkForm target={target} sheets={sheets} quoted={quoted} onDone={onDone} />;
 }
 
-interface RaiseValues {
-  processCode: string;
-  supplierCode: string;
-  description: string;
-  supplierRef: string;
-  quantity: number | undefined;
-  unitCode: string;
-  price: number | undefined;
-  dueOn: string;
-  shipping: number | undefined;
-  notes: string;
-}
-
 function RaiseOutworkForm({
   target,
   sheets,
@@ -203,24 +187,21 @@ function RaiseOutworkForm({
   readonly onDone: () => void;
 }) {
   const navigate = useNavigate();
-  const raiseStep = useAtomSet(raiseOutworkOrderAtom, { mode: "promiseExit" });
-  const raiseLine = useAtomSet(raiseLineOrderAtom, { mode: "promiseExit" });
-  const processes = AsyncResult.getOrElse(useAtomValue(outsideProcessesAtom), () => []);
+  const raiseStep = useSave(raiseOutworkOrderAtom, outworkKeys, describeFailure);
+  const raiseLine = useSave(raiseLineOrderAtom, outworkKeys, describeFailure);
+  const processes = useLoaded(outsideProcessesAtom) ?? [];
   const { buying } = useCadRates();
-  const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []).filter(
-    (s) => !s.inactive,
-  );
+  const suppliers = (useLoaded(suppliersAtom) ?? []).filter((s) => !s.inactive);
   const [start] = useState(() =>
     quoted === null ? null : quotedStart(quoted, target.quantity, sheets, suppliers),
   );
   // Priced for each piece on the quote, so ordered in pieces though they go out as sheets.
-  const inPieces = start !== null && start.unitCode === "EAC";
-  const contracts = AsyncResult.getOrElse(useAtomValue(outsideProcessContractsAtom), () => []);
-  const [serverError, setServerError] = useState<string | null>(null);
+  const inPieces = start?.unitCode === "EAC";
+  const contracts = useLoaded(outsideProcessContractsAtom) ?? [];
   const step = target.kind === "step";
   /**
-   * The open PO a step is called off against (WIPm007): the blanket PO of the supplier's
-   * contract for the process, when it names an RL One PO number.
+   * The open PO a step is called off against: the blanket PO of the supplier's contract for the
+   * process, when it names an RL One PO number.
    */
   const blanketOf = (processCode: string, supplierCode: string): number | null => {
     if (!step) return null;
@@ -249,7 +230,6 @@ function RaiseOutworkForm({
     defaultValues,
     validators: { onChange: Schema.toStandardSchemaV1(RaiseForm) },
     onSubmit: async ({ value }) => {
-      setServerError(null);
       const order = {
         supplierCode: value.supplierCode,
         quantity: value.quantity ?? 0,
@@ -260,45 +240,36 @@ function RaiseOutworkForm({
         ...(value.notes.trim() ? { notes: value.notes.trim() } : {}),
       };
       const blanketPoNo = useBlanket ? blanketOf(value.processCode, value.supplierCode) : null;
-      const exit =
+      const saved =
         target.kind === "step"
-          ? await raiseStep({
-              payload: {
-                operationId: target.operationId,
-                ...(value.processCode ? { outsideProcessCode: value.processCode } : {}),
-                ...(blanketPoNo === null ? {} : { blanketPoNo }),
-                // One lot is not a count of sheets, but the work is still on sheets.
-                ...(sheets === null
-                  ? {}
-                  : inPieces
-                    ? { onSheets: sheets.sheets }
-                    : { inSheets: true }),
-                ...(value.shipping ? { shipping: value.shipping } : {}),
-                ...order,
-              },
-              reactivityKeys: outworkKeys,
+          ? await raiseStep.run({
+              operationId: target.operationId,
+              ...(value.processCode ? { outsideProcessCode: value.processCode } : {}),
+              ...(blanketPoNo === null ? {} : { blanketPoNo }),
+              // One lot is not a count of sheets, but the work is still on sheets.
+              ...(sheets === null
+                ? {}
+                : inPieces
+                  ? { onSheets: sheets.sheets }
+                  : { inSheets: true }),
+              ...(value.shipping ? { shipping: value.shipping } : {}),
+              ...order,
             })
-          : await raiseLine({
-              payload: {
-                salesOrderLineId: target.salesOrderLineId,
-                ...order,
-                ...(value.supplierRef.trim() ? { supplierRef: value.supplierRef.trim() } : {}),
-              },
-              reactivityKeys: outworkKeys,
+          : await raiseLine.run({
+              salesOrderLineId: target.salesOrderLineId,
+              ...order,
+              ...(value.supplierRef.trim() ? { supplierRef: value.supplierRef.trim() } : {}),
             });
-      if (Exit.isSuccess(exit)) {
-        const { poNo } = exit.value;
-        toast.success(blanketPoNo === null ? `PO ${poNo} raised` : `Called off on PO ${poNo}`, {
-          description: `With ${exit.value.supplierName}`,
-          action: {
-            label: "Open",
-            onClick: () => navigate({ to: "/purchasing/$poNo", params: { poNo: String(poNo) } }),
-          },
-        });
-        onDone();
-      } else {
-        setServerError(describeFailure(exit));
-      }
+      if (!saved) return;
+      const { poNo, supplierName } = saved.value;
+      toast.success(blanketPoNo === null ? `PO ${poNo} raised` : `Called off on PO ${poNo}`, {
+        description: `With ${supplierName}`,
+        action: {
+          label: "Open",
+          onClick: () => navigate({ to: "/purchasing/$poNo", params: { poNo: String(poNo) } }),
+        },
+      });
+      onDone();
     },
   });
 
@@ -394,16 +365,11 @@ function RaiseOutworkForm({
               const blanket = blanketOf(processCode, supplierCode);
               return (
                 blanket !== null && (
-                  <div className="flex items-center gap-2">
-                    <Checkbox
-                      id="outwork-blanket"
-                      checked={useBlanket}
-                      onCheckedChange={(checked) => setUseBlanket(checked === true)}
-                    />
-                    <Label htmlFor="outwork-blanket" className="font-normal">
-                      Call off against blanket PO {blanket}
-                    </Label>
-                  </div>
+                  <TickBox
+                    label={<>Call off against blanket PO {blanket}</>}
+                    checked={useBlanket}
+                    onChange={setUseBlanket}
+                  />
                 )
               );
             }}
@@ -507,25 +473,27 @@ function RaiseOutworkForm({
         </form.AppField>
       </div>
 
-      <Refusal message={serverError} />
+      <Refusal message={(step ? raiseStep : raiseLine).error} />
 
-      <DialogFooter className="sm:items-center">
-        <form.Subscribe selector={(s) => stillNeeded(s.values)}>
-          {(text) =>
-            text !== null && (
-              <p role="status" className="text-muted-foreground text-sm sm:mr-auto">
-                {text}
-              </p>
-            )
-          }
-        </form.Subscribe>
-        <Button variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons
+        className="sm:items-center"
+        onCancel={onDone}
+        before={
+          <form.Subscribe selector={(s) => stillNeeded(s.values)}>
+            {(text) =>
+              text !== null && (
+                <p role="status" className="text-muted-foreground text-sm sm:mr-auto">
+                  {text}
+                </p>
+              )
+            }
+          </form.Subscribe>
+        }
+      >
         <form.AppForm>
           <form.SubmitButton>Raise purchase order</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

@@ -1,17 +1,15 @@
-import { useAtomSet } from "@effect/atom-react";
 import { IsoDate } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { describeFailure } from "@/components/production/status";
 import { Refusal } from "@/components/refusal";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { formatNumber, todayIso } from "@/lib/format";
 import { endOn } from "@/lib/sentence";
+import { useSave } from "@/lib/use-save";
 import { outworkKeys, recordOutworkSendAtom } from "@/rpc/outwork";
 
 export interface SendOutLine {
@@ -35,22 +33,18 @@ const SendForm = Schema.Struct({
 });
 
 /** Records what went out to the supplier against its purchase order line. */
-export function SendOutDialog({
+export const SendOutDialog = ({
   line,
   onClose,
 }: {
   /** Null closes the dialog. */
   readonly line: SendOutLine | null;
   readonly onClose: () => void;
-}) {
-  return (
-    <Dialog open={line !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-[440px]">
-        {line && <SendOutForm line={line} onDone={onClose} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
+}) => (
+  <DialogFor on={line} onClose={onClose} className="sm:max-w-[440px]">
+    {(shown) => <SendOutForm line={shown} onDone={onClose} />}
+  </DialogFor>
+);
 
 function SendOutForm({
   line,
@@ -59,41 +53,28 @@ function SendOutForm({
   readonly line: SendOutLine;
   readonly onDone: () => void;
 }) {
-  const send = useAtomSet(recordOutworkSendAtom, { mode: "promiseExit" });
-  const [serverError, setServerError] = useState<string | null>(null);
+  const save = useSave(recordOutworkSendAtom, outworkKeys, describeFailure);
   // One key per dialog: a double submit or a retry after a timeout records once.
   const [idempotencyKey] = useState(() => crypto.randomUUID());
-  const defaultValues: { quantity: number | undefined; sentOn: string; notes: string } = {
-    quantity: line.suggestedQty,
-    sentOn: todayIso(),
-    notes: "",
-  };
   const form = useAppForm({
-    defaultValues,
+    defaultValues: { quantity: line.suggestedQty, sentOn: todayIso(), notes: "" },
     validators: { onChange: Schema.toStandardSchemaV1(SendForm) },
     onSubmit: async ({ value }) => {
-      setServerError(null);
       const quantity = value.quantity ?? 0;
-      const exit = await send({
-        payload: {
-          poLineId: line.poLineId,
-          quantity,
-          sentOn: toIsoDate(value.sentOn),
-          idempotencyKey,
-          ...(value.notes.trim() ? { notes: value.notes.trim() } : {}),
-        },
-        reactivityKeys: outworkKeys,
+      const saved = await save.run({
+        poLineId: line.poLineId,
+        quantity,
+        sentOn: toIsoDate(value.sentOn),
+        idempotencyKey,
+        ...(value.notes.trim() ? { notes: value.notes.trim() } : {}),
       });
-      if (Exit.isSuccess(exit)) {
-        toast.success(
-          quantity > 0
-            ? `${formatNumber(quantity)} sent out on PO ${line.poNo}`
-            : `${formatNumber(-quantity)} taken off what was sent on PO ${line.poNo}`,
-        );
-        onDone();
-      } else {
-        setServerError(describeFailure(exit));
-      }
+      if (!saved) return;
+      toast.success(
+        quantity > 0
+          ? `${formatNumber(quantity)} sent out on PO ${line.poNo}`
+          : `${formatNumber(-quantity)} taken off what was sent on PO ${line.poNo}`,
+      );
+      onDone();
     },
   });
 
@@ -121,7 +102,7 @@ function SendOutForm({
           )}
         </form.AppField>
       </div>
-      <Refusal message={serverError} />
+      <Refusal message={save.error} />
       <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Record</form.SubmitButton>
