@@ -48,6 +48,7 @@ export function ShippedJobsNotice() {
   const [open, setOpen] = useState(false);
   const jobs = AsyncResult.isSuccess(result) ? (result.value ?? []) : [];
   if (jobs.length === 0) return null;
+  const one = jobs.length === 1;
   const count = jobs.length === LIMIT ? `${LIMIT} jobs or more` : jobsText(jobs.length);
   return (
     <div
@@ -59,15 +60,15 @@ export function ShippedJobsNotice() {
         <TruckIcon className="size-4 shrink-0" />
         <span>
           <span className="font-semibold">
-            {count} {jobs.length === 1 ? "has" : "have"} nothing left to ship
+            {count} {one ? "has" : "have"} nothing left to ship
           </span>{" "}
-          and {jobs.length === 1 ? "is" : "are"} still open.{" "}
-          {jobs.length === 1 ? "It is" : "They are"} off the plan, and last on the tablets.
+          and {one ? "is" : "are"} still open. {one ? "It is" : "They are"} off the plan, and last
+          on the tablets.
         </span>
       </span>
       {canCall("completeWorksOrder") && (
         <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-          Complete {jobs.length === 1 ? "it" : "them"}…
+          Complete {one ? "it" : "them"}…
         </Button>
       )}
       <Dialog open={open} onOpenChange={setOpen}>
@@ -207,7 +208,7 @@ function CompleteShippedForm({
         }
         busy={progress !== null}
         disabled={chosen.length === 0}
-        onSave={() => void submit()}
+        onSave={submit}
       />
     </div>
   );

@@ -1,18 +1,15 @@
-import { useAtomSet } from "@effect/atom-react";
 import { type BriefMovedLine, type JobsAtRisk, StaffEmail } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { condensedTable } from "@/components/data-table/condensed";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { JobLink, OrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { CustomerTold, moveReasonText } from "@/components/orders/new-date";
 import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -25,11 +22,11 @@ import {
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import { setLateOrderStepAtom } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
 
-/** How many lines the list shows before "Show all". */
 const SHOWN = 8;
 
 const isStaffEmail = Schema.is(StaffEmail);
@@ -39,13 +36,13 @@ const isStaffEmail = Schema.is(StaffEmail);
  * that add up to 100% at each width (`table-fixed`): long text is cut short, with all of it in the
  * tooltip, and never widens the table.
  */
-const columns = {
-  order: "w-[21%] @2xl:w-[22%] @5xl:w-[15%]",
-  customer: "w-[19%] @2xl:w-[18%] @5xl:w-[20%]",
-  due: "w-[21%] @2xl:w-[23%] @5xl:w-[16%]",
-  step: "w-[13%] @2xl:w-[16%] @5xl:w-[20%]",
-  told: "w-[26%] @2xl:w-[21%] @5xl:w-[29%]",
-};
+const columns = [
+  ["Order", "w-[21%] @2xl:w-[22%] @5xl:w-[15%]"],
+  ["Customer and why", "w-[19%] @2xl:w-[18%] @5xl:w-[20%]"],
+  ["Now due", "w-[21%] @2xl:w-[23%] @5xl:w-[16%]"],
+  ["Next step", "w-[13%] @2xl:w-[16%] @5xl:w-[20%]"],
+  ["Customer told", "w-[26%] @2xl:w-[21%] @5xl:w-[29%]"],
+];
 /** Closer columns while the panel is narrow. */
 const cell = "overflow-hidden px-1 @2xl:px-2";
 /** As wide as its column. */
@@ -72,6 +69,7 @@ const stepText = (line: BriefMovedLine) =>
 export function MovedLines({ list }: { readonly list: NonNullable<JobsAtRisk["moved"]> }) {
   const [all, setAll] = useState(false);
   const [editing, setEditing] = useState<BriefMovedLine | null>(null);
+  const why = (line: BriefMovedLine) => moveReasonText(line.dateMove) || "Not said why";
   const mayEdit = useAccess().canCall("setLateOrderStep");
   const shown = all ? list.rows : list.rows.slice(0, SHOWN);
   return (
@@ -88,11 +86,11 @@ export function MovedLines({ list }: { readonly list: NonNullable<JobsAtRisk["mo
       <Table aria-label="Later than promised" className={cn(condensedTable, "table-fixed")}>
         <TableHeader>
           <TableRow>
-            <TableHead className={cn(cell, columns.order)}>Order</TableHead>
-            <TableHead className={cn(cell, columns.customer)}>Customer and why</TableHead>
-            <TableHead className={cn(cell, columns.due)}>Now due</TableHead>
-            <TableHead className={cn(cell, columns.step)}>Next step</TableHead>
-            <TableHead className={cn(cell, columns.told)}>Customer told</TableHead>
+            {columns.map(([name, width]) => (
+              <TableHead key={name} className={cn(cell, width)}>
+                {name}
+              </TableHead>
+            ))}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -116,14 +114,9 @@ export function MovedLines({ list }: { readonly list: NonNullable<JobsAtRisk["mo
                 </OneLine>
               </TableCell>
               <TableCell className={cell}>
-                <OneLine
-                  className={whole}
-                  text={`${line.customerName} · ${moveReasonText(line.dateMove) || "Not said why"}`}
-                >
+                <OneLine className={whole} text={`${line.customerName} · ${why(line)}`}>
                   {line.customerName}{" "}
-                  <span className="text-muted-foreground text-xs">
-                    {moveReasonText(line.dateMove) || "Not said why"}
-                  </span>
+                  <span className="text-muted-foreground text-xs">{why(line)}</span>
                 </OneLine>
               </TableCell>
               <TableCell className={cn(cell, "tabular")}>
@@ -168,32 +161,43 @@ export function MovedLines({ list }: { readonly list: NonNullable<JobsAtRisk["mo
           ))}
         </TableBody>
       </Table>
-      {list.rows.length > SHOWN && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-muted-foreground -ml-2 h-7 px-2"
-          onClick={() => setAll(!all)}
-        >
-          {all
-            ? "Show fewer"
-            : list.count > list.rows.length
-              ? `Show the first ${list.rows.length}`
-              : `Show all ${list.count}`}
-        </Button>
-      )}
-      <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-        <DialogContent className="sm:max-w-md">
-          {editing && (
-            <StepForm
-              key={editing.salesOrderLineId}
-              line={editing}
-              onDone={() => setEditing(null)}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      <ShowAll list={list} shown={SHOWN} all={all} onAll={setAll} />
+      <DialogFor on={editing} onClose={() => setEditing(null)} className="sm:max-w-md">
+        {(line) => (
+          <StepForm key={line.salesOrderLineId} line={line} onDone={() => setEditing(null)} />
+        )}
+      </DialogFor>
     </section>
+  );
+}
+
+/** Under a list cut short at `shown` rows: the rest of them, and back. */
+export function ShowAll({
+  list,
+  shown,
+  all,
+  onAll,
+}: {
+  /** `count` is of every row there is, when more than the ones sent. */
+  readonly list: { readonly count: number; readonly rows: ReadonlyArray<unknown> };
+  readonly shown: number;
+  readonly all: boolean;
+  readonly onAll: (all: boolean) => void;
+}) {
+  if (list.rows.length <= shown) return null;
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="text-muted-foreground -ml-2 h-7 px-2"
+      onClick={() => onAll(!all)}
+    >
+      {all
+        ? "Show fewer"
+        : list.count > list.rows.length
+          ? `Show the first ${list.rows.length}`
+          : `Show all ${list.count}`}
+    </Button>
   );
 }
 
@@ -205,32 +209,26 @@ function StepForm({
   readonly onDone: () => void;
 }) {
   const id = useId();
-  const save = useAtomSet(setLateOrderStepAtom, { mode: "promiseExit" });
+  const save = useSave(setLateOrderStepAtom, [productionKey], (exit) => {
+    toast.error("Couldn't save the next step", { description: describeExit(exit) });
+    return null;
+  });
   const [nextStep, setNextStep] = useState(line.nextStep);
   const [owner, setOwner] = useState(line.owner ?? "");
-  const [pending, setPending] = useState(false);
   const typedOwner = owner.trim().toLowerCase();
   const badOwner = typedOwner !== "" && !isStaffEmail(typedOwner);
   const contact = contactText(line);
 
   const submit = async () => {
-    if (badOwner || pending) return;
-    setPending(true);
-    const exit = await save({
-      payload: {
-        salesOrderLineId: line.salesOrderLineId,
-        nextStep: nextStep.trim(),
-        owner: typedOwner === "" ? null : typedOwner,
-      },
-      reactivityKeys: [productionKey],
+    if (badOwner || save.busy) return;
+    const saved = await save.run({
+      salesOrderLineId: line.salesOrderLineId,
+      nextStep: nextStep.trim(),
+      owner: typedOwner === "" ? null : typedOwner,
     });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Next step saved for ${line.orderNo}/${line.lineNo}`);
-      onDone();
-    } else {
-      toast.error("Couldn't save the next step", { description: describeExit(exit) });
-    }
+    if (!saved) return;
+    toast.success(`Next step saved for ${line.orderNo}/${line.lineNo}`);
+    onDone();
   };
 
   return (
@@ -264,9 +262,9 @@ function StepForm({
       </Labelled>
       <DialogButtons
         onCancel={onDone}
-        locked={pending}
-        save={pending ? "Saving…" : "Save next step"}
-        disabled={badOwner || pending}
+        locked={save.busy}
+        save={save.busy ? "Saving…" : "Save next step"}
+        disabled={badOwner || save.busy}
       />
     </form>
   );
