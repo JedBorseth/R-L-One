@@ -82,8 +82,8 @@ const parseQuery = (query: string) => {
      * so only a kind's newest documents are searched for them.
      */
     short: !words.some((w) => /[\p{L}\p{N}]{3}/u.test(w)),
-    /** The pallet a number names, as its load tag has it: "274" or "#274". */
-    palletId: /^#?\d{1,9}$/.test(text) ? Number(text.replace("#", "")) : null,
+    /** The pallet a number names, as its load tag has it: "274", "#274", or "P274" in the barcode. */
+    palletId: /^P?#?\d{1,9}$/i.test(text) ? Number(text.replace(/\D/g, "")) : null,
     phone: digits.length >= 7 && /^[\d\s()+./-]+$/.test(text) ? digits : null,
     /** Numbers that count as exact: all of it, any word, and 0042 as 42 (a quote's number). */
     numbers: [

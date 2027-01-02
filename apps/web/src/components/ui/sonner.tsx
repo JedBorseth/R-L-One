@@ -5,10 +5,11 @@ import {
   OctagonXIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { Toaster as Sonner, type ToasterProps, toast } from "sonner";
 import { stillToSay } from "@/lib/is-that-right";
 import { useTheme } from "@/lib/theme";
+import { isTouchScreen, onTouchScreen } from "@/lib/touch-mark";
 import { BOX_STOPPED, type StoppedBy, stoppedText, whenPutRight } from "@/lib/unread-number";
 
 /** What the last message about a box said, in one line. */
@@ -24,7 +25,7 @@ const sayWhatStopped = (event: Event) => {
   sayError(`Check ${stopped.box} first`, {
     id: BOX_STOPPED,
     description: stopped.why,
-    position: stopped.place,
+    position: isTouchScreen() ? "top-left" : stopped.place,
   });
 };
 
@@ -44,7 +45,13 @@ toast.error = (message, data) => {
   return sayError(left.message, data && { ...data, description: left.description });
 };
 
-const Toaster = ({ ...props }: ToasterProps) => {
+/**
+ * On a touch screen messages come up at the top, over the screen's own name: what is pressed there
+ * (Stop, Book, Confirm delivery) is at the bottom and down the side, and a tablet's other buttons are
+ * at the top right, with the way back before the name.
+ */
+const Toaster = ({ position = "bottom-right", ...props }: ToasterProps) => {
+  const touch = useSyncExternalStore(onTouchScreen, isTouchScreen, () => false);
   const { preference: theme } = useTheme();
   useEffect(() => {
     document.addEventListener(BOX_STOPPED, sayWhatStopped);
@@ -54,6 +61,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme={theme}
+      position={touch ? "top-left" : position}
+      {...(touch && { offset: { top: 12, left: 88 }, mobileOffset: 8 })}
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,

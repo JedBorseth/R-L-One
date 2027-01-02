@@ -375,7 +375,7 @@ layer(testLayer(handlers))("order line amendments and multi-line orders", (it) =
         .pipe(Effect.flip);
       expect(refused).toMatchObject({
         _tag: "ValidationFailed",
-        message: "quantity cannot go below the 800 in its call-off schedule",
+        message: "The quantity cannot go below the 800 in its call-off schedule",
       });
       const amended = yield* client.amendOrderLine({ lineId: line.id, quantity: 800 });
       expect(amended.lines[0]!.quantity).toBe(800);

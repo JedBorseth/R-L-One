@@ -1,0 +1,14 @@
+import type { Page } from "@playwright/test";
+
+/** Lets the first call of `tag` reach the server and save, then drops its answer. */
+export async function loseFirstAnswer(page: Page, tag: string) {
+  let calls = 0;
+  await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
+    if (!route.request().postData()?.includes(`"${tag}"`)) return route.continue();
+    calls += 1;
+    if (calls > 1) return route.continue();
+    await route.fetch();
+    return route.abort("connectionreset");
+  });
+  return () => calls;
+}

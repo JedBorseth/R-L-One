@@ -1,5 +1,8 @@
 import { useEffect } from "react";
 import { hearScans } from "@/lib/scans";
+import { markTouchScreen } from "@/lib/touch-mark";
+
+export { isTouchScreen } from "@/lib/touch-mark";
 
 /**
  * The screens used with a finger or a scanner: the shop floor's tablet, the forklift's, the driver's
@@ -13,27 +16,20 @@ export const scanTarget = { "data-scan-target": "" } as const;
 /** The same box, to find it by. */
 export const SCAN_TARGET = "[data-scan-target]";
 
-const MARK = "data-touch-screen";
-let open = 0;
-
 /**
  * Marks the page a touch screen while the component is on it: its dialogs open outside it. A scan is
  * never typed into a number there, and no button is pressed by a key nobody meant (`lib/scans.ts`).
  */
 export function useTouchScreen() {
   useEffect(() => {
-    open += 1;
-    document.documentElement.setAttribute(MARK, "");
+    const unmark = markTouchScreen();
     const stop = hearScans();
     return () => {
       stop();
-      open -= 1;
-      if (open === 0) document.documentElement.removeAttribute(MARK);
+      unmark();
     };
   }, []);
 }
-
-export const isTouchScreen = () => document.documentElement.hasAttribute(MARK);
 
 /**
  * Where a dialog on a touch screen opens: at the box scans go into, else at the window itself. Not in

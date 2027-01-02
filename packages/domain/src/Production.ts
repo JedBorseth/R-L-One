@@ -40,6 +40,7 @@ import { OrderDateMove } from "./OrderDates.ts";
 import { SpecPartition } from "./PartitionPieces.ts";
 import { BoardOnOrder, CancelLineBoardPo } from "./SalesOrder.ts";
 import { JobSample, SpecRouteOpInput, SpecRoutePiece } from "./Spec.ts";
+import { NeedsConfirming } from "./Surprising.ts";
 
 /**
  * Works orders (jobs) with their routing of operations, planning per machine and day, production
@@ -2352,7 +2353,14 @@ export class ProductionRpcs extends RpcGroup.make(
     payload: IssueMaterialInput,
     /** One per pallet the material came off; damaged, short and notes on the first. */
     success: Schema.Array(MaterialIssue),
-    error: Schema.Union([NotFound, InvalidState, InsufficientStock, ValidationFailed]),
+    error: Schema.Union([
+      NotFound,
+      InvalidState,
+      InsufficientStock,
+      ValidationFailed,
+      // Far more sheets than the job needs (docs/surprising-numbers.md).
+      NeedsConfirming,
+    ]),
   }),
   Rpc.make("reverseMaterialIssue", {
     payload: ReverseMaterialIssueInput,

@@ -1629,7 +1629,7 @@ function SpecDesignFields({
                     quantity={spec.qtyBreaks[0]?.quantity ?? 1000}
                     sheet={{ ...sheet, onStockBoard: calc.kind === "stock" }}
                     over={over}
-                    partition={spec.partitionPieces !== null}
+                    partition={spec.partitionPieces}
                     onApply={(layout) => {
                       const quiet = { dontRunListeners: true } as const;
                       form.setFieldValue("sheetManual", true, quiet);

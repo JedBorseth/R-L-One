@@ -3,9 +3,9 @@ import type * as SqlClient from "effect/sql/SqlClient";
 import type { Fragment } from "effect/sql/Statement";
 
 /**
- * The machine a supplier's step stands on until somebody brings it in-house: ours that does the
- * work, by its code, operation, name or capability; else the one that `near` (SQL over machine
- * `m`, null for none) puts first. `does` says which. Null with no machine at all.
+ * Where a supplier's step stands until somebody brings it in-house: a machine of ours that does the
+ * work (`does`), by its code, operation, name or capability; else the one `near` (SQL over machine
+ * `m`, null for none) puts first.
  */
 export const outsideMachine = Effect.fn("outsideMachine")(function* (
   sql: SqlClient.SqlClient,

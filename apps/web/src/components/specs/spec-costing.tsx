@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { SpecDetail } from "@rl-one/domain";
-import { quoteEngine } from "@rl-one/domain/quoting";
+import { QUOTE_TYPE_TITLES, type SpecDetail } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CalculatorIcon } from "lucide-react";
 import { useState } from "react";
@@ -50,7 +49,7 @@ export function SpecCostingPanel({ spec }: { readonly spec: SpecDetail }) {
         <OutdatedNotice spec={spec} part="costing" />
         <p className="text-muted-foreground text-sm">
           {value?.saved
-            ? `Costed as ${quoteEngine(value.quoteType).title.toLowerCase()} on the quoting rates and price books.`
+            ? `Costed as ${QUOTE_TYPE_TITLES[value.quoteType].toLowerCase()} on the quoting rates and price books.`
             : "Cost it the way a quote is costed: the board from the price books, print, gluing and margin."}
         </p>
       </div>

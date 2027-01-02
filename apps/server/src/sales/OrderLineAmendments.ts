@@ -560,7 +560,7 @@ export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
         const quantity = options.quantity ?? line.quantity;
         const dueOn = options.dueOn ?? (line.dueOn as IsoDate);
         if (quantity < line.despatchedQty) {
-          return yield* invalid(`quantity cannot go below the ${line.despatchedQty} shipped`);
+          return yield* invalid(`The quantity cannot go below the ${line.despatchedQty} shipped`);
         }
         if (quantity < line.quantity) {
           // A call-off schedule calls off the line's quantity; it cannot drop below it.
@@ -570,7 +570,7 @@ export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
           `.pipe(readNumbers);
           if (scheduled?.value != null && quantity < scheduled.value) {
             return yield* invalid(
-              `quantity cannot go below the ${scheduled.value} in its call-off schedule`,
+              `The quantity cannot go below the ${scheduled.value} in its call-off schedule`,
             );
           }
         }

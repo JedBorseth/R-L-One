@@ -25,7 +25,8 @@ const hideCosts = (kit: SpecKit) =>
   });
 
 /** A kit's assembly labour is a cost; its counts aren't. */
-const hideLabour = (kit: KitProgress) => new KitProgress({ ...kit, labourEach: null });
+const hideLabour = (kit: KitProgress) =>
+  new KitProgress({ ...kit, labourEach: null, unratedMachines: [] });
 
 /**
  * Components as sent by someone who may not see costs: each bought-in part keeps the cost it

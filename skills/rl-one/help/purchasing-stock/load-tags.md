@@ -24,7 +24,7 @@ Needs `stock.view`.
 ## Steps
 
 1. Untick any pallet you don't want a tag for.
-2. Tick **Barcode** for a barcode of the pallet number. It starts unticked.
+2. Tick **Barcode** for a barcode of the pallet number, with a P in front (`P700`). It starts unticked.
 3. Tick **Blind (no RL Packaging)** for goods shipped without our name.
 4. **Copies of each**.
 5. Press **Print 2 tags** (the button counts them), or **Download PDF**.
@@ -49,7 +49,8 @@ Typing a tag moves no stock and nothing is kept: put the pallet into stock with
 - The pallet number prints in large figures, to type into **Move a pallet**, barcode or not.
 - A job's pallet says its place among all the job's pallets ("2 of 5"), as on the job's own labels,
   also after a split and when you print one tag at a time.
-- The barcode of a pallet holds its pallet number; a typed one holds the item, up to 24 letters,
+- The barcode of a pallet holds P and its pallet number, so it can't be taken for a count. Tags printed
+  before, without the P, still scan; a typed one holds the item, up to 24 letters,
   digits and signs.
 
 ## Related

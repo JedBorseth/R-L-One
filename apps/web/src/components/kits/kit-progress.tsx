@@ -10,6 +10,7 @@ import { isOutstanding, Meter, WorksOrderStatusBadge } from "@/components/produc
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney, formatNumber } from "@/lib/format";
+import { UnratedMachines } from "./unrated-machines";
 
 /**
  * A kit's progress: its components (each made on its own job, bought in, or taken from
@@ -90,6 +91,7 @@ export function KitProgressPanel({
         label="Kits assembled"
         className="max-w-sm"
       />
+      <UnratedMachines machines={kit.unratedMachines} />
       <ComponentsTable components={kit.components} currentWoNo={currentWoNo} />
     </Panel>
   );

@@ -10,11 +10,12 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import { actorId } from "../shared/Actor.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
 
-/** Pure date arithmetic on ISO dates (UTC, so no daylight-saving surprises). */
+/** UTC, so no daylight-saving surprises. */
 export const isoDate = (date: Date): IsoDate => date.toISOString().slice(0, 10) as IsoDate;
 
 export const addDays = (day: string, days: number): IsoDate => {
@@ -29,106 +30,111 @@ export const weekday = (day: string): number => new Date(`${day}T00:00:00Z`).get
 /** ISO weekday: 1 = Monday ... 7 = Sunday. */
 export const isoWeekday = (day: string): number => weekday(day) || 7;
 
-/** Whole days from `from` to `to` (negative when `to` is earlier). */
+/** Negative when `to` is earlier. */
 export const daysBetween = (from: string, to: string): number =>
   Math.round(
     (new Date(`${to}T00:00:00Z`).getTime() - new Date(`${from}T00:00:00Z`).getTime()) / 86_400_000,
   );
 
-/** One day of a machine's calendar. */
+export const requireRange = (
+  range: { readonly from: IsoDate; readonly to: IsoDate },
+  most: number,
+  tooLong: string,
+) => {
+  const span = daysBetween(range.from, range.to);
+  if (span < 0) return Effect.fail(invalid("The first date is after the last date"));
+  return span > most ? Effect.fail(invalid(tooLong)) : Effect.void;
+};
+
 export interface DayInfo {
-  /** Working hours; 0 = closed. */
+  /** 0 = closed. */
   readonly hours: number;
-  /** A catch-up or overtime day: plannable by hand, skipped by suggestions and pushes. */
+  /** Plannable by hand, skipped by suggestions and pushes. */
   readonly catchUp: boolean;
-  /** The day is closed because it is marked a holiday, rather than outside the working week. */
+  /** Closed as a holiday, rather than outside the working week. */
   readonly holiday?: boolean;
 }
 
-/** Work can be planned on the day by hand: it has hours, a catch-up day's included. */
+/** By hand: a catch-up day too. */
 export const isOpenDay = (info: DayInfo) => info.hours > 0;
 
-/** A normal working day: hours, and not a catch-up day. */
 export const isNormalDay = (info: DayInfo) => isOpenDay(info) && !info.catchUp;
 
-/** The machine code `CalendarView.day` takes for the plant's own calendar, no machine's. */
+/** As the machine code of `CalendarView.day`: the plant's own calendar. */
 export const PLANT = "";
 
 const CLOSED: DayInfo = { hours: 0, catchUp: false };
 
-/**
- * The resolved calendars of some machines. Dated rows are loaded for a range; outside it a
- * day follows the working week alone.
- */
+/** Dated rows are loaded for a range; outside it a day follows the working week alone. */
 export interface CalendarView {
   readonly day: (machineCode: string, day: string) => DayInfo;
 }
 
-/** How far `nextNormalDay` and `previousNormalDay` look before giving up. */
 const SEARCH_DAYS = 366;
 
-/** The first normal working day on or after `day` (strictly after with `after`). */
+/** `strict`: not `day` itself. */
+const normalDay = (
+  view: CalendarView,
+  machineCode: string,
+  day: string,
+  step: 1 | -1,
+  strict: boolean,
+): IsoDate => {
+  const start = strict ? addDays(day, step) : (day as IsoDate);
+  for (let i = 0; i <= SEARCH_DAYS; i++) {
+    const candidate = addDays(start, i * step);
+    if (isNormalDay(view.day(machineCode, candidate))) return candidate;
+  }
+  return start;
+};
+
 export const nextNormalDay = (
   view: CalendarView,
   machineCode: string,
   day: string,
   after = false,
-): IsoDate => {
-  const start = after ? addDays(day, 1) : (day as IsoDate);
-  for (let i = 0; i <= SEARCH_DAYS; i++) {
-    const candidate = addDays(start, i);
-    if (isNormalDay(view.day(machineCode, candidate))) return candidate;
-  }
-  return start;
-};
+): IsoDate => normalDay(view, machineCode, day, 1, after);
 
-/** The last normal working day on or before `day` (strictly before with `before`). */
 export const previousNormalDay = (
   view: CalendarView,
   machineCode: string,
   day: string,
   before = false,
-): IsoDate => {
-  const start = before ? addDays(day, -1) : (day as IsoDate);
-  for (let i = 0; i <= SEARCH_DAYS; i++) {
-    const candidate = addDays(start, -i);
-    if (isNormalDay(view.day(machineCode, candidate))) return candidate;
-  }
-  return start;
-};
+): IsoDate => normalDay(view, machineCode, day, -1, before);
 
 /**
- * The day an operation planned by hand on `day` lands on: `day` itself when the machine works
- * then (a catch-up day included), else the next normal working day.
+ * `day` when the machine works then (a catch-up day included), else its next normal working day.
  */
 export const plannableDay = (view: CalendarView, machineCode: string, day: IsoDate): IsoDate =>
   isOpenDay(view.day(machineCode, day)) ? day : nextNormalDay(view, machineCode, day);
 
-const WeekRow = Schema.Struct({
+const readWeekRows = rowsOf({
   machineCode: Schema.NullOr(Schema.String),
   weekday: Schema.Int,
   hours: Schema.Number,
   catchUp: Schema.Boolean,
 });
-const decodeWeekRows = Schema.decodeUnknownEffect(Schema.Array(WeekRow));
-const CalendarRow = Schema.Struct({
+const readCalendarRows = rowsOf({
   machineCode: Schema.NullOr(Schema.String),
   day: Schema.String,
   hours: Schema.Number,
   catchUp: Schema.Boolean,
   holiday: Schema.Boolean,
 });
-const readCalendarRows = rowsAs(CalendarRow);
 const decodeWorkingWeek = Schema.decodeUnknownEffect(WorkingWeek);
 const readSettings = rowsAs(PlanningSettings);
 const readCodes = rowsOf({ code: Schema.String });
 
+export const requireMachine = (sql: SqlClient.SqlClient, code: string) =>
+  sql`SELECT code FROM machines WHERE code = ${code}`.pipe(
+    readCodes,
+    Effect.flatMap(([machine]) => (machine ? Effect.void : Effect.fail(notFound("Machine", code)))),
+  );
+
 /**
- * The working calendar of a machine, and the working week it follows. A day's hours come
- * from, in order: the machine's own `calendar_days` row, the plant row (machine_code NULL),
- * the machine's `working_week_days` row for that weekday, the company's row for that weekday.
- * Each can mark the day as a catch-up day: it has hours and planners can plan onto it by
- * hand, but suggestions and automatic pushes go to normal working days only.
+ * A day's hours come from, in order: the machine's `calendar_days` row, the plant's (machine_code
+ * NULL), the machine's `working_week_days` row, the company's. Each can mark a catch-up day:
+ * planned onto by hand only.
  */
 export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
   "rl-one/production/ProductionCalendar",
@@ -136,7 +142,15 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
     make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
-      /** The resolved calendars of `machineCodes`, with dated rows from `from` to `to`. */
+      const weekRows = (where: Statement.Fragment) =>
+        sql`
+          SELECT machine_code AS "machineCode", weekday, hours::float8 AS hours,
+                 catch_up AS "catchUp"
+          FROM working_week_days
+          WHERE ${where}
+          ORDER BY machine_code NULLS FIRST, weekday
+        `.pipe(readWeekRows);
+
       const view = Effect.fn("ProductionCalendar.view")(function* (
         machineCodes: ReadonlyArray<string>,
         from: IsoDate,
@@ -148,11 +162,7 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
             : sql`(machine_code IN ${sql.in(machineCodes)} OR machine_code IS NULL)`;
         const [week, rows] = yield* Effect.all(
           [
-            sql`
-              SELECT machine_code AS "machineCode", weekday, hours::float8 AS hours,
-                     catch_up AS "catchUp"
-              FROM working_week_days WHERE ${owner}
-            `.pipe(Effect.flatMap(decodeWeekRows), Effect.orDie),
+            weekRows(owner),
             sql`
               SELECT machine_code AS "machineCode", day::text AS day, hours::float8 AS hours,
                      catch_up AS "catchUp",
@@ -163,18 +173,18 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
           ],
           { concurrency: "unbounded" },
         );
-        const weekly = new Map<string, DayInfo>();
-        for (const r of week) {
-          weekly.set(`${r.machineCode ?? ""}|${r.weekday}`, { hours: r.hours, catchUp: r.catchUp });
-        }
-        const dated = new Map<string, DayInfo>();
-        for (const r of rows) {
-          dated.set(`${r.machineCode ?? PLANT}|${r.day}`, {
-            hours: r.hours,
-            catchUp: r.catchUp,
-            ...(r.holiday ? { holiday: true } : {}),
-          });
-        }
+        const weekly = new Map<string, DayInfo>(
+          week.map(({ machineCode, weekday, ...info }) => [
+            `${machineCode ?? PLANT}|${weekday}`,
+            info,
+          ]),
+        );
+        const dated = new Map<string, DayInfo>(
+          rows.map(({ machineCode, day, holiday, ...info }) => [
+            `${machineCode ?? PLANT}|${day}`,
+            holiday ? { ...info, holiday } : info,
+          ]),
+        );
         const day = (machineCode: string, iso: string): DayInfo => {
           const dow = isoWeekday(iso);
           return (
@@ -185,10 +195,10 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
             CLOSED
           );
         };
-        return { day } satisfies CalendarView as CalendarView;
+        return { day } as CalendarView;
       });
 
-      /** Each day from `from` to `to` inclusive for several machines, in two queries. */
+      /** Inclusive, in two queries. */
       const daysByMachine = Effect.fn("ProductionCalendar.daysByMachine")(function* (
         machineCodes: ReadonlyArray<string>,
         from: IsoDate,
@@ -197,22 +207,17 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
         const result = new Map<string, ReadonlyArray<DayInfo & { readonly day: IsoDate }>>();
         if (machineCodes.length === 0) return result;
         const calendar = yield* view(machineCodes, from, to);
-        const count = daysBetween(from, to);
+        const days = Array.from({ length: daysBetween(from, to) + 1 }, (_, i) => addDays(from, i));
         for (const code of machineCodes) {
-          const list = [];
-          for (let i = 0; i <= count; i++) {
-            const day = addDays(from, i);
-            list.push({ day, ...calendar.day(code, day) });
-          }
-          result.set(code, list);
+          result.set(
+            code,
+            days.map((day) => ({ day, ...calendar.day(code, day) })),
+          );
         }
-        return result as ReadonlyMap<string, ReadonlyArray<DayInfo & { readonly day: IsoDate }>>;
+        return result;
       });
 
-      /**
-       * The first normal working day of the machine on or after `day` (strictly after with
-       * `after: true`). If none is found within a year, `day` itself.
-       */
+      /** `day` itself when there is none within a year. */
       const nextWorkingDay = Effect.fn("ProductionCalendar.nextWorkingDay")(function* (
         machineCode: string,
         day: IsoDate,
@@ -222,10 +227,6 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
         return nextNormalDay(calendar, machineCode, day, options?.after ?? false);
       });
 
-      /**
-       * The day an operation planned by hand on `day` lands on: `day` itself when the machine
-       * works then (a catch-up day included), else the next normal working day.
-       */
       const planDay = Effect.fn("ProductionCalendar.planDay")(function* (
         machineCode: string,
         day: IsoDate,
@@ -234,28 +235,15 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
         return plannableDay(calendar, machineCode, day);
       });
 
-      // -- The working week ---------------------------------------------------------
-
-      const requireMachine = (code: string) =>
-        sql`SELECT code FROM machines WHERE code = ${code}`.pipe(
-          readCodes,
-          Effect.flatMap((rows) =>
-            rows.length === 0 ? Effect.fail(notFound("Machine", code)) : Effect.void,
-          ),
-        );
-
       const workingWeek = Effect.fn("ProductionCalendar.workingWeek")(function* (
         machineCode?: string,
       ) {
-        if (machineCode !== undefined) yield* requireMachine(machineCode);
-        const rows = yield* sql`
-          SELECT machine_code AS "machineCode", weekday, hours::float8 AS hours,
-                 catch_up AS "catchUp"
-          FROM working_week_days
-          WHERE ${machineCode === undefined ? sql`true` : sql`(machine_code IS NULL OR machine_code = ${machineCode})`}
-          ORDER BY machine_code NULLS FIRST, weekday
-        `.pipe(Effect.orDie);
-        const week = yield* decodeWeekRows(rows).pipe(Effect.orDie);
+        if (machineCode !== undefined) yield* requireMachine(sql, machineCode);
+        const week = yield* weekRows(
+          machineCode === undefined
+            ? sql`true`
+            : sql`(machine_code IS NULL OR machine_code = ${machineCode})`,
+        );
         // A company weekday without a row is closed.
         const company = [1, 2, 3, 4, 5, 6, 7].map(
           (weekday) =>
@@ -275,7 +263,7 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
       const setWorkingWeekDay = Effect.fn("ProductionCalendar.setWorkingWeekDay")(function* (
         input: SetWorkingWeekDayInput,
       ) {
-        if (input.machineCode !== undefined) yield* requireMachine(input.machineCode);
+        if (input.machineCode !== undefined) yield* requireMachine(sql, input.machineCode);
         const catchUp = input.catchUp ?? false;
         if (catchUp && input.hours <= 0) {
           return yield* invalid("A catch-up day needs hours");
@@ -293,7 +281,7 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
         machineCode: string,
         weekday: number,
       ) {
-        yield* requireMachine(machineCode);
+        yield* requireMachine(sql, machineCode);
         yield* sql`
           DELETE FROM working_week_days WHERE machine_code = ${machineCode} AND weekday = ${weekday}
         `.pipe(Effect.orDie);
@@ -311,21 +299,14 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
       const updateSettings = Effect.fn("ProductionCalendar.updateSettings")(function* (
         input: UpdatePlanningSettingsInput,
       ) {
-        const updatedBy = yield* actorId;
+        const given = (value: number | undefined, column: string) =>
+          sql.literal(`${value === undefined ? "planning_settings" : "EXCLUDED"}.${column}`);
         yield* sql`
           INSERT INTO planning_settings (id, buffer_days, board_lead_days, updated_at, updated_by)
-          VALUES (1, ${input.bufferDays ?? 1}, ${input.boardLeadDays ?? 3}, now(), ${updatedBy})
+          VALUES (1, ${input.bufferDays ?? 1}, ${input.boardLeadDays ?? 3}, now(), ${yield* actorId})
           ON CONFLICT (id) DO UPDATE
-            SET buffer_days = ${
-              input.bufferDays === undefined
-                ? sql`planning_settings.buffer_days`
-                : sql`EXCLUDED.buffer_days`
-            },
-                board_lead_days = ${
-                  input.boardLeadDays === undefined
-                    ? sql`planning_settings.board_lead_days`
-                    : sql`EXCLUDED.board_lead_days`
-                },
+            SET buffer_days = ${given(input.bufferDays, "buffer_days")},
+                board_lead_days = ${given(input.boardLeadDays, "board_lead_days")},
                 updated_at = now(), updated_by = EXCLUDED.updated_by
         `.pipe(Effect.orDie);
         return yield* settings();

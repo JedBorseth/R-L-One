@@ -158,10 +158,17 @@ function TransferFormBody({
   useTakesScans((scanned) => {
     const to = locations.find((l) => l.code.toUpperCase() === scanned.toUpperCase());
     if (to !== undefined && locations.length > 1) {
-      return () => form.setFieldValue("locationCode", to.code);
+      return () => {
+        form.setFieldValue("locationCode", to.code);
+        return `Going to ${to.code}`;
+      };
     }
     const from = freePallets.find((p) => p.id === palletNumber(scanned));
-    return from === undefined ? null : () => form.setFieldValue("palletId", String(from.id));
+    if (from === undefined) return null;
+    return () => {
+      form.setFieldValue("palletId", String(from.id));
+      return `From pallet #${from.id}`;
+    };
   });
 
   // Preselect the only free pallet, the usual case.
