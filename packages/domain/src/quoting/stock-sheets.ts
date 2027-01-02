@@ -11,24 +11,17 @@ import type { PartitionRates } from "./types/partition/rates.ts";
 import { type PartitionInputs, partitionGeometry } from "./types/partition.ts";
 
 /**
- * Stock sheets on quotes (rl-erp CONTRACT-10 round 21, `ERP.qt.stockSheets`): the full stock
- * sheets on hand for a quote's board, with each sheet's number up per piece and its trim, best
- * fit first, and what "Use" writes into a quote's inputs. Pure: the server's `listStockSheets`
- * finds the sheets, the editor runs this on every edit.
- *
- * Matching (docs/quoting.md, "Stock sheets"): an RL One board grade is free text
- * ("ECT 32 C", "ECT32 B White", "200# BC"), so it is read into grade, flute, wall and liner by
- * `parseStockGrade` (stock-grades.ts) and compared with the quote's `BoardSpec`. Hex (honeycomb) grades name a
- * thickness instead ("HEX 1.0 Kraft"). A grade with any word this does not know (WRA, wax, a
- * customer's name) is special board and never matches.
+ * Stock sheets on quotes (docs/quoting.md, "Stock sheets"): each sheet's number up and trim, best
+ * fit first, and what "Use" writes into a quote's inputs. The server's `listStockSheets` finds the
+ * sheets; the editor runs this on every edit.
  */
 
-/** Upgrades and extras aren't stocked: the card says stock sheets are plain board. */
+/** Stock sheets are plain board. */
 export const boardHasUpgrades = (board: BoardSpec): boolean =>
   Object.values(board.upgrades).some((v) => v !== false && v !== "") ||
   (board.extras?.length ?? 0) > 0;
 
-/** "32 ECT C flute kraft", "48 ECT DW BC flute white" (rl-erp's card heading); '1" hex kraft'. */
+/** "32 ECT C flute kraft", "48 ECT DW BC flute white", '1" hex kraft'. */
 export const stockBoardText = (board: StockBoardQuery): string =>
   [
     gradeLabel(board.grade),
@@ -39,17 +32,14 @@ export const stockBoardText = (board: StockBoardQuery): string =>
     .filter(Boolean)
     .join(" ");
 
-// ---------------------------------------------------------------------------------------
-// Number up and trim
-
-/** A piece cut from the sheet; `n` pieces per unit (weights the trim; default 1). */
+/** `n` pieces per unit weights the trim (default 1). */
 export interface StockSheetPiece {
   readonly label?: string;
-  /** Across the sheet width (inches). */
+  /** Across the sheet width, inches. */
   readonly w: number;
   readonly l: number;
   readonly n?: number;
-  /** Trim a die needs on the sheet, inches, both sides together, and the gap between pieces. */
+  /** What a die needs, inches, both sides together, and the gap between pieces. */
   readonly trimW?: number;
   readonly trimL?: number;
   readonly gutter?: number;
@@ -58,25 +48,23 @@ export interface StockSheetPiece {
 export interface StockSheetPieceFit {
   readonly label: string;
   readonly up: number;
-  /** % of the sheet not used by this piece's layout; 100 when it does not fit. */
+  /** % of the sheet this piece's layout leaves; 100 when it does not fit. */
   readonly trimPct: number;
   readonly n: number;
 }
 
 export interface StockSheetFit {
   readonly per: ReadonlyArray<StockSheetPieceFit>;
-  /** Every piece fits at least once. */
   readonly fits: boolean;
-  /** Trim weighted by pieces per unit; 100 unless it fits. */
+  /** Weighted by pieces per unit; 100 unless it fits. */
   readonly trimPct: number;
-  /** The number up when there is one piece. */
+  /** Null when there are several pieces. */
   readonly up: number | null;
 }
 
 /**
- * How many of each piece a W × L sheet gives and the trim. Without `rotate` the piece keeps its
- * direction (w across the sheet width: slotted blanks); with it the better way round wins
- * (pads, die cut, partitions).
+ * Without `rotate` a piece keeps its direction, w across the sheet width (slotted blanks); with it
+ * the better way round wins (pads, die cut, partitions).
  */
 export const stockSheetFit = (
   sheetW: number,
@@ -118,14 +106,13 @@ export const stockSheetFit = (
   };
 };
 
-/** A stock sheet the ranking needs: its size and how many are on hand. */
 export interface StockSheetSize {
   readonly sheetW: number;
   readonly sheetL: number;
   readonly onHand: number;
 }
 
-/** Each sheet with its fit: sheets that fit first, then least trim, then most on hand. */
+/** Sheets that fit first, then least trim, then most on hand. */
 export const rankStockSheets = <S extends StockSheetSize>(
   sheets: ReadonlyArray<S>,
   pieces: ReadonlyArray<StockSheetPiece>,
@@ -140,10 +127,7 @@ export const rankStockSheets = <S extends StockSheetSize>(
         b.onHand - a.onHand,
     );
 
-// ---------------------------------------------------------------------------------------
-// Hex board (docs/quoting.md, "Hex board")
-
-/** The stock sheet "Use" was pressed on: its size and, to price hex, what it cost. */
+/** `unitCost` is to price hex. */
 export interface ChosenStockSheet {
   readonly sheetW: number;
   readonly sheetL: number;
@@ -151,7 +135,6 @@ export interface ChosenStockSheet {
   readonly unitCost?: number | null;
 }
 
-/** One hex board on the board list: a thickness and liner. */
 export interface HexGrade {
   readonly grade: string;
   readonly liner: BoardLiner;
@@ -159,7 +142,7 @@ export interface HexGrade {
   readonly thickness: number;
 }
 
-/** The hex boards among the board list's grades, thinnest first, each once. */
+/** Thinnest first, each once. */
 export const hexGradesOf = (
   materials: ReadonlyArray<{ readonly grade: string; readonly fluteCode: string | null }>,
 ): ReadonlyArray<HexGrade> => {
@@ -177,10 +160,9 @@ export const hexGradesOf = (
 };
 
 /**
- * A quote's board cut from `sheet`. No price book lists hex, so hex takes what that sheet cost,
- * per MSF of the sheet, and keeps it: a later change in the stock's cost does not move the
- * quote. A sheet with no cost on file leaves hex unpriced, for a typed $/MSF. Other board
- * stays priced from the books.
+ * A quote's board cut from `sheet`. No price book lists hex, so it takes what that sheet cost, per
+ * MSF, and keeps it when the stock's cost changes later. With no cost on file it is left unpriced,
+ * for a typed $/MSF.
  */
 export const boardFromStockSheet = (board: BoardSpec, sheet: ChosenStockSheet): BoardSpec => {
   if (!isHexBoard(board)) return board;
@@ -198,12 +180,9 @@ export const boardFromStockSheet = (board: BoardSpec, sheet: ChosenStockSheet): 
   };
 };
 
-// ---------------------------------------------------------------------------------------
-// The quote types
-
 const blankIn = (inputs: BoxesInputs, R: BoxesRates) => blankInUse(applyStyle(inputs, R), R);
 
-/** Box quotes: the blank; pads and die cut may turn, other boxes keep their direction. */
+/** Pads and die cut may turn; other boxes keep their direction. */
 export const boxStockPieces = (
   inputs: BoxesInputs,
   R: BoxesRates,
@@ -224,10 +203,8 @@ export const boxStockPieces = (
 };
 
 /**
- * "Use" on a box quote: pads and die cut cut from that stock sheet (stock layout), a die taking
- * the most pieces that leave its trim; other boxes
- * order that sheet at its number up. null when the blank does not fit. Hex takes the sheet's
- * cost (`boardFromStockSheet`).
+ * "Use" on a box quote: pads and die cut are laid out on that sheet, a die taking the most pieces
+ * that leave its trim; other boxes order it at its number up. null when the blank does not fit.
  */
 export const stockSheetOnBox = (
   inputs: BoxesInputs,
@@ -265,7 +242,7 @@ export const stockSheetOnBox = (
   };
 };
 
-/** "Use" on a custom quote's board line: that sheet, at the blank's number up when it has one. */
+/** At the blank's number up when it has one. */
 export const stockSheetOnLine = (
   line: CustomBoardLine,
   sheet: ChosenStockSheet,
@@ -293,7 +270,7 @@ export const stockSheetOnLine = (
 
 const PARTITION_PIECE_LABELS = { long: "Long", short: "Short", pad: "Pads" } as const;
 
-/** Corrugated partitions: the long and short pieces (or the pad), weighted by pieces per partition. */
+/** Weighted by pieces per partition. */
 export const partitionStockPieces = (
   inputs: PartitionInputs,
   R: PartitionRates,
@@ -302,7 +279,6 @@ export const partitionStockPieces = (
     .parts.filter((p) => p.ppu > 0)
     .map((p) => ({ label: PARTITION_PIECE_LABELS[p.key], w: p.w, l: p.l, n: p.ppu }));
 
-/** "Use" on a partition quote: lay the pieces out on that stock sheet. */
 export const stockSheetOnPartition = (
   inputs: PartitionInputs,
   sheet: { readonly sheetW: number; readonly sheetL: number },

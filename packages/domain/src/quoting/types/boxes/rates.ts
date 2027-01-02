@@ -2,47 +2,43 @@ import type { QuotingSettingsValue } from "../../../Quote.ts";
 import { benefitsTotal, mergeRates, num } from "../../common.ts";
 
 /**
- * The boxes rate table (rates key "boxes"), shared by every box quote type. Field names and
- * nesting follow rl-erp's `settings.quoting.boxpad` (legacy/js/templates/boxpad.js `RATES`),
- * so the importer carries a saved rl-erp table across 1:1. Machine rows are rl-erp's
- * "B&P Hourly" rows, kept by `key`.
- *
- * Every number in `defaultBoxesRates()` is a made-up placeholder (round values) until the
- * owner's rates are entered on the Quoting rates screen. The flute allowance table is the
- * common sheet-plant chart rl-erp uses (not business data) and is ported as is.
+ * The boxes rate table, shared by every box quote type. Names and nesting follow rl-erp's
+ * `settings.quoting.boxpad`, so the importer carries a saved table across 1:1. Every number in
+ * `defaultBoxesRates()` is a made-up placeholder until the owner's rates are entered, but the flute
+ * allowances, which are the common sheet-plant chart.
  */
 
 export interface BoxMachineRate {
   readonly key: string;
   readonly label: string;
-  /** Wages $/hr for the crew. Benefits are added on top unless `noBen`. */
+  /** $/hr for the crew. Benefits are added on top unless `noBen`. */
   readonly wages: number;
-  /** The rate is the owner's total $/hr: no benefits added (die cutters). */
+  /** The rate is the owner's total $/hr (die cutters). */
   readonly noBen: boolean;
-  /** $/hr machine costs. */
+  /** $/hr. */
   readonly glue: number;
   readonly dies: number;
   readonly hydro: number;
   readonly ink: number;
   readonly setupHrs: number;
-  /** Pieces (or sheets, see `basis`) per hour. */
+  /** Or sheets, see `basis`. */
   readonly pcsPerHr: number;
-  /** Speed on double wall, when different (die cutters). */
+  /** When different. */
   readonly pcsPerHrDW: number | null;
-  /** 'sheet' machines run sheets: $/piece = $/sheet ÷ number up. */
+  /** 'sheet': $/piece = $/sheet ÷ number up. */
   readonly basis: "piece" | "sheet";
-  /** Set-up multiplier on small runs. */
+  /** On small runs. */
   readonly smallSetupX: number;
-  /** RL One machine this row runs on, for the job route. */
+  /** For the job route. */
   readonly machineCode: string | null;
 }
 
 export interface FluteAllowance {
-  /** Inches added to the inside length, width and depth of a panel. */
+  /** Inches added to the inside size of a panel. */
   readonly l: number;
   readonly w: number;
   readonly d: number;
-  /** Board caliper, for converting OD ↔ ID. */
+  /** Board caliper, for OD ↔ ID. */
   readonly cal: number;
 }
 
@@ -50,76 +46,64 @@ export interface BoxExtraRate {
   readonly label: string;
   readonly setupMin: number;
   readonly perPc: number;
-  /** Only cut on the Jumbo (handholes). */
   readonly jumboOnly: boolean;
 }
 
 export interface BoxesRates {
   readonly machines: ReadonlyArray<BoxMachineRate>;
-  /** Small-run production handling, $ per order: light (SW under 32 ECT, or every SW) or heavy. */
+  /** $ per order: light is SW under 32 ECT, or every SW by the "wall" rule. */
   readonly smallRun: {
     readonly light: number;
     readonly heavy: number;
     readonly rule: "grade" | "wall";
   };
-  /** A run under this many sq ft is a small run. */
+  /** Under this is a small run. */
   readonly smallSqft: number;
-  /** Material waste multipliers. */
+  /** Multipliers. */
   readonly wasteNormal: number;
   readonly wasteSmall: number;
-  /** Small-run $/MSF multiplier. */
   readonly smallPriceX: number;
-  /** Jumbo printing adds this % of material to the selling price. */
+  /** Of material, added to the selling price. */
   readonly printMaterialPct: number;
-  /**
-   * The gross profit % a new box quote, and a spec's costing, starts from (rl-erp keeps it as
-   * `gp` in boxpad.js's quote defaults; the importer carries it here).
-   */
+  /** What a new box quote, and a spec's costing, starts from. */
   readonly gpPct: number;
-  /** Trailer inside length, inches (pallets per truck). */
+  /** Inside, inches. */
   readonly truckLengthIn: number;
-  /** Trailer inside width, inches (RL One only). */
   readonly truckWidthIn: number;
-  /** Loaded pallets stacked one on another in the trailer (RL One only). */
   readonly palletsHigh: number;
-  /** The pallet, inches: width and length (RL One only). */
+  /** Inches. */
   readonly palletWidthIn: number;
   readonly palletLengthIn: number;
-  /** Overhang allowed past each edge of the pallet, inches (RL One only). */
+  /** Past each edge, inches. */
   readonly palletOverhangIn: number;
-  /** Highest stack of pieces on a pallet, inches, not counting the pallet (RL One only). */
+  /** Inches, not counting the pallet. */
   readonly palletLoadHeightIn: number;
   /**
-   * Pieces in a bundle when a quote leaves its bundle quantity blank (RL One only): a box that
-   * ships knocked down, and flat work (pads, sheets, trays, wraps, die-cut blanks). 0 = not
-   * bundled. The worked-out quantity per pallet rounds down to whole bundles.
+   * For a quote that leaves its bundle quantity blank: a box that ships knocked down, and flat
+   * work. 0 = not bundled.
    */
   readonly bundleQtyFolded: number;
   readonly bundleQtyFlat: number;
-  /** Per-flute allowances: E, F, B, C, EB, BC, and any added on Quoting rates. */
   readonly allow: Readonly<Record<string, FluteAllowance>>;
   readonly printSetupMinPerColour: number;
-  /** $ of ink per 1,000 sq ft printed, per colour, at 100% coverage. */
+  /** $ per 1,000 sq ft printed, per colour, at 100% coverage. */
   readonly inkPerMSF: number;
-  /**
-   * $ for each custom ink (one not kept in bulk), spread over the run like other set-up (RL One
-   * only). 0 until staff set it: no charge.
-   */
+  /** $ for each ink not kept in bulk, spread over the run like other set-up. */
   readonly customInkSetup: number;
   readonly extras: Readonly<Record<string, BoxExtraRate>>;
-  /** Pads: count & band, $ per piece added to the price. */
+  /** Count & band pads, $ added to the price. */
   readonly bandPerPc: number;
-  /** Die cut: gap between the pieces of a die, inches (0 = cut on a common line). */
+  /** Inches (0 = cut on a common line). */
   readonly dcGutter: number;
-  /** Die cut: the trim a new quote's sheet starts with, inches, both sides together. */
+  /** A new quote's, inches, both sides together. */
   readonly dcTrim: number;
-  /** Die cut quotes saved before they had a finished size and trim: left at each edge, inches. */
+  /** Quotes saved before they had a finished size and trim: left at each edge, inches. */
   readonly dcMargin: number;
-  /** Die cut: hand stripping $ per piece per difficulty level (flatbed). */
+  /** Hand stripping, $ per difficulty level (flatbed). */
   readonly stripPerPc: number;
-  /** Pads and die cut: one-time $ for ordering a custom sheet (no trim), spread over the run. */
+  /** $ for ordering a custom sheet (no trim), spread over the run. */
   readonly padCustomSetup: number;
-  /** RL One machine for the hand-stripping step (RL One only; rl-erp used a work centre). */
+  /** Hand stripping. */
   readonly stripMachineCode: string | null;
 }
 
@@ -145,7 +129,7 @@ const machine = (
   ...v,
 });
 
-/** Placeholder rates (made-up round numbers). Row order is rl-erp's B&P Hourly order. */
+/** Made-up round numbers, in rl-erp's B&P Hourly order. */
 export const defaultBoxesRates = (): BoxesRates => ({
   machines: [
     machine("gluing", "Gluing", { wages: 100, hydro: 2, setupHrs: 0.25, pcsPerHr: 600 }),
@@ -198,20 +182,19 @@ export const defaultBoxesRates = (): BoxesRates => ({
   wasteSmall: 1.2,
   smallPriceX: 1.2,
   printMaterialPct: 5,
-  // Made-up placeholder: `pnpm import:rl-erp` brings in rl-erp's starting gross profit.
+  // Made up: `pnpm import:rl-erp` brings in rl-erp's.
   gpPct: 30,
   truckLengthIn: 636,
-  // Pallets and trucks (docs/quoting.md): placeholders for the plant to confirm.
+  // Placeholders for the plant to confirm.
   truckWidthIn: 98,
   palletsHigh: 1,
   palletWidthIn: 40,
   palletLengthIn: 48,
   palletOverhangIn: 2,
   palletLoadHeightIn: 48,
-  // Trello card 44: boxes are bundled in 15s or 25s, so the estimator picks; flat work is 25s.
+  // Boxes are bundled in 15s or 25s, so the estimator picks; flat work is 25s.
   bundleQtyFolded: 0,
   bundleQtyFlat: 25,
-  // rl-erp round 9: the common sheet-plant allowance chart (inches per panel), caliper for OD ↔ ID.
   allow: {
     E: { l: 0.0625, w: 0.0625, d: 0.125, cal: 0.0625 },
     F: { l: 0.03125, w: 0.03125, d: 0.0625, cal: 0.03125 },
@@ -234,12 +217,11 @@ export const defaultBoxesRates = (): BoxesRates => ({
   stripMachineCode: null,
 });
 
-/** The quoting rates key the box engines share. */
 export const BOXES_RATES_KEY = "boxes";
 
 /**
- * The saved table merged over the defaults. As rl-erp does, perforation and extra-score extras
- * are dropped and handholes are always Jumbo-only.
+ * As rl-erp does, perforation and extra-score extras are dropped and handholes are always
+ * Jumbo-only.
  */
 export const boxesRates = (saved: unknown): BoxesRates => {
   const r = mergeRates(defaultBoxesRates(), saved);
@@ -251,16 +233,15 @@ export const boxesRates = (saved: unknown): BoxesRates => {
   return { ...r, extras };
 };
 
-/** A machine row with its costs worked out (rl-erp `machineCalc`). */
 export interface MachineCost extends BoxMachineRate {
-  /** Wages incl. benefits (or the total rate when `noBen`), $/hr. */
+  /** $/hr, incl. benefits. */
   readonly totalWages: number;
   readonly machineCost: number;
-  /** Total $/hr. */
+  /** $/hr. */
   readonly hourly: number;
-  /** $ per piece (or per sheet for 'sheet' machines). */
+  /** Per sheet for 'sheet' machines. */
   readonly perPc: number;
-  /** Set-up charge, $. */
+  /** $. */
   readonly setup: number;
   readonly setupSmall: number;
 }

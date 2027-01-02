@@ -16,14 +16,7 @@ import type {
 
 export { inchesText };
 
-/**
- * Helpers every quote type shares: settings defaults, rate-table merging, rounding, inches
- * as sixteenths, the "sheets to order" maths, price columns and the price breaks a quote
- * stores. Pure functions; safe in the browser and on the server.
- */
-
-// ---------------------------------------------------------------------------------------
-// Numbers
+/** What every quote type shares. Pure: safe in the browser and on the server. */
 
 /** A finite number, or 0. */
 export const num = (v: unknown): number => {
@@ -59,7 +52,6 @@ export const otherUnitPrice = (
   const add = other.addByQty[String(quantity)];
   return add === undefined ? null : roundUnitPrice(unitPrice + add);
 };
-/** What `soldOtherPrice` reads of a column: its quantity, its price, and whether a minimum set it. */
 interface PricedColumn {
   readonly qty: number;
   readonly pricePerPc: number;
@@ -67,8 +59,8 @@ interface PricedColumn {
 }
 /**
  * A second price as the difference of the two prices as sold: each to 3 decimals, extras and
- * minimum in, so the quote's screen, the customer's copy and the order all give the one figure
- * (`otherUnitPrice` adds it to the first). One already worked out comes back the same.
+ * minimum in, so the screen, the customer's copy and the order give one figure. One already worked
+ * out comes back the same.
  */
 export const soldOtherPrice = (
   other: OtherPrice,
@@ -92,10 +84,9 @@ const isPricedColumn = (c: unknown): c is PricedColumn =>
   typeof c.pricePerPc === "number" &&
   isRecord(c.values);
 /**
- * The stored result's second price for each break, if it has one; reads any JSON. A quote saved
- * before the difference was kept as sold is worked out here from its columns, so nothing that
- * reads a stored quote is a tenth of a cent off the others. (`SECOND_PRICE` in
- * apps/server/src/quoting/secondPrice.ts is the same in SQL.)
+ * The stored result's second price, if it has one; reads any JSON. Worked out again from the
+ * columns, for quotes saved before the difference was kept as sold. `SECOND_PRICE` in
+ * apps/server/src/quoting/secondPrice.ts is the same in SQL.
  */
 export const storedOtherPrice = (results: unknown): OtherPrice | null => {
   if (!isRecord(results)) return null;
@@ -116,7 +107,6 @@ export const storedOtherPrice = (results: unknown): OtherPrice | null => {
     columns.filter((c) => given.addByQty[String(c.qty)] !== undefined),
   );
 };
-/** `result` with its second price as `other` has it, in its columns too. */
 export const withOtherPrice = (result: CalcResult, other: OtherPrice): CalcResult => ({
   ...result,
   columns: result.columns.map((col) => {
@@ -132,7 +122,7 @@ export const swapOtherPrice = (other: OtherPrice): OtherPrice => ({
   ownLabel: other.label,
   addByQty: Object.fromEntries(Object.entries(other.addByQty).map(([qty, add]) => [qty, 0 - add])),
 });
-/** A break as it is at the quote's second price; null when the quote gives none for its quantity. */
+/** A break at the quote's second price; null when the quote gives none for its quantity. */
 export const otherWayBreak = <
   B extends {
     readonly quantity: number;
@@ -158,14 +148,12 @@ export const otherWayBreak = <
     ...(b.deliveredUnitPrice === undefined ? {} : { deliveredUnitPrice: at(b.deliveredUnitPrice) }),
   };
 };
-/** A price or cost each as a quote shows it, always to 3 decimals: "$1.379", "$13.120". */
+/** Always to 3 decimals: "$1.379", "$13.120". */
 export const unitPriceText = (v: number) =>
   `${v < 0 ? "-" : ""}$${unitPriceFormat.format(Math.abs(v))}`;
-/** Rounds up to the next 1/16". */
 export const ceil16 = (inches: number) => Math.ceil(inches * 16 - 1e-9) / 16;
 /** Nearest 0.001, for sizes; money takes `round`. */
 export const round3 = (v: number) => Math.round(v * 1000) / 1000;
-/** Nearest 1/16". */
 export const round16 = (inches: number) => Math.round(inches * 16) / 16;
 export const ceilInt = (v: number) => Math.ceil(v - 1e-9);
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -203,9 +191,6 @@ export const dimsText = (...dims: ReadonlyArray<number>) => dims.map(inchesText)
 const intFormat = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 0 });
 export const intText = (v: number) => intFormat.format(v);
 
-// ---------------------------------------------------------------------------------------
-// Settings
-
 export const BENEFIT_LABELS: Record<keyof Benefits, string> = {
   cpp: "CPP",
   ei: "EI",
@@ -222,8 +207,7 @@ export const DEFAULT_SETTINGS: QuotingSettingsValue = {
   fxBufferPct: 0,
   usdSell: 1.32,
   overheadPct: 0,
-  // RL orders board for quantity ÷ number up, no extra: 0 at RL's request (rl-erp's 3% was
-  // its own code default, not RL's).
+  // RL orders board for quantity ÷ number up, no extra: 0 at RL's request.
   oversPct: 0,
   nearBreakPct: 15,
   msfBands: [5, 10, 25, 50, 100],
@@ -237,7 +221,7 @@ export const DEFAULT_SETTINGS: QuotingSettingsValue = {
   followUpDays: 5,
   secondFollowUpDays: 10,
   followUpTaskType: "T1",
-  // The standard pallet, which every new quote charges (Trello card 57); staff type the rest.
+  // The standard pallet, which every new quote charges; staff type the rest.
   palletPrices: [
     { name: "Standard", size: "40 × 48", price: 12, isDefault: true },
     { name: "Oversize", price: null, isDefault: false },
@@ -248,7 +232,6 @@ export const DEFAULT_SETTINGS: QuotingSettingsValue = {
   startingMargins: [],
 };
 
-/** A deep copy of plain JSON data. */
 export const clone = <T>(v: T): T =>
   v === null || typeof v !== "object" ? v : (JSON.parse(JSON.stringify(v)) as T);
 
@@ -256,9 +239,9 @@ export const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
- * Deep-merges `saved` over `defaults`. Objects merge key by key; arrays of `{key}` rows merge
- * row by row (saved rows the defaults lack are appended); other arrays and values replace.
- * Blank strings and nulls keep the default. Tolerates anything in `saved`.
+ * Deep-merges `saved`, which may be anything, over `defaults`. Arrays of `{key}` rows merge row by
+ * row, with saved rows the defaults lack appended; other arrays and values replace. Blank strings
+ * and nulls keep the default.
  */
 export const mergeRates = <T>(defaults: T, saved: unknown): T => {
   if (saved === undefined || saved === null || saved === "") return clone(defaults);
@@ -290,34 +273,27 @@ export const mergeRates = <T>(defaults: T, saved: unknown): T => {
   return saved as T;
 };
 
-/**
- * Settings as saved (any JSON) merged over the defaults. Terms saved blank stay blank: somebody
- * cleared them so quotes print none. Terms never saved are the default ones.
- */
+/** Terms saved blank stay blank: somebody cleared them so quotes print none. */
 export const quotingSettings = (saved: unknown): QuotingSettingsValue => {
   const settings = mergeRates(DEFAULT_SETTINGS, saved);
   return isRecord(saved) && saved.terms === "" ? { ...settings, terms: "" } : settings;
 };
 
-/** Total benefits on wages as a fraction (0.1918). */
+/** As a fraction (0.1918). */
 export const benefitsTotal = (s: QuotingSettingsValue): number =>
   Object.values(s.benefits).reduce((a, b) => a + num(b), 0);
 
-/** Wages per hour → burdened labour cost per hour. */
 export const burdened = (wagePerHour: number, s: QuotingSettingsValue) =>
   wagePerHour * (1 + benefitsTotal(s));
 
-/** Selling price from cost and a gross-profit %: cost ÷ (1 − gp). */
 export const priceFromMargin = (cost: number, gpPct: number) =>
   gpPct >= 100 ? cost : cost / (1 - gpPct / 100);
 
-/** Real margin % of a price over its cost. */
 export const marginOf = (price: number, cost: number) =>
   price > 0 ? ((price - cost) / price) * 100 : 0;
 
 /**
- * Reads stored per-break gross profits (`BaseInputs.gpByCol`): column key → % from 0 to
- * `max`. Anything that is not a number is dropped.
+ * Column key → % from 0 to `max` (`BaseInputs.gpByCol`), dropping anything that is not a number.
  */
 export const normalizeGpByCol = (raw: unknown, max = 95): Readonly<Record<string, number>> => {
   if (!isRecord(raw)) return {};
@@ -331,8 +307,8 @@ export const normalizeGpByCol = (raw: unknown, max = 95): Readonly<Record<string
 };
 
 /**
- * `gpByCol` for an engine's `normalize`, left out when no break has its own: a quote saved
- * before its type took one reads back with exactly the inputs it was saved with.
+ * Left out when no break has its own, so a quote saved before its type took one reads back as it
+ * was saved.
  */
 export const gpByColIfAny = (
   raw: Readonly<Record<string, unknown>>,
@@ -341,7 +317,6 @@ export const gpByColIfAny = (
   return Object.keys(gpByCol).length > 0 ? { gpByCol } : {};
 };
 
-/** A break's gross profit: its own choice in `gpByCol`, else the quote's. */
 export const breakGp = (
   gpByCol: Readonly<Record<string, number>> | undefined,
   colKey: string,
@@ -351,21 +326,16 @@ export const breakGp = (
   return typeof v === "number" && Number.isFinite(v) ? v : quoteGp;
 };
 
-// ---------------------------------------------------------------------------------------
-// Context
-
-/** Everything the engine needs from the database, as `getQuotingSetup` returns it. */
 export interface QuotingSetupData {
   readonly settings: unknown;
   readonly rates: Readonly<Record<string, unknown>>;
   readonly books: ReadonlyArray<PriceBook>;
   /** Who board is bought from first; none prices every "auto" board at the cheapest book. */
   readonly supplierRules?: ReadonlyArray<BoardSupplierPreference>;
-  /** Setup › Machines, the active ones, which rate rows naming one read. Left out, rows keep their own. */
+  /** The active ones, for rate rows naming one. Left out, rows keep their own rates. */
   readonly machines?: ReadonlyArray<QuotingMachine>;
 }
 
-/** The preferred suppliers as the pricer asks for them, for one customer's quotes. */
 const preferSupplier = (
   rules: ReadonlyArray<BoardSupplierPreference>,
   customerCode: string | null,
@@ -420,16 +390,13 @@ export const makeQuotingContext = (setup: QuotingSetupData, today: string): Quot
   return make(quotingSettings(setup.settings), null);
 };
 
-/**
- * `ctx` for one customer's quote: board with no supplier picked comes from the supplier Setup
- * prefers for them.
- */
+/** `ctx` for one customer's quote: board comes from the supplier Setup prefers for them. */
 export const forCustomer = (ctx: QuotingContext, customerCode: string | null): QuotingContext =>
   ctx.forCustomer?.(customerCode) ?? ctx;
 
 /**
- * A new quote's inputs starting at `marginPct` where its type has a margin: `gpPct` or
- * `marginPct`, or the markup that makes it (a sheeter quote).
+ * A new quote's inputs at `marginPct` where its type has a margin, or a markup that makes it
+ * (sheeter).
  */
 export const withStartingMargin = (raw: unknown, marginPct: number | null): unknown => {
   if (marginPct === null || !isRecord(raw)) return raw;
@@ -440,17 +407,11 @@ export const withStartingMargin = (raw: unknown, marginPct: number | null): unkn
   return raw;
 };
 
-// ---------------------------------------------------------------------------------------
-// Exchange rates
-
-/**
- * The buying rate Setup takes from the Bank of Canada's: the bank's rate plus the buffer %,
- * to four decimals (1.4449 + 2% = 1.4738). No buffer keeps the bank's rate as published.
- */
+/** The Bank of Canada's rate plus the buffer %, to four decimals; as published with no buffer. */
 export const bufferedFxRate = (bankRate: number, bufferPct: number): number =>
   bufferPct > 0 ? round(bankRate * (1 + bufferPct / 100), 4) : bankRate;
 
-/** The exchange rates a quote is priced with (docs/quoting.md, "A quote's own exchange rates"). */
+/** docs/quoting.md, "A quote's own exchange rates". */
 export interface QuoteRates {
   /** CA$ per US$ when buying from a US$ price book. */
   readonly fxUSDCAD: number;
@@ -458,16 +419,12 @@ export interface QuoteRates {
   readonly usdSell: number;
 }
 
-/** Setup's rates: what a new quote starts with. */
 export const setupRates = (settings: QuotingSettingsValue): QuoteRates => ({
   fxUSDCAD: settings.fxUSDCAD,
   usdSell: settings.usdSell,
 });
 
-/**
- * The rates a saved quote uses: its own, saved with it, and Setup's for any it lacks (a quote
- * from before quotes kept their rates).
- */
+/** A saved quote's own rates, and Setup's for any it lacks (saved before quotes kept theirs). */
 export const ratesOfQuote = (
   quote: { readonly fxUSDCAD: number | null; readonly usdSell: number | null },
   settings: QuotingSettingsValue,
@@ -476,10 +433,7 @@ export const ratesOfQuote = (
   usdSell: quote.usdSell ?? settings.usdSell,
 });
 
-/**
- * `ctx` pricing at `rates` instead of Setup's: US$ price books costed at the quote's buying
- * rate, US$ prices at its selling divisor. The same context when they are Setup's.
- */
+/** `ctx` pricing at `rates`; the same context when they are Setup's. */
 export const withQuoteRates = (ctx: QuotingContext, rates: QuoteRates | null): QuotingContext => {
   if (rates === null) return ctx;
   if (rates.fxUSDCAD === ctx.settings.fxUSDCAD && rates.usdSell === ctx.settings.usdSell) {
@@ -489,12 +443,8 @@ export const withQuoteRates = (ctx: QuotingContext, rates: QuoteRates | null): Q
   return ctx.withRates?.(rates) ?? { ...ctx, settings };
 };
 
-// ---------------------------------------------------------------------------------------
-// Columns
-
 export const DEFAULT_QTY_COLUMNS: ReadonlyArray<number> = [500, 1000, 2500, 5000];
 
-/** Reads stored `columns`, falling back to `fallback` for anything missing. */
 export const normalizeColumns = (raw: unknown, fallback: ColumnsInput): ColumnsInput => {
   if (!isRecord(raw)) return clone(fallback);
   const mode = raw.mode === "sqft" || raw.mode === "qty" ? raw.mode : fallback.mode;
@@ -515,18 +465,13 @@ export const normalizeColumns = (raw: unknown, fallback: ColumnsInput): ColumnsI
 export const columnLabel = (mode: "qty" | "sqft", value: number) =>
   mode === "qty" ? intText(value) : `${intText(value)} sq ft`;
 
-// ---------------------------------------------------------------------------------------
-// Sheets to order
-
 export interface SheetLine {
   readonly key: string;
   readonly label: string;
-  /** Inches, the size ordered from the supplier. */
+  /** Inches. */
   readonly sheetW: number;
   readonly sheetL: number;
-  /** Pieces per sheet (≥ 1). */
   readonly up: number;
-  /** Pieces of this line in one finished unit. */
   readonly piecesPerUnit: number;
   readonly oversPct: number;
   readonly boardLabel: string;
@@ -535,7 +480,7 @@ export interface SheetLine {
   readonly scores?: string;
 }
 
-/** Sheets for `qty` finished units: net = ⌈qty × pieces ÷ up⌉, then + overs %. */
+/** Sheets for `qty` finished units, then + overs %. */
 export const sheetOrder = (line: SheetLine, qty: number): OrderSheet => {
   const up = line.up > 0 ? line.up : 1;
   const sqftPerSheet = (line.sheetW * line.sheetL) / 144;
@@ -567,10 +512,6 @@ export const sheetOrder = (line: SheetLine, qty: number): OrderSheet => {
 export const sheetText = (s: OrderSheet) =>
   `${inchesText(s.sheetW)} × ${inchesText(s.sheetL)} · ${s.up} up → ${intText(s.sheets)}`;
 
-// ---------------------------------------------------------------------------------------
-// Price breaks
-
-/** A column's price as the quote stores it (QuoteBreak without `seq`). */
 export interface PricedBreak {
   readonly seq: number;
   readonly quantity: number;
@@ -581,13 +522,12 @@ export interface PricedBreak {
   readonly total: number;
   readonly marginPct: number;
   readonly labourHours: number;
-  /** Unit price + freight per piece, rounded as a unit price; null with no freight. */
+  /** Unit price + freight per piece; null with no freight. */
   readonly deliveredUnitPrice: number | null;
   /** Billed at a minimum: its total is the amount, and its price each only what that divides to. */
   readonly atMinimum?: boolean;
 }
 
-/** What a break's price in another currency is worked out from. */
 interface SoldBreak {
   readonly quantity: number;
   readonly unitPrice: number;
@@ -602,24 +542,22 @@ const totalRules = (b: SoldBreak): b is SoldBreak & { readonly total: number } =
   (b.atMinimum === true || roundUnitPrice(b.unitPrice) !== b.unitPrice);
 
 /**
- * A break's price each in a currency worth `rate` Canadian dollars: to 3 decimals, as the
- * customer's copy prints it and the order bills it. One billed at a minimum is not rounded, for
- * an order to keep to 4, as its Canadian price is, so that it multiplies out to the minimum.
+ * A break's price each in a currency worth `rate` Canadian dollars, to 3 decimals. One billed at a
+ * minimum is not rounded, so that it multiplies out to the minimum.
  */
 export const foreignUnitPrice = (b: SoldBreak, rate: number): number =>
   totalRules(b) ? b.total / b.quantity / rate : roundUnitPrice(b.unitPrice / rate);
 
 /**
- * What a break comes to in that currency: the price each above times the quantity, which is what
- * the order bills. Converting the Canadian total instead can be dollars off. A break billed at a
- * minimum is the other way round: the amount is what was agreed, so that is converted.
+ * The price each above times the quantity, which is what the order bills: converting the Canadian
+ * total can be dollars off. At a minimum the amount is what was agreed, so that is converted.
  */
 export const foreignTotal = (b: SoldBreak, rate: number): number =>
   totalRules(b) ? r2(b.total / rate) : r2(foreignUnitPrice(b, rate) * b.quantity);
 
 /**
- * Whether a saved break is billed at a minimum, from the quote's stored results and typed prices
- * (any JSON): a minimum set its price, or it was carried over from a break sent at one.
+ * Whether a saved break is billed at a minimum: one set its price, or it was carried over from a
+ * break sent at one. Reads any JSON.
  */
 export const savedAtMinimum = (
   results: unknown,
@@ -637,19 +575,18 @@ export const savedAtMinimum = (
     .some((c) => round(c.qty, 2) === round(b.quantity, 2) && c.values.minApplied === 1);
 };
 
-/** Override key for a column: its quantity. */
+/** Typed prices follow the quantity, so they survive a recalculation. */
 export const overrideKey = (col: Pick<CalcColumn, "qty">) => String(round(col.qty, 2));
 
-/** The price a column works out at, as a break keeps it: 4 decimals when a minimum sets it. */
+/** As a break keeps it: 4 decimals when a minimum sets it. */
 export const calcUnitPriceOf = (col: Pick<CalcColumn, "pricePerPc" | "values">): number =>
   col.values.minApplied === 1 ? r4(col.pricePerPc) : roundUnitPrice(col.pricePerPc);
 
-/** Beside a price carried over from a break sent at a minimum: that break's exact total. */
 const sentTotalKey = (key: string) => `total:${key}`;
 
 /**
- * The prices of a sent quote's breaks as manual prices. A break sent at a minimum has a 4 decimal
- * price that does not multiply out to its total, so its total goes with it.
+ * A sent quote's prices as typed ones. A break sent at a minimum has a 4 decimal price that does
+ * not multiply out to its total, so its total goes with it.
  */
 export const sentPriceOverrides = (
   breaks: ReadonlyArray<Pick<PricedBreak, "quantity" | "unitPrice" | "total" | "atMinimum">>,
@@ -670,21 +607,10 @@ export const sentPriceOverrides = (
 };
 
 /**
- * The quote's breaks: each column's price, or the manual price typed for its quantity
- * (overrides follow the quantity, so they survive a recalculation).
- *
- * Unit prices are rounded to 3 dp (`roundUnitPrice`), which is also what the customer's copy
- * prints; rl-erp rounds to cents from $10. A manual price is rounded the same way (rl-erp keeps it as typed; RL One rounds it so
- * the customer's copy shows the price it bills), unless a requote carried it over from a break
- * sent at a minimum (`sentPriceOverrides`). Totals are `r2(unitPrice * qty)` so every
- * printed line multiplies out. When a minimum applies
- * (the custom engine's minimum order charge, or the minimum order value) and there is no
- * override, the exact minimum total is kept and the unit price is minimum ÷ quantity to 4 dp,
- * as rl-erp's calc.js does for its minimum order charge.
- *
- * A column that prices freight per piece (`values.freightPc`, the box engine's truck
- * freight) also gets a delivered price: unit price + freight per piece, rounded as a unit
- * price (rl-erp's `unitPriceFreight`), whatever price was typed.
+ * The quote's breaks: each column's price, or the one typed for its quantity. Unit prices are to 3
+ * decimals, as the customer's copy prints them, and totals are `r2(unitPrice * qty)`, so every line
+ * multiplies out. When a minimum applies and no price is typed, the exact minimum is the total and
+ * the price each has 4 decimals.
  */
 export const priceBreaks = (
   result: CalcResult,
@@ -729,7 +655,7 @@ export const priceBreaks = (
     };
   });
 
-/** The result's columns whose board has no price, and why. Reads stored results tolerantly. */
+/** Reads stored results tolerantly. */
 export const unpricedColumns = (
   result: unknown,
 ): ReadonlyArray<{ readonly qty: number; readonly why: string }> =>
@@ -756,9 +682,8 @@ const unpricedText = (
 };
 
 /**
- * Why some of the result's breaks cannot be quoted: their board has no price, so their cost
- * leaves it out (`CalcColumn.unpriced`). Null when every break is priced. `quantities` limits
- * the check to those breaks.
+ * Why some breaks can't be quoted: their cost leaves out board that has no price. Null when every
+ * one (of `quantities`, when given) is priced.
  */
 export const unpricedBoardMessage = (
   result: unknown,
@@ -781,9 +706,8 @@ export const missingCostReason = (
 };
 
 /**
- * The break an order of `quantity` falls in: the largest quoted quantity at or below it (an
- * order between two breaks never takes the larger's price). Undefined when the order is
- * smaller than every break: the quote has no price for it.
+ * The largest quoted quantity at or below `quantity`: an order between two breaks never takes the
+ * larger's price. Undefined when it is smaller than every break.
  */
 export const breakForQuantity = <B extends { readonly quantity: number }>(
   breaks: ReadonlyArray<B>,
@@ -794,11 +718,9 @@ export const breakForQuantity = <B extends { readonly quantity: number }>(
 };
 
 /**
- * What a quote prices an order of `quantity` at, one rule for order entry
- * (`OrderPricing`, on the item's breaks) and for converting a quote: a quantity it quoted
- * takes that break's price (`exact`); any other quantity has no price of its own, and the
- * break below is only offered (`below`), for whoever enters the order to choose. Neither when
- * the order is smaller than every break.
+ * What a quote prices an order of `quantity` at, for order entry and for converting a quote: a
+ * quantity it quoted takes that break's price (`exact`); any other has none, and the break below is
+ * only offered, for a person to choose.
  */
 export const quotedPriceFor = <B extends { readonly quantity: number }>(
   breaks: ReadonlyArray<B>,
@@ -808,10 +730,7 @@ export const quotedPriceFor = <B extends { readonly quantity: number }>(
   return { exact, below: exact ? undefined : breakForQuantity(breaks, quantity) };
 };
 
-/**
- * A break billed at `minimum` in place of its own total, with the price each, margin and $ an hour
- * that comes to. Null when its total, at the rounded price each it is billed at, is as much already.
- */
+/** A break billed at `minimum` in place of its own total; null when it comes to as much already. */
 export const atMinimum = (col: CalcColumn, minimum: number): CalcColumn | null => {
   const billed =
     col.values.minApplied === 1 ? col.total : r2(roundUnitPrice(col.pricePerPc) * col.qty);
@@ -833,11 +752,9 @@ export const atMinimum = (col: CalcColumn, minimum: number): CalcColumn | null =
 };
 
 /**
- * The company's minimum order value per quantity break (`settings.minBreakValue`, 0 = none;
- * owner decision, go-live questionnaire Q6). A break whose total, at the rounded unit price it
- * is billed at, comes to less is billed at the minimum: its unit price becomes minimum / quantity
- * and `values.minApplied` marks it, so `priceBreaks` keeps the exact minimum total (as the custom
- * engine's minimum order charge does). A higher minimum the engine already applied is left alone.
+ * The company's minimum order value per break (`settings.minBreakValue`, 0 = none).
+ * `values.minApplied` marks a break raised to it, so `priceBreaks` keeps the exact total. A higher
+ * minimum the engine already applied is left alone.
  */
 export const applyMinimumPerBreak = (result: CalcResult, minimum: number): CalcResult => {
   if (!(minimum > 0)) return result;
@@ -885,7 +802,6 @@ export const applyMinimumPerBreak = (result: CalcResult, minimum: number): CalcR
   };
 };
 
-/** An empty result (an engine that cannot price yet, or a failed calculation). */
 export const emptyResult = (warning?: string): CalcResult => ({
   columns: [],
   rows: [],

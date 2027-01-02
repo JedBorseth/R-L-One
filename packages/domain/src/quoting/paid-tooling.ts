@@ -5,35 +5,30 @@ import type { CalcResult, OneTimeCharge, ToolingStatus } from "./types.ts";
 
 /**
  * Dies, plates and tooling an earlier order has paid for (docs/quoting.md, "Plates, dies and
- * tooling"). They are billed once, with the item's first order, so a requote or copy of an item
- * already ordered lists them as already paid, at no charge: the same rule repeat order goes by. An
- * order pays while it carries the charge and is not cancelled, or once the charge is invoiced; when
- * it stops, the quote bills it again.
- * Setting the status back to New charges for one again: the inputs keep which orders were counted
- * (`toolingPaidFrom`), so those are not counted a second time.
- *
- * Every quote type keeps them on its inputs, each in its own place, with the same `status` beside
- * the amount. These find them wherever they are.
+ * tooling"). They are billed once, with the item's first order, so a requote or copy lists them as
+ * already paid. An order pays while it carries the charge and is not cancelled, or once the charge
+ * is invoiced; when it stops, the quote bills it again. Setting the status back to New charges
+ * again: the inputs keep which orders were counted (`toolingPaidFrom`), so those are not counted
+ * twice.
  */
 
 type Kind = OneTimeCharge["kind"];
 type Json = Readonly<Record<string, unknown>>;
 
-/** One die, set of plates or piece of tooling on the inputs. */
 interface Tool {
   readonly kind: Kind;
   /** 0 while it is still to be confirmed. */
   readonly amount: number;
   readonly status: ToolingStatus | undefined;
   readonly toConfirm: boolean;
-  /** The first quantity of the die-cutting process it is for; null for the quote's own. */
+  /** The first quantity of its die-cutting process; null for the quote's own. */
   readonly process: number | null;
 }
 
-/** A tool's new status: undefined leaves it as it is, null takes it off. */
+/** undefined leaves it as it is, null takes it off. */
 type NewStatus = "paid" | null | undefined;
 
-/** `inputs` with each tool's status as `decide` says. */
+/** `inputs` with each tool's status as `decide` says, wherever its quote type keeps it. */
 const mapTools = (inputs: unknown, decide: (tool: Tool) => NewStatus): unknown => {
   const visit = (value: unknown, process: number | null): unknown => {
     if (Array.isArray(value)) return value.map((v) => visit(v, process));
@@ -83,15 +78,13 @@ const mapTools = (inputs: unknown, decide: (tool: Tool) => NewStatus): unknown =
   return visit(inputs, null);
 };
 
-/** An order of a quote's item. */
 export interface ToolingOrder {
   readonly orderNo: number;
   readonly cancelled: boolean;
-  /** Its lines for the item are cancelled, though others may not be. */
+  /** Its lines for the item are, though others may not be. */
   readonly itemCancelled: boolean;
-  /** The quantities the item is on it at. */
   readonly quantities: ReadonlyArray<number>;
-  /** Its one-off charges. `value` is null in another currency than the quote's costs. */
+  /** `value` is null in another currency than the quote's costs. */
   readonly charges: ReadonlyArray<{
     readonly description: string;
     readonly value: number | null;
@@ -99,7 +92,6 @@ export interface ToolingOrder {
   }>;
 }
 
-/** A quote whose item has been ordered. */
 interface OrderedQuote {
   readonly quoteId: number;
   readonly inputs: unknown;
@@ -109,19 +101,18 @@ interface OrderedQuote {
   readonly orders: ReadonlyArray<ToolingOrder>;
 }
 
-/** What one tool costs: two at the same cost are taken for the same. */
+/** Two at the same cost are taken for the same. */
 type Cost = Pick<Tool, "kind" | "amount" | "toConfirm">;
 
 const sameCost = (a: Cost, b: Cost): boolean =>
   a.kind === b.kind && a.toConfirm === b.toConfirm && r2(a.amount) === r2(b.amount);
 
-/** The one-time charges in a quote's stored results. */
 export const storedOneTime = (results: unknown): ReadonlyArray<OneTimeCharge> => {
   const oneTime = isRecord(results) ? (results as Partial<CalcResult>).oneTime : undefined;
   return Array.isArray(oneTime) ? (oneTime as ReadonlyArray<OneTimeCharge>) : [];
 };
 
-/** The kinds a quote bills once, freight aside. */
+/** Freight aside. */
 export const billedKinds = (results: unknown): ReadonlySet<Kind> =>
   new Set(
     storedOneTime(results)
@@ -129,7 +120,7 @@ export const billedKinds = (results: unknown): ReadonlySet<Kind> =>
       .map((c) => c.kind),
   );
 
-/** The tooling a quote asked to be paid for, for the quantities ordered. */
+/** For the quantities ordered. */
 const toolsOf = (q: OrderedQuote): ReadonlyArray<Cost> => {
   const billed = billedKinds(q.results);
   const inputs: Json = isRecord(q.inputs) ? q.inputs : {};
@@ -151,7 +142,7 @@ const toolsOf = (q: OrderedQuote): ReadonlyArray<Cost> => {
   return tools;
 };
 
-/** Whether `order` bills a one-time charge of this kind, or at this amount under other words. */
+/** Of this kind, or at this amount under other words. */
 export const orderBills = (
   order: ToolingOrder,
   { kind, amount }: Pick<Cost, "kind" | "amount">,
@@ -162,20 +153,17 @@ export const orderBills = (
       (oneTimeKind(c.description) === kind || (amount > 0 && c.value === r2(amount))),
   );
 
-/** The order that pays for a quote's tool, if one does. */
 const payerOf = (q: OrderedQuote, tool: Cost): ToolingOrder | undefined =>
   billedKinds(q.results).has(tool.kind)
     ? q.orders.find((o) => orderBills(o, tool))
     : q.orders.find((o) => !o.itemCancelled);
 
-/** An order that no longer pays for the tooling a quote had as already paid on it. */
 interface ToolingBilledAgain {
   readonly orderNo: number;
   /** Cancelled, or else it no longer carries the charge. */
   readonly cancelled: boolean;
 }
 
-/** One charge that changed: its kind and its name ("Cutting die"). */
 interface Changed {
   readonly kind: Kind;
   readonly label: string;
@@ -196,7 +184,7 @@ interface SettledTooling<I> {
   readonly again: (Change & ToolingBilledAgain) | null;
 }
 
-/** The quotes `inputs` has counted as paying; from before they were kept, all there are. */
+/** The quotes counted as paying; from before they were kept, all there are. */
 const countedOf = (inputs: Json, quotes: ReadonlyArray<OrderedQuote>): ReadonlyArray<number> => {
   const counted = readPaidFrom(inputs.toolingPaidFrom);
   return counted.length === 0 && inputs.toolingPaidOn !== undefined
@@ -204,18 +192,17 @@ const countedOf = (inputs: Json, quotes: ReadonlyArray<OrderedQuote>): ReadonlyA
     : counted;
 };
 
-/** Takes the first of `list` at the same cost as `tool` off it. */
+/** Takes the first at the same cost off `list`. */
 const take = <T extends Cost>(list: Array<T>, tool: Cost): T | undefined => {
   const i = list.findIndex((t) => sameCost(t, tool));
   return i < 0 ? undefined : list.splice(i, 1)[0];
 };
 
 /**
- * A quote with its tooling charged for by whether an order pays for it now, given the `quotes`
- * whose items have been ordered. What an order pays for is marked as already paid; a die or plate
- * at another amount is a new one, and stays to be billed. What an order stopped paying for is
- * billed again. With `results`, a quote already priced, its charges change with its inputs and its
- * prices stay as they are, so tooling spread into them stays too. Null when nothing changes.
+ * A quote with its tooling charged for by whether an order pays for it now. A die or plate at
+ * another amount is a new one, and stays to be billed. With `results`, a quote already priced, its
+ * charges change but its prices stay, so tooling spread into them stays too. Null when nothing
+ * changes.
  */
 export const settleTooling = <I>(
   quote: { readonly inputs: I; readonly results?: unknown },
@@ -224,7 +211,7 @@ export const settleTooling = <I>(
   if (!isRecord(quote.inputs)) return null;
   const { results } = quote;
   const charges = [...storedOneTime(results)];
-  /** Swaps a stored charge for `to`'s; its name, or null when the results have none to swap. */
+  /** The charge's name, or null when the results have none to swap. */
   const swap = (
     find: (c: OneTimeCharge) => boolean,
     to: (c: OneTimeCharge) => OneTimeCharge,
@@ -341,7 +328,7 @@ export const mayNeedSettling = (quote: {
   billedKinds(quote.results).size > 0 ||
   (isRecord(quote.inputs) && quote.inputs.toolingPaidOn !== undefined);
 
-/** `inputs` charging again for what another customer's order paid for. */
+/** For what another customer's order paid for. */
 export const withToolingUnpaid = <I>(inputs: I): I => {
   if (!isRecord(inputs)) return inputs;
   const {

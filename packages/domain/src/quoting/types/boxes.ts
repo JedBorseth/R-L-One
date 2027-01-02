@@ -16,33 +16,9 @@ import { calcRollPad, rollPadAtTodaysRates, rollPadToSpec } from "./boxes/roll-p
 import { boxesToSpec, describeBoxes } from "./boxes/spec.ts";
 
 /**
- * Box quote types on one engine, a port of rl-erp legacy/js/templates/boxpad.js (current
- * rounds 9-16 of rl-erp docs/CONTRACT-10.md): slotted boxes (RSC / HSC / FOL / sleeve by
- * `flaps`), pads, trays, 5-panel wraps, specialty boxes (two-piece, FOL top with RSC bottom,
- * manual blank) and die cut (rotary / Jumbo / flatbed). They share the inputs shape
- * (`BoxesInputs`, `style` says which type) and the rate table "boxes".
- * OWNER: boxes agent.
- *
- * Laminated quotes (lamination agent): price each piece on the Slotted boxes engine with
- * gluing off, no margin, quantity = laminated pieces × (1 + spoilage), as rl-erp's laminate.js
- * does:
- *
- *   const made = qtys.map((q) => Math.ceil(q * (1 + spoilPct / 100) - 1e-9));
- *   const outer = priceSlottedPiece(
- *     { flaps: "SLEEVE", board, L, W, D, glueTab: 1.625, machine: "jumboprint", print },
- *     made,
- *     ctx,
- *   );
- *   outer.columns[i]  // CalcColumn per made quantity, same order as `made`:
- *                     //   costPerPc (no margin), labourHrs,
- *                     //   values.material (board $/piece), values.printAdd (print add-on $/piece)
- *   outer.geometry    // blank (w × l), sqftBox, dims (ID / OD), scores
- *   outer.result      // warnings, summary ("$/MSF", "Outside (OD)"), oneTime (plates)
- *   outer.toSpec(outer.result.columns[i]!)  // route rows, sheets to order with scores, job notes
- *
- * `boxCaliper(board, ctx)` is the board caliper from the allowance table (rl-erp `calOf`), and
- * `FLAP_LAYERS` the board layers under the depth per flap style, for fitting the outer over the
- * inner.
+ * Box quote types on one engine, a port of rl-erp legacy/js/templates/boxpad.js. They share the
+ * inputs shape (`BoxesInputs`, where `style` says which type) and the rate table "boxes". Laminated
+ * quotes price each of their layers here too, as rl-erp's laminate.js does.
  */
 
 export type { BoxGeometry } from "./boxes/calc.ts";
@@ -98,7 +74,6 @@ export {
 export type { ShippedPiece } from "./boxes/shipping.ts";
 export { boxPallet, bundleQtyOf, bundlesText, shippedPiece } from "./boxes/shipping.ts";
 
-/** The boxes rate table in use: saved values merged over the placeholders. */
 export const boxesRatesOf = (ctx: QuotingContext): BoxesRates =>
   boxesRates(ctx.savedRates(BOXES_RATES_KEY));
 
@@ -185,42 +160,37 @@ export interface FlatPiece {
   /** Inches. */
   readonly W: number;
   readonly L: number;
-  /** The one machine it runs on; none for a sheet bought to size and only laminated. */
+  /** none = a sheet bought to size and only laminated. */
   readonly machine: "none" | "aopack" | "jumbo" | "jumboprint";
   readonly print?: BoxesInputs["print"] | undefined;
   readonly msfOverride?: number | null | undefined;
-  /** The stock sheet it is cut from; null = ordered as its blank, one up. */
+  /** null = ordered as its blank, one up. */
   readonly stockSheet?: PieceStockSheet | null | undefined;
-  /** Joined from two sheets (`canBeTwoSheets`). */
   readonly twoSheets?: true | undefined;
-  /** The customer supplies the board: none in the price. */
   readonly boardSupplied?: true | undefined;
 }
 
-/** One slotted piece of a laminated box: L, W and D are inside sizes. */
+/** One slotted piece of a laminated box. L, W and D are inside sizes. */
 export interface SlottedPiece extends FlatPiece {
   readonly machine: Exclude<FlatPiece["machine"], "none">;
   readonly flaps: FlapStyle;
   readonly D: number;
   readonly glueTab?: number | undefined;
-  /** Hand holes are cut in it (the boxes rates' extra, on the Jumbo). */
   readonly handHoles?: boolean | undefined;
 }
 
-/** `fluteNotListed` for a board on its own, from the boxes' allowance table. */
 export const boardFluteNotListed = (
   board: BoardSpec,
   what: string,
   ctx: QuotingContext,
 ): string | null => fluteNotListed({ board }, boxesRatesOf(ctx), what);
 
-/** The stock sheet one piece of a laminated product is cut from, inches. */
+/** Inches. */
 export interface PieceStockSheet {
   readonly w: number;
   readonly l: number;
 }
 
-/** A piece's stock sheet as saved; null when it has none (quotes saved before it could). */
 export const readPieceStockSheet = (raw: unknown): PieceStockSheet | null => {
   if (!isRecord(raw)) return null;
   const w = numOr(raw.w, 0);
@@ -228,7 +198,6 @@ export const readPieceStockSheet = (raw: unknown): PieceStockSheet | null => {
   return w > 0 && l > 0 ? { w, l } : null;
 };
 
-/** The sheet a piece is ordered on: its stock sheet at the blanks that fit, else its blank. */
 const pieceSheet = (sheet: PieceStockSheet | null | undefined): BoxOrderLine =>
   sheet
     ? { auto: false, stock: true, sheetW: sheet.w, sheetL: sheet.l, up: 1, oversPct: null }
@@ -237,14 +206,13 @@ const pieceSheet = (sheet: PieceStockSheet | null | undefined): BoxOrderLine =>
 /** Nearest 0.0001 in; money takes `r4`. */
 const size4 = (v: number) => Math.round(num(v) * 10000) / 10000;
 
-/** At cost, for these quantities. */
 const atCost = (qtys: ReadonlyArray<number>) => ({
   gpPct: 0,
   gpByCol: {},
   columns: { mode: "qty", values: [...qtys] },
 });
 
-/** A piece priced at each quantity at cost; `own` is what its style of box adds. */
+/** A piece at cost at each quantity; `own` is what its style of box adds. */
 const pricePiece = (
   style: "slotted" | "pad",
   piece: FlatPiece,
@@ -280,7 +248,7 @@ const pricePiece = (
 
 const pricedPiece = (inputs: BoxesInputs, ctx: QuotingContext): PricedPiece => {
   const R = boxesRatesOf(ctx);
-  // A piece of a laminated product is not what ships: no worked-out pallet for it.
+  // It is not what ships, so no pallet is worked out for it.
   const { result, geometry } = calcBoxes(inputs, R, ctx, { plain: true, part: true });
   return {
     inputs,
@@ -294,16 +262,16 @@ const pricedPiece = (inputs: BoxesInputs, ctx: QuotingContext): PricedPiece => {
 export interface PricedPiece {
   readonly inputs: BoxesInputs;
   readonly result: CalcResult;
-  /** One column per quantity, sorted ascending and de-duplicated (as the columns are). */
+  /** One per quantity, ascending and de-duplicated. */
   readonly columns: ReadonlyArray<CalcColumn>;
   readonly geometry: BoxGeometry;
   readonly toSpec: (column: CalcColumn) => SpecDraft;
 }
 
 /**
- * Prices one slotted piece at each quantity: no gluing, no margin, no near breaks. Pass the
- * quantities already grossed up for spoilage. A column's `costPerPc` is the piece cost; its
- * `values.material` and `values.printAdd` split out board and the print add-on.
+ * Prices one slotted piece at each quantity, which must be grossed up for spoilage already: no
+ * gluing, margin or near breaks. A column's `costPerPc` is the piece cost; its `values.material`
+ * and `values.printAdd` split out board and the print add-on.
  */
 export const priceSlottedPiece = (
   piece: SlottedPiece | BoxesInputs,

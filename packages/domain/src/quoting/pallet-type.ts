@@ -1,6 +1,6 @@
 /**
- * The pallet type (Setup > Codes) a quote's pallet is: Pallets to order counts the empty
- * pallets a job needs by its item's pallet type, so a converted item takes one.
+ * The pallet type (Setup > Codes) a quote's pallet is: Pallets to order counts empty pallets by the
+ * item's type, so a converted item takes one.
  */
 
 export interface PalletTypeCode {
@@ -9,9 +9,9 @@ export interface PalletTypeCode {
 }
 
 interface PalletWords {
-  /** The two sides, inches, shorter first. */
+  /** Inches, shorter first. */
   readonly sides: readonly [number, number];
-  /** What else is said: "heat treated", "chep". */
+  /** "heat treated", "chep". */
   readonly words: ReadonlySet<string>;
 }
 
@@ -30,12 +30,12 @@ const read = (text: string): PalletWords | null => {
   return { sides: a <= b ? [a, b] : [b, a], words: new Set(words) };
 };
 
-/** True when `text` names a pallet size ("40 × 48"). */
+/** "40 × 48". */
 export const saysPalletSize = (text: string): boolean => read(text) !== null;
 
 /**
- * The type whose description (or code) has the same two sides as `size`, either way round.
- * Of several, the one whose other words are closest ("48 × 48 heat treated"); null for none.
+ * The type with the same two sides, either way round; of several, the one whose other words are
+ * closest ("48 × 48 heat treated").
  */
 export const palletTypeOfSize = (
   size: string,
