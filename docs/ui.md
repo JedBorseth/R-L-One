@@ -523,6 +523,12 @@ the stocktake count call `useTouchScreen` (`lib/touch-screen.ts`), and the two r
 - Messages come up at the top, beside the back arrow (`components/ui/sonner.tsx`), clear of the
   buttons along the bottom and at the right.
 
+**A finger in a box for a number or a date.** On every page, and not only on those screens, the first
+tap of a finger marks what is in the box, so typing replaces it, and a second tap puts the cursor where
+it lands. A mouse's click in a number puts the cursor there at once, and boxes for words are left alone.
+It goes by what pressed the box (`pointerType`), not by the page or the window's size. The shared boxes
+do it (`components/ui/input.tsx`, `date-box.tsx`).
+
 **Scans.** A scan is taken for what it is, not for where the cursor is. `lib/scans.ts` tells one from
 typing by its timing (a burst of keys a few milliseconds apart, ended by Enter), puts the box it was
 typed in back as it was, and offers it to the screen. In a box for a number, one or two digits are
