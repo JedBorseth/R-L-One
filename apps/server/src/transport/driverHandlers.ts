@@ -1,38 +1,35 @@
-import { CurrentUser, DriverRpcs } from "@rl-one/domain";
+import { type DriverDay, DriverRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { ProofEmails } from "../despatch/ProofEmails.ts";
+import { withContacts } from "../shared/Contacts.ts";
 import { CollectionTripService } from "./CollectionTripService.ts";
-import { collectionTripFor } from "./collectionTripHandlers.ts";
+import { hideCollectionTrip } from "./collectionTripHandlers.ts";
 import { DeliveryFollowUps } from "./DeliveryFollowUps.ts";
 import { DeliveryRecords } from "./DeliveryRecords.ts";
 import { DriverService } from "./DriverService.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
 import { TripService } from "./TripService.ts";
-import { tripFor, visible } from "./tripHandlers.ts";
+import { hideTrip, visible } from "./tripHandlers.ts";
 
 export const DriverHandlers = DriverRpcs.toLayer(
   Effect.gen(function* () {
     const drivers = yield* DriverService;
     return {
       getDriverDay: (input) =>
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          const day = yield* drivers.day(input);
-          return {
-            ...day,
-            trips: day.trips.map((t) => tripFor(user, t)),
-            collectionTrips: day.collectionTrips.map((t) => collectionTripFor(user, t)),
-          };
-        }),
+        drivers.day(input).pipe(
+          withContacts(
+            (day: DriverDay): DriverDay => ({
+              ...day,
+              trips: day.trips.map(hideTrip),
+              collectionTrips: day.collectionTrips.map(hideCollectionTrip),
+            }),
+          ),
+        ),
       confirmCollection: ({ tripNo, poLineId, collected, quantity }) =>
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          return collectionTripFor(
-            user,
-            yield* drivers.confirmCollection(tripNo, poLineId, collected, quantity),
-          );
-        }),
+        drivers
+          .confirmCollection(tripNo, poLineId, collected, quantity)
+          .pipe(withContacts(hideCollectionTrip)),
       recordDelivery: (input) => visible(drivers.record(input)),
       recordNotDelivered: (input) => visible(drivers.recordNotDelivered(input)),
       moveRestOfTrip: (input) => visible(drivers.moveRest(input)),

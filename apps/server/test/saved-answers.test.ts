@@ -26,13 +26,13 @@ suite("saves sent again", (it) => {
   const customer = Effect.gen(function* () {
     const code = zz("SA") as CustomerCode;
     yield* rpc.createCustomer({ code, name: "ZZ Saved once" });
-    return { client: rpc, code };
+    return { code };
   });
 
   it("answers a repeat from the first save, and changes nothing", function* () {
-    const { client, code } = yield* customer;
+    const { code } = yield* customer;
     const key = newKey();
-    const add = client.createContact({ customerCode: code, surname: "ZZ Once" });
+    const add = rpc.createContact({ customerCode: code, surname: "ZZ Once" });
     const first = yield* add.pipe(under(key));
     const again = yield* add.pipe(under(key));
     expect(again).toEqual(first);
@@ -45,8 +45,8 @@ suite("saves sent again", (it) => {
   });
 
   it("saves once when both arrive together", function* () {
-    const { client, code } = yield* customer;
-    const add = client
+    const { code } = yield* customer;
+    const add = rpc
       .createContact({ customerCode: code, surname: "ZZ Twice" })
       .pipe(under(newKey()));
     const [one, two] = yield* Effect.all([add, add], { concurrency: 2 });
@@ -55,34 +55,34 @@ suite("saves sent again", (it) => {
   });
 
   it("lets a save that was refused be tried again under its key", function* () {
-    const { client } = yield* customer;
+    yield* customer;
     const code = zz("SA") as CustomerCode;
-    const add = client
+    const add = rpc
       .createContact({ customerCode: code, surname: "ZZ Later" })
       .pipe(under(newKey()));
     yield* Effect.flip(add);
-    yield* client.createCustomer({ code, name: "ZZ Late customer" });
+    yield* rpc.createCustomer({ code, name: "ZZ Late customer" });
     expect((yield* add).surname).toBe("ZZ Later");
     expect(yield* contacts(code)).toBe(1);
   });
 
   it("keeps no answer without a key, and clears those a day old", function* () {
-    const { client, code } = yield* customer;
+    const { code } = yield* customer;
     const old = newKey();
-    yield* client.createContact({ customerCode: code, surname: "ZZ Old" }).pipe(under(old));
+    yield* rpc.createContact({ customerCode: code, surname: "ZZ Old" }).pipe(under(old));
     yield* sql`
       UPDATE saved_answers SET saved_at = now() - interval '2 days' WHERE save_key = ${old}
     `;
     const kept = (key: string) => sql`SELECT 1 FROM saved_answers WHERE save_key = ${key}`;
-    yield* client.createContact({ customerCode: code, surname: "ZZ Plain" }).pipe(signedIn);
+    yield* rpc.createContact({ customerCode: code, surname: "ZZ Plain" }).pipe(signedIn);
     expect(yield* kept(old)).toHaveLength(1);
-    yield* client.createContact({ customerCode: code, surname: "ZZ New" }).pipe(under(newKey()));
+    yield* rpc.createContact({ customerCode: code, surname: "ZZ New" }).pipe(under(newKey()));
     expect(yield* kept(old)).toHaveLength(0);
   });
 
   it.effect("finishes a save whose caller has gone, as when the tab is closed on it", () =>
     Effect.gen(function* () {
-      const { client, code } = yield* customer;
+      const { code } = yield* customer;
       const sql = yield* SqlClient.SqlClient;
       const gone = yield* Deferred.make<void>();
       const locked = yield* Deferred.make<number>();
@@ -94,7 +94,7 @@ suite("saves sent again", (it) => {
         yield* Deferred.await(gone);
       }).pipe(sql.withTransaction, Effect.forkScoped);
       const pid = yield* Deferred.await(locked);
-      const caller = yield* client
+      const caller = yield* rpc
         .createContact({ customerCode: code, surname: "ZZ Left" })
         .pipe(signedIn, Effect.forkScoped);
       const aMoment = sql`SELECT pg_sleep(0.02)`;

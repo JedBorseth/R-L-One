@@ -11,9 +11,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { invalid, notFound } from "../shared/refusals.ts";
+import { invalid } from "../shared/refusals.ts";
+import { atomic, rowsOf } from "../shared/rows.ts";
+import { requireRecord } from "../shared/sqlParts.ts";
 
-const PreferenceRow = Schema.Struct({
+const readRows = rowsOf({
   defaultLocationCode: Schema.NullOr(Schema.String),
   repCode: Schema.NullOr(Schema.String),
   orderDesk: Schema.Boolean,
@@ -27,7 +29,6 @@ const PreferenceRow = Schema.Struct({
 /** Stored layouts, skipping any that no longer decode (a dashboard since renamed). */
 const layoutsOf = (value: unknown): ReadonlyArray<DashboardLayout> =>
   Array.isArray(value) ? value.filter(Schema.is(DashboardLayout)) : [];
-const decodeRows = Schema.decodeUnknownEffect(Schema.Array(PreferenceRow));
 
 const DEFAULTS = new StaffPreferences({
   defaultLocationCode: null,
@@ -41,8 +42,8 @@ const DEFAULTS = new StaffPreferences({
 });
 
 /**
- * Per-user preferences and access hours (`staff_preferences`, OrderlineBOX `UTLm001`). The
- * website's `/rpc` proxy reads the access hours on every call (`apps/web/src/server/access.ts`).
+ * The website's `/rpc` proxy reads the access hours on every call
+ * (`apps/web/src/server/access.ts`).
  */
 export class PreferencesRepo extends Context.Service<PreferencesRepo>()("rl-one/PreferencesRepo", {
   make: Effect.gen(function* () {
@@ -59,38 +60,22 @@ export class PreferencesRepo extends Context.Service<PreferencesRepo>()("rl-one/
                  dashboards, compact_view AS "compactView"
           FROM staff_preferences WHERE user_id = ${userId}
         `.pipe(
-        Effect.flatMap(decodeRows),
-        Effect.map(([row]) =>
-          row === undefined
-            ? DEFAULTS
-            : new StaffPreferences({
-                defaultLocationCode: row.defaultLocationCode,
-                repCode: row.repCode,
-                orderDesk: row.orderDesk,
-                printImmediately: row.printImmediately,
-                listPageSize: row.listPageSize,
-                accessHours:
-                  row.accessFrom === null || row.accessUntil === null
-                    ? null
-                    : { from: row.accessFrom, until: row.accessUntil },
-                dashboards: layoutsOf(row.dashboards),
-                compactView: row.compactView,
-              }),
-        ),
-        Effect.orDie,
+        readRows,
+        Effect.map(([found]) => {
+          if (found === undefined) return DEFAULTS;
+          const { accessFrom: from, accessUntil: until, dashboards, ...row } = found;
+          return new StaffPreferences({
+            ...row,
+            accessHours: from === null || until === null ? null : { from, until },
+            dashboards: layoutsOf(dashboards),
+          });
+        }),
       );
 
-    const ensureUser = (userId: string) =>
-      sql`SELECT 1 AS ok FROM auth_user WHERE id = ${userId}`.pipe(
-        Effect.orDie,
-        Effect.flatMap((rows) =>
-          rows.length === 0 ? Effect.fail(notFound("user", userId)) : Effect.void,
-        ),
-      );
+    const requireUser = (userId: string) => requireRecord(sql, "user", ["auth_user", "id"], userId);
 
-    /** The user's preferences, or the defaults; NotFound when there is no such user. */
     const get = Effect.fn("PreferencesRepo.get")(function* (userId: string) {
-      yield* ensureUser(userId);
+      yield* requireUser(userId);
       return yield* read(userId);
     });
 
@@ -106,25 +91,23 @@ export class PreferencesRepo extends Context.Service<PreferencesRepo>()("rl-one/
       if (rows.length === 0) return yield* new UnknownReference({ field, value: code });
     });
 
-    const set = Effect.fn("PreferencesRepo.set")(
-      function* (actorId: string, input: SetStaffPreferencesInput) {
-        yield* ensureUser(input.userId);
-        yield* checkCode("defaultLocationCode", "location", input.defaultLocationCode);
-        const before = yield* read(input.userId);
-        const repCode = input.repCode === undefined ? before.repCode : input.repCode;
-        // A code since retired stays with whoever has it until an admin picks another.
-        if (repCode !== before.repCode) yield* checkCode("repCode", "rep", repCode);
-        const hours = input.accessHours;
-        const sameHours =
-          (hours === null && before.accessHours === null) ||
-          (hours !== null &&
-            before.accessHours !== null &&
-            hours.from === before.accessHours.from &&
-            hours.until === before.accessHours.until);
-        if (input.userId === actorId && hours !== null && !sameHours) {
-          return yield* invalid("You can't restrict your own access hours. Ask another admin.");
-        }
-        yield* sql`
+    const set = Effect.fn("PreferencesRepo.set")(function* (
+      actorId: string,
+      input: SetStaffPreferencesInput,
+    ) {
+      yield* requireUser(input.userId);
+      yield* checkCode("defaultLocationCode", "location", input.defaultLocationCode);
+      const before = yield* read(input.userId);
+      const repCode = input.repCode === undefined ? before.repCode : input.repCode;
+      // A code since retired stays with whoever has it until an admin picks another.
+      if (repCode !== before.repCode) yield* checkCode("repCode", "rep", repCode);
+      const hours = input.accessHours;
+      const sameHours =
+        hours?.from === before.accessHours?.from && hours?.until === before.accessHours?.until;
+      if (input.userId === actorId && hours !== null && !sameHours) {
+        return yield* invalid("You can't restrict your own access hours. Ask another admin.");
+      }
+      yield* sql`
             INSERT INTO staff_preferences (user_id, default_location_code, rep_code,
                                            print_immediately, list_page_size, access_from,
                                            access_until, order_desk, updated_by)
@@ -143,36 +126,29 @@ export class PreferencesRepo extends Context.Service<PreferencesRepo>()("rl-one/
                   order_desk = EXCLUDED.order_desk,
                   updated_by = EXCLUDED.updated_by,
                   updated_at = now()
-          `.pipe(Effect.orDie);
-        return yield* read(input.userId);
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+          `;
+      return yield* read(input.userId);
+    }, atomic(sql));
 
-    /**
-     * Sets the panels of one of the user's own dashboards, in order (duplicates dropped);
-     * null forgets it, so it shows the role's default.
-     */
-    const setDashboard = Effect.fn("PreferencesRepo.setDashboard")(
-      function* (userId: string, dashboard: DashboardId, panels: ReadonlyArray<string> | null) {
-        const before = yield* read(userId);
-        // Only the dashboards change: `updated_by` stays the admin who set the rest.
-        const others = before.dashboards.filter((d) => d.dashboard !== dashboard);
-        const next =
-          panels === null ? others : [...others, { dashboard, panels: [...new Set(panels)] }];
-        yield* sql`
+    /** Null forgets the dashboard, so it shows the role's default. */
+    const setDashboard = Effect.fn("PreferencesRepo.setDashboard")(function* (
+      userId: string,
+      dashboard: DashboardId,
+      panels: ReadonlyArray<string> | null,
+    ) {
+      const before = yield* read(userId);
+      // Only the dashboards change: `updated_by` stays the admin who set the rest.
+      const others = before.dashboards.filter((d) => d.dashboard !== dashboard);
+      const next =
+        panels === null ? others : [...others, { dashboard, panels: [...new Set(panels)] }];
+      yield* sql`
             INSERT INTO staff_preferences (user_id, dashboards, updated_by)
             VALUES (${userId}, ${JSON.stringify(next)}::jsonb, ${userId})
             ON CONFLICT (user_id) DO UPDATE SET dashboards = EXCLUDED.dashboards
-          `.pipe(Effect.orDie);
-        return yield* read(userId);
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+          `;
+      return yield* read(userId);
+    }, atomic(sql));
 
-    /** Turns compact view on or off for the user. */
     const setCompactView = Effect.fn("PreferencesRepo.setCompactView")(function* (
       userId: string,
       compact: boolean,
@@ -187,7 +163,8 @@ export class PreferencesRepo extends Context.Service<PreferencesRepo>()("rl-one/
     });
 
     return {
-      get /** The signed-in user's own: the defaults when none are kept. */,
+      get,
+      /** The signed-in user's own: the defaults when none are kept. */
       mine: read,
       set,
       setDashboard,

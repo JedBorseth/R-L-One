@@ -16,6 +16,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import { JOB_BOARD_JSON } from "../production/jobBoardSql.ts";
 import { IN_HOUSE } from "../production/outworkSql.ts";
 import {
@@ -27,56 +28,43 @@ import {
 import { shippedOut } from "../production/shippedOut.ts";
 import { actorId } from "../shared/Actor.ts";
 import { invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 import { FloorRepo } from "./FloorRepo.ts";
+import {
+  machineSwitch,
+  NOT_MACHINES,
+  nameOf,
+  sentFromColumns,
+  sentFromJoins,
+} from "./machineSwitch.ts";
 
-/** Steps that are not a machine: issuing material and booking to stock. */
-const NOT_MACHINES = "('ISM', 'BTS')";
-
-/** How far ahead the Forklift screen looks for what is next on a line. */
 const UPCOMING_DAYS = 14;
 
-/** How many steps the Forklift screen lists as next on each line. */
 const NEXT_PER_LINE = 5;
 
-const name = (alias: string) => `coalesce(nullif(${alias}.name, ''), ${alias}.email)`;
-
-/** Select list for a sheet request `r` as a `SheetRequest`. */
 const REQUEST_SQL = `
-  SELECT r.id, r.kind, r.machine_code AS "machineCode", m.description AS "machineDescription",
-         o.machine_code AS "stepMachineCode", r.job_operation_id AS "operationId",
-         r.wo_no AS "woNo", c.name AS "customerName", p.part_no AS "partNo",
-         CASE WHEN w.wo_no IS NOT NULL THEN
-           coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
-         END AS description,
+  SELECT r.id, r.kind, ${sentFromColumns("r")},
          CASE WHEN s.id IS NULL THEN '{}'::integer[] ELSE item_flag_ids(s.id) END AS "flagIds",
          r.quantity::float8 AS quantity, r.sheet_width_16ths AS "sheetWidth16ths",
          r.sheet_length_16ths AS "sheetLength16ths", r.grade, r.flute_code AS "fluteCode",
          r.from_machine_code AS "fromMachineCode", r.status,
-         coalesce(${name("ru")}, '') AS "requestedByName", r.requested_at AS "requestedAt",
+         coalesce(${nameOf("ru")}, '') AS "requestedByName", r.requested_at AS "requestedAt",
          r.needed_at AS "neededAt",
-         ${name("tu")} AS "takenByName", r.taken_at AS "takenAt",
-         ${name("du")} AS "deliveredByName", r.delivered_at AS "deliveredAt",
-         ${name("cu")} AS "cancelledByName", r.cancelled_at AS "cancelledAt"
+         ${nameOf("tu")} AS "takenByName", r.taken_at AS "takenAt",
+         ${nameOf("du")} AS "deliveredByName", r.delivered_at AS "deliveredAt",
+         ${nameOf("cu")} AS "cancelledByName", r.cancelled_at AS "cancelledAt"
   FROM sheet_requests r
-  JOIN machines m ON m.code = r.machine_code
-  LEFT JOIN job_operations o ON o.id = r.job_operation_id
-  LEFT JOIN works_orders w ON w.wo_no = r.wo_no
-  LEFT JOIN parts p ON p.id = w.part_id
-  LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
+  ${sentFromJoins("r")}
   LEFT JOIN specs s ON s.id = v.spec_id
-  LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
-  LEFT JOIN sales_orders so ON so.order_no = l.order_no
-  LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)
   LEFT JOIN auth_user ru ON ru.id = r.requested_by
   LEFT JOIN auth_user tu ON tu.id = r.taken_by
   LEFT JOIN auth_user du ON du.id = r.delivered_by
   LEFT JOIN auth_user cu ON cu.id = r.cancelled_by`;
 
 /**
- * When the board job `w` still has on order is expected, as Purchasing › Expected deliveries
- * has it: the ETA the office set, else the line's due date. The board lines are those the
- * job's board status counts (`OPEN_BOARD_LINES`), with something still to come.
+ * When the board job `w` still has on order is expected, as Purchasing › Expected deliveries has
+ * it.
  */
 const BOARD_ETA_JSON = `(
   SELECT json_build_object('etaOn', coalesce(be.eta_on, bl.due_on)::text,
@@ -101,7 +89,6 @@ const FROM_MACHINE = `(
     AND fo.machine_code NOT IN ${NOT_MACHINES}
   ORDER BY fo.seq DESC LIMIT 1)`;
 
-/** Select list for an operation `o` of job `w` (`WORKS_ORDER_JOINS`) as a `ForkliftJob`. */
 const JOB_COLUMNS = `
   o.id AS "operationId", o.wo_no AS "woNo", o.seq, o.machine_code AS "machineCode",
   o.planned_on::text AS "plannedOn", o.sequence_on_day AS "sequenceOnDay",
@@ -122,9 +109,8 @@ const RawJob = Schema.Struct({
   ...ForkliftJob.fields,
   sheetsNeeded: Schema.optionalKey(Schema.NullOr(Schema.Int)),
 });
-const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(RawJob));
+const readJobs = rowsAs(RawJob);
 const readRequests = rowsAs(SheetRequest);
-const readMachines = rowsAs(SheetRequestMachine);
 const readLines = rowsOf({ code: Schema.String, description: Schema.String, on: Schema.Boolean });
 const readTimers = rowsOf({
   line: Schema.String,
@@ -135,17 +121,10 @@ const readTimers = rowsOf({
   operatorName: Schema.String,
 });
 const readNext = rowsOf({ line: Schema.String, operationId: Schema.Int });
-const readState = rowsOf({
-  id: Schema.Int,
-  status: Schema.String,
-  machineCode: Schema.String,
-  woNo: Schema.NullOr(Schema.Int),
-});
 
 /**
- * Sheets for what is left to run on a step, from the job's sheets: a guide, as good as the
- * counts booked. Null for a later step (it needs the work of the machine before) and a job with
- * no board.
+ * A guide, as good as the counts booked. Null for a later step (it needs the work of the machine
+ * before) and a job with no board.
  */
 const withSheetsNeeded = (row: typeof RawJob.Type): ForkliftJob => {
   const { board, plannedQty, remainingQty, fromMachineCode } = row;
@@ -159,29 +138,30 @@ const withSheetsNeeded = (row: typeof RawJob.Type): ForkliftJob => {
   return new ForkliftJob({ ...row, ...size, sheetsNeeded });
 };
 
-/**
- * Sheet requests (domain SheetRequest.ts): operators ask the forklift from the machine's
- * tablet, drivers take and deliver on the Forklift screen, and managers turn it on line by line.
- */
+/** Sheets and pallets asked of the forklift from the machines' tablets (domain SheetRequest.ts). */
 export class SheetRequests extends Context.Service<SheetRequests>()("rl-one/floor/SheetRequests", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const floor = yield* FloorRepo;
 
-    const requests = (where: ReturnType<typeof sql.and>) =>
+    const { isOn, machines, setOn } = machineSwitch(
+      sql,
+      floor,
+      "sheet_request_machines",
+      SheetRequestMachine,
+    );
+
+    const requests = (where: Statement.Fragment) =>
       sql`
           ${sql.literal(REQUEST_SQL)}
           WHERE ${where}
           ORDER BY r.requested_at DESC, r.id DESC
         `.pipe(readRequests);
 
-    const one = Effect.fn("SheetRequests.one")(function* (id: number) {
-      const [row] = yield* requests(sql.and([sql`r.id = ${id}`]));
-      if (!row) return yield* notFound("SheetRequest", id);
-      return row;
-    });
+    const one = (id: number) =>
+      requests(sql`r.id = ${id}`).pipe(oneOr(notFound("SheetRequest", id)));
 
-    const jobs = (where: ReturnType<typeof sql.and>) =>
+    const jobs = (where: Statement.Fragment) =>
       sql`
           SELECT ${sql.literal(JOB_COLUMNS)}
           FROM job_operations o
@@ -189,15 +169,8 @@ export class SheetRequests extends Context.Service<SheetRequests>()("rl-one/floo
           ${sql.literal(WORKS_ORDER_JOINS)}
           WHERE ${where}
         `.pipe(
-        Effect.flatMap(decodeJobs),
+        readJobs,
         Effect.map((rows) => rows.map(withSheetsNeeded)),
-        Effect.orDie,
-      );
-
-    const isOn = (code: string) =>
-      sql`SELECT 1 AS one FROM sheet_request_machines WHERE machine_code = ${code}`.pipe(
-        Effect.map((rows) => rows.length > 0),
-        Effect.orDie,
       );
 
     const forMachine = Effect.fn("SheetRequests.forMachine")(function* (machineCode: string) {
@@ -207,11 +180,9 @@ export class SheetRequests extends Context.Service<SheetRequests>()("rl-one/floo
         [
           isOn(line.code),
           requests(
-            sql.and([
-              sql`r.machine_code = ${line.code}`,
-              sql`(r.status IN ('requested', 'on_the_way')
+            sql`r.machine_code = ${line.code}
+                AND (r.status IN ('requested', 'on_the_way')
                      OR (r.requested_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date = ${today}::date)`,
-            ]),
           ),
         ],
         { concurrency: "unbounded" },
@@ -230,34 +201,32 @@ export class SheetRequests extends Context.Service<SheetRequests>()("rl-one/floo
       }
       let job: ForkliftJob | null = null;
       if (input.operationId !== undefined) {
-        const [found] = yield* jobs(sql.and([sql`o.id = ${input.operationId}`]));
-        if (!found) {
-          return yield* notFound("JobOperation", input.operationId);
+        const { operationId } = input;
+        job = yield* jobs(sql`o.id = ${operationId}`).pipe(
+          oneOr(notFound("JobOperation", operationId)),
+        );
+        const { machineCode, woNo } = job;
+        if (!line.machines.some((m) => m.code === machineCode)) {
+          return yield* refuse(`job ${woNo} does not run on ${line.code}`);
         }
-        if (!line.machines.some((m) => m.code === found.machineCode)) {
-          return yield* refuse(`job ${found.woNo} does not run on ${line.code}`);
-        }
-        job = found;
       }
       const kind =
         input.what !== "load" ? input.what : job?.fromMachineCode != null ? "work" : "sheets";
       const userId = yield* actorId;
-      const created = yield* sql
-        .withTransaction(
-          Effect.gen(function* () {
-            // One waiting request of a kind per step (or per machine, with no job): a second
-            // tap is refused until a driver has it. Then another load can be asked for.
-            yield* sql`SELECT pg_advisory_xact_lock(hashtext('sheet_requests'), ${input.operationId ?? 0}::int)`;
-            const waiting = yield* sql`
+      const created = yield* Effect.gen(function* () {
+        // One waiting request of a kind per step (or per machine, with no job): a second
+        // tap is refused until a driver has it. Then another load can be asked for.
+        yield* sql`SELECT pg_advisory_xact_lock(hashtext('sheet_requests'), ${input.operationId ?? 0}::int)`;
+        const waiting = yield* sql`
                 SELECT id FROM sheet_requests
                 WHERE machine_code = ${line.code} AND kind = ${kind} AND status = 'requested'
                   AND job_operation_id IS NOT DISTINCT FROM ${input.operationId ?? null}
               `;
-            if (waiting.length > 0) return null;
-            const quantity =
-              kind === "sheets" ? job?.sheetsNeeded : kind === "work" ? job?.remainingQty : null;
-            const board = kind === "sheets" ? (job?.board ?? null) : null;
-            const [row] = yield* sql<{ id: number }>`
+        if (waiting.length > 0) return null;
+        const quantity =
+          kind === "sheets" ? job?.sheetsNeeded : kind === "work" ? job?.remainingQty : null;
+        const board = kind === "sheets" ? (job?.board ?? null) : null;
+        const [row] = yield* sql<{ id: number }>`
                 INSERT INTO sheet_requests ${sql.insert({
                   kind,
                   machine_code: line.code,
@@ -273,15 +242,13 @@ export class SheetRequests extends Context.Service<SheetRequests>()("rl-one/floo
                 })}
                 RETURNING id
               `;
-            yield* sql`
+        yield* sql`
                 UPDATE sheet_requests
                 SET needed_at = requested_at + make_interval(mins => ${input.inMinutes})
                 WHERE id = ${row!.id}
               `;
-            return row!.id;
-          }),
-        )
-        .pipe(Effect.orDie);
+        return row!.id;
+      }).pipe(atomic(sql));
       if (created === null) {
         return yield* refuse(
           job === null
@@ -292,40 +259,33 @@ export class SheetRequests extends Context.Service<SheetRequests>()("rl-one/floo
       return yield* one(created);
     });
 
-    /** Moves a request on, refusing a move its status does not allow. */
     const move = (
       id: number,
       from: ReadonlyArray<string>,
-      set: (userId: string) => Effect.Effect<unknown, unknown>,
+      set: (userId: string) => Statement.Fragment,
       doing: string,
     ) =>
       Effect.gen(function* () {
         const userId = yield* actorId;
-        const [row] = yield* sql`
-            SELECT id, status, machine_code AS "machineCode", wo_no AS "woNo"
-            FROM sheet_requests WHERE id = ${id} FOR UPDATE
-          `.pipe(readState);
-        if (!row) return yield* notFound("SheetRequest", id);
-        if (!from.includes(row.status)) {
+        const { status } = yield* sql<{ status: string }>`
+            SELECT status FROM sheet_requests WHERE id = ${id} FOR UPDATE
+          `.pipe(oneOr(notFound("SheetRequest", id)));
+        if (!from.includes(status)) {
           return yield* invalidState(
             "SheetRequest",
             id,
-            `the request is ${row.status.replace(/_/g, " ")}, so it cannot be ${doing}`,
+            `the request is ${status.replace(/_/g, " ")}, so it cannot be ${doing}`,
           );
         }
-        yield* set(userId).pipe(Effect.orDie);
+        yield* sql`UPDATE sheet_requests SET ${set(userId)} WHERE id = ${id}`;
         return yield* one(id);
-      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+      }).pipe(atomic(sql));
 
     const cancel = (id: number) =>
       move(
         id,
         ["requested", "on_the_way"],
-        (userId) => sql`
-            UPDATE sheet_requests
-            SET status = 'cancelled', cancelled_by = ${userId}, cancelled_at = now()
-            WHERE id = ${id}
-          `,
+        (userId) => sql`status = 'cancelled', cancelled_by = ${userId}, cancelled_at = now()`,
         "cancelled",
       );
 
@@ -333,11 +293,7 @@ export class SheetRequests extends Context.Service<SheetRequests>()("rl-one/floo
       move(
         id,
         ["requested"],
-        (userId) => sql`
-            UPDATE sheet_requests
-            SET status = 'on_the_way', taken_by = ${userId}, taken_at = now()
-            WHERE id = ${id}
-          `,
+        (userId) => sql`status = 'on_the_way', taken_by = ${userId}, taken_at = now()`,
         "taken",
       );
 
@@ -347,11 +303,8 @@ export class SheetRequests extends Context.Service<SheetRequests>()("rl-one/floo
         id,
         ["requested", "on_the_way"],
         (userId) => sql`
-            UPDATE sheet_requests
-            SET status = 'delivered', delivered_by = ${userId}, delivered_at = now(),
-                taken_by = coalesce(taken_by, ${userId}), taken_at = coalesce(taken_at, now())
-            WHERE id = ${id}
-          `,
+          status = 'delivered', delivered_by = ${userId}, delivered_at = now(),
+          taken_by = coalesce(taken_by, ${userId}), taken_at = coalesce(taken_at, now())`,
         "delivered",
       );
 
@@ -405,43 +358,32 @@ export class SheetRequests extends Context.Service<SheetRequests>()("rl-one/floo
               WHERE x.n <= ${NEXT_PER_LINE}
               ORDER BY x.line, x.n
             `.pipe(readNext),
-          requests(
-            sql.and([
-              // Board or work for a step that is done, or a job that was cancelled, is not
-              // wanted any more; its pallets and scrap still have to go.
-              sql`((r.status IN ('requested', 'on_the_way')
-                      AND (r.kind NOT IN ('sheets', 'work') OR r.wo_no IS NULL
-                           OR (w.status IN ('open', 'in_progress') AND o.completed_at IS NULL)))
-                     OR coalesce(r.delivered_at, r.cancelled_at) > now() - interval '2 hours')`,
-            ]),
-          ),
+          // Board or work for a step that is done, or a job that was cancelled, is not wanted
+          // any more; its pallets and scrap still have to go.
+          requests(sql`
+            (r.status IN ('requested', 'on_the_way')
+             AND (r.kind NOT IN ('sheets', 'work') OR r.wo_no IS NULL
+                  OR (w.status IN ('open', 'in_progress') AND o.completed_at IS NULL)))
+            OR coalesce(r.delivered_at, r.cancelled_at) > now() - interval '2 hours'`),
         ],
         { concurrency: "unbounded" },
       );
       const ids = [
         ...new Set([...timers.map((t) => t.operationId), ...nextIds.map((n) => n.operationId)]),
       ];
-      const found = ids.length === 0 ? [] : yield* jobs(sql.and([sql`o.id IN ${sql.in(ids)}`]));
+      const found = ids.length === 0 ? [] : yield* jobs(sql`o.id IN ${sql.in(ids)}`);
       const byId = new Map(found.map((j) => [j.operationId, j]));
-      const machines = lines.flatMap((line) => {
-        const running = timers.flatMap((t) => {
-          const job = byId.get(t.operationId);
-          return t.line === line.code && job
-            ? [
-                {
-                  kind: t.kind,
-                  startedAt: t.startedAt,
-                  paused: t.paused,
-                  operatorName: t.operatorName,
-                  job,
-                },
-              ]
-            : [];
+      const withJobs = <T extends { line: string; operationId: number }>(
+        rows: ReadonlyArray<T>,
+        code: string,
+      ) =>
+        rows.flatMap(({ line, operationId, ...row }) => {
+          const job = byId.get(operationId);
+          return line === code && job ? [{ ...row, job }] : [];
         });
-        const next = nextIds.flatMap((n) => {
-          const job = byId.get(n.operationId);
-          return n.line === line.code && job ? [job] : [];
-        });
+      const shown = lines.flatMap((line) => {
+        const running = withJobs(timers, line.code);
+        const next = withJobs(nextIds, line.code).map((n) => n.job);
         if (!line.on && running.length === 0 && next.length === 0) return [];
         return [
           new ForkliftMachine({
@@ -453,33 +395,7 @@ export class SheetRequests extends Context.Service<SheetRequests>()("rl-one/floo
           }),
         ];
       });
-      return new ForkliftBoard({ today, requests: open, machines });
-    });
-
-    const machines = sql`
-        SELECT m.code AS "machineCode", m.description, sm.machine_code IS NOT NULL AS "on",
-               sm.turned_on_at AS "turnedOnAt", ${sql.literal(name("u"))} AS "turnedOnByName"
-        FROM machines m
-        LEFT JOIN sheet_request_machines sm ON sm.machine_code = m.code
-        LEFT JOIN auth_user u ON u.id = sm.turned_on_by
-        WHERE m.active AND m.code = coalesce(m.planning_resource_code, m.code)
-          AND m.code NOT IN ${sql.literal(NOT_MACHINES)}
-        ORDER BY m.planning_seq NULLS LAST, m.code
-      `.pipe(readMachines);
-
-    const setOn = Effect.fn("SheetRequests.setOn")(function* (machineCode: string, on: boolean) {
-      const line = yield* floor.line(machineCode);
-      const userId = yield* actorId;
-      yield* (
-        on
-          ? sql`
-                INSERT INTO sheet_request_machines (machine_code, turned_on_by)
-                VALUES (${line.code}, ${userId})
-                ON CONFLICT (machine_code) DO NOTHING
-              `
-          : sql`DELETE FROM sheet_request_machines WHERE machine_code = ${line.code}`
-      ).pipe(Effect.orDie);
-      return yield* machines;
+      return new ForkliftBoard({ today, requests: open, machines: shown });
     });
 
     return {
@@ -490,7 +406,8 @@ export class SheetRequests extends Context.Service<SheetRequests>()("rl-one/floo
       deliver,
       board,
       machines,
-      setOn,
+      setOn: (machineCode: string, on: boolean) =>
+        setOn(machineCode, on).pipe(Effect.andThen(machines)),
     };
   }),
 }) {

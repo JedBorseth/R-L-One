@@ -23,66 +23,63 @@ const stockJob = (quantity = 1000, dueOn = "2034-05-01") =>
         operatorCode,
         completeOperation: false,
       });
-    return { client: rpc, customerCode, machine, partId, job, book };
+    return { customerCode, machine, partId, job, book };
   });
 
 suite("production list, stock jobs and stock receipts", (it) => {
   it("values a stock job's stock at the item's cost", function* () {
-    const { client, job, book } = yield* stockJob(1000);
+    const { job, book } = yield* stockJob(1000);
     yield* book(1000);
-    const receipt = yield* client.bookToStock({ woNo: job.woNo, quantity: 1000 });
+    const receipt = yield* rpc.bookToStock({ woNo: job.woNo, quantity: 1000 });
     // 1000 per thousand at the 1000 break.
     expect(receipt.unitCost).toBe(1);
 
     // Below the smallest break, the smallest break's cost.
     const small = yield* stockJob(300);
     yield* small.book(300);
-    const smallReceipt = yield* small.client.bookToStock({ woNo: small.job.woNo, quantity: 300 });
+    const smallReceipt = yield* rpc.bookToStock({ woNo: small.job.woNo, quantity: 300 });
     expect(smallReceipt.unitCost).toBe(1.3);
   });
 
   it("searches, filters and pages jobs on the server", function* () {
     const first = yield* stockJob(1000, "2034-06-01");
-    const { client, customerCode } = first;
-    const second = yield* client.createStockWorksOrder({
+    const { customerCode } = first;
+    const second = yield* rpc.createStockWorksOrder({
       partId: first.partId,
       quantity: 500,
       dueOn: day("2034-06-02"),
     });
 
-    const byCustomer = yield* client.listWorksOrders({ search: customerCode.toLowerCase() });
+    const byCustomer = yield* rpc.listWorksOrders({ search: customerCode.toLowerCase() });
     expect(byCustomer.map((w) => w.woNo)).toEqual([first.job.woNo, second.woNo]);
     // Another test file's job number can hold this one's digits (30510401 for 10401).
-    const byJob = yield* client.listWorksOrders({ search: String(second.woNo) });
+    const byJob = yield* rpc.listWorksOrders({ search: String(second.woNo) });
     expect(byJob.map((w) => w.woNo)).toContain(second.woNo);
     expect(byJob.map((w) => w.woNo)).not.toContain(first.job.woNo);
     expect(byJob.every((w) => String(w.woNo).includes(String(second.woNo)))).toBe(true);
     // A wildcard in the search is taken literally.
-    expect(yield* client.listWorksOrders({ search: `${customerCode}%` })).toEqual([]);
+    expect(yield* rpc.listWorksOrders({ search: `${customerCode}%` })).toEqual([]);
 
-    const newest = yield* client.listWorksOrders({ search: customerCode, newestFirst: true });
+    const newest = yield* rpc.listWorksOrders({ search: customerCode, newestFirst: true });
     expect(newest.map((w) => w.woNo)).toEqual([second.woNo, first.job.woNo]);
-    const page2 = yield* client.listWorksOrders({ search: customerCode, limit: 1, offset: 1 });
+    const page2 = yield* rpc.listWorksOrders({ search: customerCode, limit: 1, offset: 1 });
     expect(page2.map((w) => w.woNo)).toEqual([second.woNo]);
-    const outstanding = yield* client.listWorksOrders({
-      search: customerCode,
-      outstandingOnly: true,
-    });
+    const outstanding = yield* rpc.listWorksOrders({ search: customerCode, outstandingOnly: true });
     expect(outstanding).toHaveLength(2);
-    yield* client.cancelWorksOrder({ woNo: second.woNo });
-    const stillOutstanding = yield* client.listWorksOrders({
+    yield* rpc.cancelWorksOrder({ woNo: second.woNo });
+    const stillOutstanding = yield* rpc.listWorksOrders({
       search: customerCode,
       outstandingOnly: true,
     });
     expect(stillOutstanding.map((w) => w.woNo)).toEqual([first.job.woNo]);
-    const cancelled = yield* client.listWorksOrders({ search: customerCode, status: "cancelled" });
+    const cancelled = yield* rpc.listWorksOrders({ search: customerCode, status: "cancelled" });
     expect(cancelled.map((w) => w.woNo)).toEqual([second.woNo]);
   });
 
   it("lists jobs with finished goods to book to stock, and counts them", function* () {
-    const { client, customerCode, job, book } = yield* stockJob(1000);
+    const { customerCode, job, book } = yield* stockJob(1000);
     const toBook = () =>
-      client
+      rpc
         .listWorksOrders({ search: customerCode, toBookToStock: true })
         .pipe(Effect.map((rows) => rows.map((w) => w.woNo)));
     expect(yield* toBook()).toEqual([]);
@@ -101,19 +98,19 @@ suite("production list, stock jobs and stock receipts", (it) => {
 
     yield* book(600);
     expect(yield* toBook()).toEqual([job.woNo]);
-    const [listed] = yield* client.listWorksOrders({ search: customerCode });
+    const [listed] = yield* rpc.listWorksOrders({ search: customerCode });
     expect(listed).toMatchObject({ madeQty: 600, bookedToStockQty: 0 });
 
-    yield* client.bookToStock({ woNo: job.woNo, quantity: 600 });
+    yield* rpc.bookToStock({ woNo: job.woNo, quantity: 600 });
     expect(yield* toBook()).toEqual([]);
 
     // Completed with nothing more made: nothing waits.
-    yield* client.completeWorksOrder({ woNo: job.woNo, reason: "ZZ test" });
+    yield* rpc.completeWorksOrder({ woNo: job.woNo, reason: "ZZ test" });
     expect(yield* toBook()).toEqual([]);
   });
 
   it("lists only the jobs that can still be booked to stock", function* () {
-    const { client, customerCode, partId } = yield* stockJob();
+    const { customerCode, partId } = yield* stockJob();
     const orderNo = yield* (yield* Sequences).next("sales_order");
     yield* sql`INSERT INTO sales_orders (order_no, customer_code)
                  VALUES (${orderNo}, ${customerCode})`;
@@ -126,7 +123,7 @@ suite("production list, stock jobs and stock receipts", (it) => {
       inStock?: number;
     }) =>
       Effect.gen(function* () {
-        const { woNo } = yield* client.createStockWorksOrder({
+        const { woNo } = yield* rpc.createStockWorksOrder({
           partId,
           quantity: 1000,
           dueOn: day("2034-07-01"),
@@ -189,11 +186,11 @@ suite("production list, stock jobs and stock receipts", (it) => {
     yield* sql`UPDATE works_orders SET created_by = ${IMPORT_USER.id}
                  WHERE wo_no = ${broughtOver}`;
 
-    const toBook = client
+    const toBook = rpc
       .listWorksOrders({ search: customerCode, toBookToStock: true })
       .pipe(Effect.map((rows) => rows.map((w) => w.woNo)));
     expect(yield* toBook).toEqual(waiting);
-    const paged = yield* client.pageWorksOrders({
+    const paged = yield* rpc.pageWorksOrders({
       search: customerCode,
       toBookToStock: true,
       status: "complete",
@@ -207,8 +204,8 @@ suite("production list, stock jobs and stock receipts", (it) => {
   }, 20_000); // Sixteen jobs one after another take most of the usual 5 seconds on a busy machine.
 
   it("keeps the reason stock went in beyond what was made", function* () {
-    const { client, job } = yield* stockJob(500);
-    const receipt = yield* client.bookToStock({
+    const { job } = yield* stockJob(500);
+    const receipt = yield* rpc.bookToStock({
       woNo: job.woNo,
       quantity: 500,
       reason: "  Counted on the floor  ",
@@ -217,15 +214,15 @@ suite("production list, stock jobs and stock receipts", (it) => {
   });
 
   it("reverses a receipt whose pallets are untouched", function* () {
-    const { client, job, book } = yield* stockJob(1000);
+    const { job, book } = yield* stockJob(1000);
     yield* book(500);
-    const receipt = yield* client.bookToStock({
+    const receipt = yield* rpc.bookToStock({
       woNo: job.woNo,
       quantity: 500,
       pallets: [{ quantity: 300 }, { quantity: 200 }],
     });
 
-    const reversal = yield* client.reverseJobReceipt({
+    const reversal = yield* rpc.reverseJobReceipt({
       receiptId: receipt.id,
       reason: "Booked to the wrong job",
     });
@@ -236,7 +233,7 @@ suite("production list, stock jobs and stock receipts", (it) => {
       reason: "Booked to the wrong job",
       palletIds: [],
     });
-    const current = yield* client.getWorksOrder({ woNo: job.woNo });
+    const current = yield* rpc.getWorksOrder({ woNo: job.woNo });
     expect(current.bookedToStockQty).toBe(0);
     expect(current.receipts.find((r) => r.id === receipt.id)?.reversed).toBe(true);
     expect(current.pallets.map((p) => [p.producedQty, p.quantity])).toEqual([
@@ -256,22 +253,22 @@ suite("production list, stock jobs and stock receipts", (it) => {
     expect(movements[2]!.reference).toBe(`WO ${job.woNo} receipt ${receipt.id} reversed`);
 
     // Once only, and never the reversal itself.
-    yield* client
+    yield* rpc
       .reverseJobReceipt({ receiptId: receipt.id, reason: "Again" })
       .pipe(refusedAs("InvalidState", { message: "the receipt is already reversed" }));
-    yield* client
+    yield* rpc
       .reverseJobReceipt({ receiptId: reversal.id, reason: "Again" })
       .pipe(refusedAs("InvalidState"));
-    yield* client
+    yield* rpc
       .reverseJobReceipt({ receiptId: 2_000_000_000, reason: "Nothing" })
       .pipe(refusedAs("NotFound"));
   });
 
   it("refuses to reverse a receipt once its pallets have been touched", function* () {
     const ledger = yield* StockLedger;
-    const { client, job, book } = yield* stockJob(1000);
+    const { job, book } = yield* stockJob(1000);
     yield* book(500);
-    const receipt = yield* client.bookToStock({
+    const receipt = yield* rpc.bookToStock({
       woNo: job.woNo,
       quantity: 500,
       pallets: [{ quantity: 300 }, { quantity: 200 }],
@@ -283,21 +280,21 @@ suite("production list, stock jobs and stock receipts", (it) => {
       quantity: 10,
       reference: zz("ADJ"),
     });
-    yield* client
+    yield* rpc
       .reverseJobReceipt({ receiptId: receipt.id, reason: "Wrong job" })
       .pipe(refusedAs("InvalidState", `pallet ${receipt.palletIds[1]} has been moved`));
-    const unchanged = yield* client.getWorksOrder({ woNo: job.woNo });
+    const unchanged = yield* rpc.getWorksOrder({ woNo: job.woNo });
     expect(unchanged.bookedToStockQty).toBe(500);
   });
 
   it("refuses list figures and reversals to staff without the permission", function* () {
-    const { client, job } = yield* stockJob(500);
-    const receipt = yield* client.bookToStock({ woNo: job.woNo, quantity: 500, reason: "Test" });
-    const counts = yield* client
+    const { job } = yield* stockJob(500);
+    const receipt = yield* rpc.bookToStock({ woNo: job.woNo, quantity: 500, reason: "Test" });
+    const counts = yield* rpc
       .worksOrderCounts({ asOf: day("2034-04-28") })
       .pipe(asRoles(["shopfloor"]));
     expect(counts.open).toBeGreaterThan(0);
-    yield* client
+    yield* rpc
       .reverseJobReceipt({ receiptId: receipt.id, reason: "No" })
       .pipe(asRoles(["readonly"]), refusedAs("Forbidden", { permission: "production.book" }));
   });

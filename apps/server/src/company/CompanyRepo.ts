@@ -2,14 +2,17 @@ import { CompanySettings, type UpdateCompanySettingsPayload } from "@rl-one/doma
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { invalid } from "../shared/refusals.ts";
+import { atomic, rowsAs } from "../shared/rows.ts";
 
-const decodeSettings = Schema.decodeUnknownEffect(Schema.Array(CompanySettings));
+/** RL Packaging's own details for printed documents: one row (migration 20261221000000). */
+export class CompanyRepo extends Context.Service<CompanyRepo>()("rl-one/company/CompanyRepo", {
+  make: Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
 
-const SELECT = `
+    const get = sql`
   SELECT name, address_lines AS "addressLines", city, region, postcode, country, phone, email,
          tax_registrations AS "taxRegistrations",
          payment_instructions AS "paymentInstructions",
@@ -20,38 +23,31 @@ const SELECT = `
          ink_count_days AS "inkCountDays",
          prepay_orders_default AS "prepayOrdersDefault",
          updated_at AS "updatedAt"
-  FROM company_settings WHERE id`;
-
-/** RL Packaging's own details for printed documents: one row (migration 20261221000000). */
-export class CompanyRepo extends Context.Service<CompanyRepo>()("rl-one/company/CompanyRepo", {
-  make: Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-
-    const get = sql`${sql.literal(SELECT)}`.pipe(
-      Effect.flatMap(decodeSettings),
+  FROM company_settings WHERE id`.pipe(
+      rowsAs(CompanySettings),
       Effect.map((rows) => rows[0]!),
-      Effect.orDie,
       Effect.withSpan("CompanyRepo.get"),
     );
 
-    const update = Effect.fn("CompanyRepo.update")(
-      function* (changes: UpdateCompanySettingsPayload) {
-        yield* sql`SELECT 1 FROM company_settings FOR UPDATE`;
-        const input = { ...(yield* get), ...changes };
-        const name = input.name.trim();
-        if (name === "") {
-          return yield* invalid("The company needs a name");
-        }
-        const names = input.taxRegistrations.map((r) => r.name.trim().toUpperCase());
-        if (new Set(names).size !== names.length) {
-          return yield* invalid("Each tax registration needs its own name");
-        }
-        const registrations = input.taxRegistrations.map((r) => ({
-          name: r.name.trim(),
-          number: r.number.trim(),
-        }));
-        const updatedBy = yield* actorId;
-        yield* sql`
+    const update = Effect.fn("CompanyRepo.update")(function* (
+      changes: UpdateCompanySettingsPayload,
+    ) {
+      yield* sql`SELECT 1 FROM company_settings FOR UPDATE`;
+      const input = { ...(yield* get), ...changes };
+      const name = input.name.trim();
+      if (name === "") {
+        return yield* invalid("The company needs a name");
+      }
+      const names = input.taxRegistrations.map((r) => r.name.trim().toUpperCase());
+      if (new Set(names).size !== names.length) {
+        return yield* invalid("Each tax registration needs its own name");
+      }
+      const registrations = input.taxRegistrations.map((r) => ({
+        name: r.name.trim(),
+        number: r.number.trim(),
+      }));
+      const updatedBy = yield* actorId;
+      yield* sql`
             UPDATE company_settings SET
               name = ${name},
               address_lines = ${input.addressLines.map((l) => l.trim()).filter((l) => l !== "")},
@@ -69,11 +65,8 @@ export class CompanyRepo extends Context.Service<CompanyRepo>()("rl-one/company/
               prepay_orders_default = ${input.prepayOrdersDefault},
               updated_at = now(), updated_by = ${updatedBy}
           `;
-        return yield* get;
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+      return yield* get;
+    }, atomic(sql));
 
     return { get, update };
   }),

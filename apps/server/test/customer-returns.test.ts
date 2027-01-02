@@ -494,8 +494,6 @@ suite("customer returns", (it) => {
     const invoiceLineId = invoice.lines.find((l) => l.partId === d.partId)!.id;
     return {
       ...d,
-      invoices: rpc,
-      returns: rpc,
       credit: (quantity: number, goodsBack: "not_returned" | "restocked" | "scrapped") =>
         rpc.createCreditNote({
           invoiceNo: d.invoiceNo,
@@ -513,7 +511,7 @@ suite("customer returns", (it) => {
   });
 
   it("takes no more back than shipped: credited into stock first, then returned", function* () {
-    const { credit, giveBack, invoices, partId, despatchNo } = yield* issued;
+    const { credit, giveBack, partId, despatchNo } = yield* issued;
     const note = yield* credit(150, "restocked");
     yield* credit(50, "scrapped");
     const over = yield* giveBack(201).pipe(refusedAs("InvalidState", "Only 200"));
@@ -524,20 +522,20 @@ suite("customer returns", (it) => {
     expect(yield* stockOf(partId)).toBe(350);
 
     // Void, the credit note no longer has them back.
-    yield* invoices.voidInvoice({ invoiceNo: note.invoiceNo, reason: "ZZ mistake" });
+    yield* rpc.voidInvoice({ invoiceNo: note.invoiceNo, reason: "ZZ mistake" });
     yield* giveBack(150);
     expect((yield* giveBack(1).pipe(Effect.flip)).message).toContain("has come back");
     expect(yield* stockOf(partId)).toBe(350);
   });
 
   it("takes no more back than shipped: returned first, then credited into stock", function* () {
-    const { credit, giveBack, returns, partId } = yield* issued;
+    const { credit, giveBack, partId } = yield* issued;
     const ret = yield* giveBack(300);
     // The return waits for its credit: these are most likely the same boxes.
     for (const answer of ["restocked", "scrapped"] as const) {
       yield* credit(40, answer).pipe(refusedAs("InvalidState", `return ${ret.returnNo}`));
     }
-    yield* returns.creditCustomerReturn({ returnNo: ret.returnNo });
+    yield* rpc.creditCustomerReturn({ returnNo: ret.returnNo });
     // The return's own credit note took back nothing more.
     yield* credit(101, "restocked").pipe(refusedAs("ValidationFailed"));
     yield* credit(100, "restocked");
@@ -545,9 +543,9 @@ suite("customer returns", (it) => {
   });
 
   it("refuses goods back on a credit note once a return not to be credited has them", function* () {
-    const { credit, giveBack, returns, partId } = yield* issued;
+    const { credit, giveBack, partId } = yield* issued;
     const ret = yield* giveBack(350);
-    yield* returns.setCustomerReturnNoCredit({ returnNo: ret.returnNo, reason: "ZZ replaced" });
+    yield* rpc.setCustomerReturnNoCredit({ returnNo: ret.returnNo, reason: "ZZ replaced" });
     yield* credit(60, "restocked").pipe(
       refusedAs("InvalidState", "shipped 400 and 350 came back already, so only 50 more can"),
     );

@@ -24,9 +24,6 @@ const madeToStock = Effect.gen(function* () {
   const site = yield* fixtures.referenceCode("location", zz("L"), { customerCode });
   const physical = rpc.getPart({ id: line.partId! }).pipe(Effect.map((p) => p.physical));
   return {
-    orders: rpc,
-    jobs: rpc,
-    stock: rpc,
     customerCode,
     lineId: line.id,
     partId: line.partId!,
@@ -47,14 +44,14 @@ const madeToStock = Effect.gen(function* () {
 suite("stock on a split pallet", (it) => {
   it("a pallet moved to another location keeps its job, quantity and cost", function* () {
     const j = yield* madeToStock;
-    const before = (yield* j.stock.getPart({ id: j.partId })).pallets[0]!;
+    const before = (yield* rpc.getPart({ id: j.partId })).pallets[0]!;
     const bay = yield* fixtures.referenceCode("location", zz("B"));
-    const moved = yield* j.stock.movePallet({ palletId: j.palletId, locationCode: bay });
+    const moved = yield* rpc.movePallet({ palletId: j.palletId, locationCode: bay });
     expect(moved).toEqual(new StockPallet({ ...before, locationCode: bay }));
     expect(yield* j.physical).toBe(1000);
     // Pressed again, it is there already: no second move in the history.
-    yield* j.stock.movePallet({ palletId: j.palletId, locationCode: bay });
-    const moves = (yield* j.stock.listStockMovements({ partId: j.partId })).filter((m) =>
+    yield* rpc.movePallet({ palletId: j.palletId, locationCode: bay });
+    const moves = (yield* rpc.listStockMovements({ partId: j.partId })).filter((m) =>
       m.type.startsWith("transfer"),
     );
     expect(moves.map((m) => m.quantityDelta).sort((a, b) => a - b)).toEqual([-1000, 1000]);
@@ -62,7 +59,7 @@ suite("stock on a split pallet", (it) => {
     const theirs = yield* fixtures.referenceCode("location", zz("L"), {
       customerCode: yield* fixtures.customer(),
     });
-    yield* j.stock
+    yield* rpc
       .movePallet({ palletId: j.palletId, locationCode: theirs })
       .pipe(refusedAs("ValidationFailed"));
     const board = yield* fixtures.boardPart();
@@ -73,14 +70,14 @@ suite("stock on a split pallet", (it) => {
       unitCost: 1,
       reference: "ZZ test board",
     });
-    yield* j.stock.movePallet({ palletId: lot, locationCode: bay }).pipe(refusedAs("InvalidState"));
+    yield* rpc.movePallet({ palletId: lot, locationCode: bay }).pipe(refusedAs("InvalidState"));
   });
 
   it("each pallet's load tag says its own place among all its job's", function* () {
-    const { stock, palletId } = yield* madeToStock;
-    const split = yield* stock.splitPallet({ palletId, quantity: 400 });
+    const { palletId } = yield* madeToStock;
+    const split = yield* rpc.splitPallet({ palletId, quantity: 400 });
     const place = (id: number) =>
-      stock.listLoadTags({ palletIds: [id] }).pipe(Effect.map(([tag]) => tag?.jobPallet));
+      rpc.listLoadTags({ palletIds: [id] }).pipe(Effect.map(([tag]) => tag?.jobPallet));
     // Printed one at a time, as after a split: never two "1 of 1" or two "2 of 2".
     expect(yield* place(palletId)).toEqual({ no: 1, of: 2 });
     expect(yield* place(split.to.id)).toEqual({ no: 2, of: 2 });
@@ -93,23 +90,23 @@ suite("stock on a split pallet", (it) => {
       Effect.gen(function* () {
         const j = yield* madeToStock;
         yield* divide(j).pipe(Effect.orDie);
-        const preview = yield* j.orders.previewOrderLineAmendment({ lineId: j.lineId });
-        yield* j.orders.cancelOrderLine({ lineId: j.lineId, madeStock: "waste" });
-        const { totalValue } = yield* j.stock.stockValuation({ partId: j.partId });
+        const preview = yield* rpc.previewOrderLineAmendment({ lineId: j.lineId });
+        yield* rpc.cancelOrderLine({ lineId: j.lineId, madeStock: "waste" });
+        const { totalValue } = yield* rpc.stockValuation({ partId: j.partId });
         return { made: preview.jobMadeQty, inStock: yield* j.physical, value: totalValue };
       });
     const allGone = { made: 1000, inStock: 0, value: 0 };
     expect(yield* cancelled(() => Effect.void)).toEqual(allGone);
     expect(
-      yield* cancelled((j) => j.stock.splitPallet({ palletId: j.palletId, quantity: 400 })),
+      yield* cancelled((j) => rpc.splitPallet({ palletId: j.palletId, quantity: 400 })),
     ).toEqual(allGone);
     expect(yield* cancelled((j) => j.move(400))).toEqual(allGone);
   });
 
   it("a receipt can be amended down to what is still in stock on its split pallets", function* () {
     const j = yield* madeToStock;
-    yield* j.stock.splitPallet({ palletId: j.palletId, quantity: 700 });
-    const refused = yield* j.jobs
+    yield* rpc.splitPallet({ palletId: j.palletId, quantity: 700 });
+    const refused = yield* rpc
       .amendJobReceipt({ receiptId: j.receipt.id, quantity: 500, reason: "ZZ miscount" })
       .pipe(
         Effect.as(null),
@@ -120,14 +117,14 @@ suite("stock on a split pallet", (it) => {
 
   it("reconciling a job can bring its count down across split pallets", function* () {
     const j = yield* madeToStock;
-    const job = yield* j.jobs.getWorksOrder({ woNo: j.woNo });
-    yield* j.jobs.bookProduction({
+    const job = yield* rpc.getWorksOrder({ woNo: j.woNo });
+    yield* rpc.bookProduction({
       operationId: job.operations[0]!.id,
       goodQty: 1000,
       operatorCode: yield* fixtures.referenceCode("operator", "ZZOP1"),
       completeOperation: false,
     });
-    yield* j.stock.splitPallet({ palletId: j.palletId, quantity: 700 });
+    yield* rpc.splitPallet({ palletId: j.palletId, quantity: 700 });
     const refused = yield* rpc
       .closeOutJob({
         woNo: j.woNo,
@@ -148,15 +145,15 @@ suite("stock on a split pallet", (it) => {
 
   it("a stock job still has all it made on hand", function* () {
     const j = yield* madeToStock;
-    const stockJob = yield* j.jobs.createStockWorksOrder({
+    const stockJob = yield* rpc.createStockWorksOrder({
       partId: j.partId,
       quantity: 1000,
       dueOn: "2033-03-04" as IsoDate,
     });
-    const receipt = yield* j.jobs.bookToStock({ woNo: stockJob.woNo, quantity: 1000 });
-    expect((yield* j.jobs.getWorksOrder({ woNo: stockJob.woNo })).onHandQty).toBe(1000);
-    yield* j.stock.splitPallet({ palletId: receipt.palletIds[0]!, quantity: 400 });
-    expect((yield* j.jobs.getWorksOrder({ woNo: stockJob.woNo })).onHandQty).toBe(1000);
+    const receipt = yield* rpc.bookToStock({ woNo: stockJob.woNo, quantity: 1000 });
+    expect((yield* rpc.getWorksOrder({ woNo: stockJob.woNo })).onHandQty).toBe(1000);
+    yield* rpc.splitPallet({ palletId: receipt.palletIds[0]!, quantity: 400 });
+    expect((yield* rpc.getWorksOrder({ woNo: stockJob.woNo })).onHandQty).toBe(1000);
   });
 
   it("stock held 200 days is still 200 days old once split or part moved", function* () {
@@ -181,7 +178,7 @@ suite("stock on a split pallet", (it) => {
     const split = yield* old;
     expect(split.before).toMatchObject({ quantity: 1000, jobs: [split.woNo] });
     expect(split.before.value).toBeGreaterThan(0);
-    yield* split.stock.splitPallet({ palletId: split.palletId, quantity: 400 });
+    yield* rpc.splitPallet({ palletId: split.palletId, quantity: 400 });
     const afterSplit = yield* retained(split.customerCode);
 
     const moved = yield* old;
@@ -210,11 +207,11 @@ suite("stock on a split pallet", (it) => {
         const j = yield* madeToStock;
         let used = 0;
         for (const { step, quantity, pick } of steps) {
-          const { pallets } = yield* j.stock.getPart({ id: j.partId });
+          const { pallets } = yield* rpc.getPart({ id: j.partId });
           const pallet = pallets[pick % Math.max(pallets.length, 1)];
           if (!pallet) break;
           if (step === "split" && quantity < pallet.quantity) {
-            yield* j.stock.splitPallet({ palletId: pallet.id, quantity });
+            yield* rpc.splitPallet({ palletId: pallet.id, quantity });
           } else if (step === "move") {
             const here = pallets.filter((p) => p.locationCode === "WHSE");
             const available = here.reduce((sum, p) => sum + p.quantity, 0);
@@ -241,7 +238,7 @@ suite("stock on a split pallet", (it) => {
         `;
         expect(rows.map((r) => [r.moved, r.movedHere])).toEqual(rows.map((r) => [r.held, r.held]));
         expect(yield* j.physical).toBe(1000 - used);
-        const preview = yield* j.orders.previewOrderLineAmendment({ lineId: j.lineId });
+        const preview = yield* rpc.previewOrderLineAmendment({ lineId: j.lineId });
         expect(preview.jobMadeQty).toBe(1000 - used);
       }),
     { arbitrary: { runs: 12, maxShrinks: 20 }, timeout: 60_000 },

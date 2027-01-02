@@ -15,6 +15,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import { startJob } from "../production/jobCompletion.ts";
 import { isMaterialLine, WHOLE_ITEM_PO } from "../production/outworkSql.ts";
 import {
@@ -30,8 +31,9 @@ import { boardNameSql } from "../shared/boardName.ts";
 import { jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
+import { given, oneOr } from "../shared/sqlParts.ts";
 
 const readSends = rowsAs(OutworkSend);
 const SendRow = Schema.Struct({
@@ -39,7 +41,6 @@ const SendRow = Schema.Struct({
   createdAt: Schema.DateFromString,
 });
 const { quoted: _quoted, ...itemFields } = OutworkItem.fields;
-/** What conversion kept of a quote's outside work on the item (quoting `QuotedOutsideWork`). */
 const QuotedWork = Schema.Struct({
   process: Schema.String,
   label: Schema.String,
@@ -60,7 +61,7 @@ const ItemRow = Schema.Struct({
 });
 const readItems = rowsAs(ItemRow);
 
-const StepRow = Schema.Struct({
+const readSteps = rowsOf({
   id: Schema.Int,
   woNo: Schema.Int,
   jobStatus: Schema.String,
@@ -81,9 +82,8 @@ const StepRow = Schema.Struct({
   colours: Schema.Array(Schema.String),
   quotedLabel: Schema.NullOr(Schema.String),
 });
-const readSteps = rowsAs(StepRow);
 
-const LineRow = Schema.Struct({
+const readLines = rowsOf({
   id: Schema.Int,
   status: Schema.String,
   woNo: Schema.NullOr(Schema.Int),
@@ -95,23 +95,18 @@ const LineRow = Schema.Struct({
   /** Live purchase orders for the job: its board, or steps done outside. */
   jobPoNos: Schema.Array(Schema.Int),
 });
-const readLines = rowsAs(LineRow);
 
-const PoLineRow = Schema.Struct({
+const readPoLines = rowsOf({
   id: Schema.Int,
   status: Schema.String,
   outwork: Schema.Boolean,
   woNo: Schema.NullOr(Schema.Int),
 });
-const readPoLines = rowsAs(PoLineRow);
-const readSent = rowsOf({ qty: Schema.Number });
-const readText = rowsOf({ description: Schema.String });
 
 const SEND_COLUMNS = `
   os.id, os.po_line_id AS "poLineId", os.quantity::float8 AS quantity,
   os.sent_on::text AS "sentOn", os.notes, os.created_at AS "createdAt"`;
 
-/** The PO line columns of an outwork item, for a line `pol` of order `po` from supplier `su`. */
 const PO_COLUMNS = `
   (CASE WHEN pol.status = 'complete' THEN 'back'
         WHEN pol.received_qty > 0 THEN 'part_back'
@@ -143,7 +138,6 @@ const quotedAt = (work: typeof QuotedWork.Type, quantity: number): QuotedOutwork
   };
 };
 
-/** Who and what a step of job `w` is for, with `JOB_JOINS`. */
 const JOB_COLUMNS = `
   w.wo_no AS "woNo", l.order_no AS "orderNo", l.line_no AS "lineNo",
   coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
@@ -151,7 +145,6 @@ const JOB_COLUMNS = `
   coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
     AS description,
   w.due_on::text AS "jobDueOn"`;
-/** What the quote priced outside step `o` of job `w` at, with `JOB_JOINS`. */
 const QUOTED_WORK = quotedWorkSql("p.spec_version_id");
 const STEP_COLUMNS = `
   o.id AS "operationId", o.seq, o.outside_process_code AS "processCode",
@@ -167,10 +160,8 @@ const JOB_JOINS = `
   LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)`;
 
 /**
- * Work suppliers do for us (domain Outwork.ts): raising the purchase order for a job step or
- * a whole order line, recording what is sent out, and listing what is with whom. The orders
- * themselves, and goods coming back on them, are `PurchasingRepo`'s; `returns.ts` passes a
- * return on to the job.
+ * Work suppliers do for us (domain Outwork.ts). The orders themselves, and goods coming back on
+ * them, are `PurchasingRepo`'s; `returns.ts` passes a return on to the job.
  */
 export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/OutworkRepo", {
   make: Effect.gen(function* () {
@@ -179,10 +170,10 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
     const purchasing = yield* PurchasingRepo;
 
     const list = Effect.fn("OutworkRepo.list")(function* (input: ListOutworkInput) {
-      const jobFilters = [
-        ...(input.woNo === undefined ? [] : [sql`w.wo_no = ${input.woNo}`]),
-        ...(input.orderNo === undefined ? [] : [sql`l.order_no = ${input.orderNo}`]),
-      ];
+      const jobFilters = given(
+        input.woNo && sql`w.wo_no = ${input.woNo}`,
+        input.orderNo && sql`l.order_no = ${input.orderNo}`,
+      );
       const openLine = input.openOnly ? [sql`pol.status IN ('open', 'part_received')`] : [];
       const rows = yield* sql`
           SELECT * FROM (
@@ -250,14 +241,13 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
     const raiseStep = Effect.fn("OutworkRepo.raiseStep")(
       function* (input: RaiseOutworkOrderInput) {
         yield* holdNumbers(sql, "purchase");
-        // Locked first, then read: read in the locking statement, a PO raised for the step
-        // while this waited would be missed and two requests could both raise one.
+        // Locked first, then read: in one statement, a PO raised while this waited would be missed.
         yield* sql`
             SELECT o.id FROM job_operations o JOIN works_orders w ON w.wo_no = o.wo_no
             WHERE o.id = ${input.operationId}
             FOR UPDATE OF w, o
-          `.pipe(Effect.orDie);
-        const [step] = yield* sql`
+          `;
+        const step = yield* sql`
             SELECT o.id, o.wo_no AS "woNo", w.status AS "jobStatus",
                    o.completed_at IS NOT NULL AS complete, o.outside_process_code AS "processCode",
                    (SELECT count(*) FROM production_bookings b
@@ -284,10 +274,7 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
             LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
             WHERE o.id = ${input.operationId}
             FOR UPDATE OF w, o
-          `.pipe(readSteps);
-        if (!step) {
-          return yield* notFound("JobOperation", input.operationId);
-        }
+          `.pipe(readSteps, oneOr(notFound("JobOperation", input.operationId)));
         if (step.jobStatus === "complete" || step.jobStatus === "cancelled") {
           return yield* jobState(step.woNo, `job is ${step.jobStatus}`);
         }
@@ -320,14 +307,14 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
               SET outside_process_code = ${processCode}, planned_on = NULL, sequence_on_day = NULL,
                   date_locked = false
               WHERE id = ${step.id}
-            `.pipe(Effect.orDie);
+            `;
         }
         const [process] = yield* sql`
             SELECT coalesce(nullif(description, ''), code) AS description FROM reference_codes
             WHERE kind = 'outside_process' AND code = ${processCode}
-          `.pipe(readText);
-        // The line covers what is left of the step, whatever it is counted in: sheets that
-        // make two boxes each, or one LOT.
+          `.pipe(rowsOf({ description: Schema.String }));
+        // What is left of the step, whatever it is counted in: sheets that make two boxes each, or
+        // one LOT.
         const covers = step.remainingQty > 0 ? step.remainingQty : step.plannedQty;
         const sheets = [
           input.onSheets === undefined ? "" : `on ${input.onSheets.toLocaleString("en-CA")}`,
@@ -410,13 +397,12 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
         yield* sql`
             SELECT wo_no FROM works_orders WHERE sales_order_line_id = ${input.salesOrderLineId}
             FOR UPDATE
-          `.pipe(Effect.orDie);
-        // The line too, before it is read: a line with no job has no job row to lock, and a
-        // PO raised for it while this waited would be missed by the read below.
+          `;
+        // A line with no job has no job row to lock: a PO raised while this waited would be missed.
         yield* sql`
             SELECT id FROM sales_order_lines WHERE id = ${input.salesOrderLineId} FOR UPDATE
-          `.pipe(Effect.orDie);
-        const [line] = yield* sql`
+          `;
+        const line = yield* sql`
             SELECT l.id, l.status, w.wo_no AS "woNo", w.status AS "jobStatus",
                    EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no) AS "isKit",
                    (EXISTS (SELECT 1 FROM production_bookings b
@@ -442,31 +428,30 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
             LEFT JOIN works_orders w ON w.sales_order_line_id = l.id
             WHERE l.id = ${input.salesOrderLineId}
             FOR UPDATE OF l
-          `.pipe(readLines);
-        if (!line) {
-          return yield* notFound("SalesOrderLine", input.salesOrderLineId);
-        }
+          `.pipe(readLines, oneOr(notFound("SalesOrderLine", input.salesOrderLineId)));
         if (line.status !== "open") return yield* lineState(`line is ${line.status}`);
         if (line.buyingPoNos.length > 0) {
           return yield* lineState(`the line is on PO ${line.buyingPoNos.join(", ")}`);
         }
-        const hasJob = line.woNo !== null && line.jobStatus !== "cancelled";
-        if (hasJob && line.jobStatus === "complete") {
-          return yield* lineState(`job ${line.woNo} has already made it`);
-        }
-        if (hasJob && line.isKit) {
-          return yield* lineState("a kit is assembled from its components, not bought whole");
-        }
-        if (hasJob && line.started) {
-          return yield* lineState(
-            `job ${line.woNo} has started: send its remaining steps out instead`,
-          );
-        }
-        if (hasJob && line.woNo !== null) yield* requireNoTimer(sql, { woNo: line.woNo });
-        if (hasJob && line.jobPoNos.length > 0) {
-          return yield* lineState(
-            `job ${line.woNo} has material or a step on PO ${line.jobPoNos.join(", ")}: cancel those lines on the PO first`,
-          );
+        const woNo = line.jobStatus === "cancelled" ? null : line.woNo;
+        if (woNo !== null) {
+          if (line.jobStatus === "complete") {
+            return yield* lineState(`job ${woNo} has already made it`);
+          }
+          if (line.isKit) {
+            return yield* lineState("a kit is assembled from its components, not bought whole");
+          }
+          if (line.started) {
+            return yield* lineState(
+              `job ${woNo} has started: send its remaining steps out instead`,
+            );
+          }
+          yield* requireNoTimer(sql, { woNo });
+          if (line.jobPoNos.length > 0) {
+            return yield* lineState(
+              `job ${woNo} has material or a step on PO ${line.jobPoNos.join(", ")}: cancel those lines on the PO first`,
+            );
+          }
         }
         return yield* purchasing.createPurchaseOrder({
           type: "back_to_back",
@@ -481,7 +466,7 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
               dueOn: input.dueOn,
               ...(input.description?.trim() ? { description: input.description.trim() } : {}),
               ...(input.supplierRef?.trim() ? { supplierRef: input.supplierRef.trim() } : {}),
-              ...(hasJob && line.woNo !== null ? { worksOrderNo: line.woNo } : {}),
+              ...(woNo === null ? {} : { worksOrderNo: woNo }),
             },
           ],
         });
@@ -490,48 +475,42 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
       Effect.catchTag(["SqlError", "NotLatestSpecVersion"], Effect.die),
     );
 
-    const send = Effect.fn("OutworkRepo.send")(
-      function* (input: RecordOutworkSendInput) {
-        const read = (where: ReturnType<typeof sql.and>) =>
-          sql`SELECT ${sql.literal(SEND_COLUMNS)} FROM outwork_sends os WHERE ${where}`.pipe(
-            readSends,
-          );
-        const [line] = yield* sql`
+    const send = Effect.fn("OutworkRepo.send")(function* (input: RecordOutworkSendInput) {
+      const read = (where: Statement.Fragment) =>
+        sql`SELECT ${sql.literal(SEND_COLUMNS)} FROM outwork_sends os WHERE ${where}`.pipe(
+          readSends,
+        );
+      const line = yield* sql`
             SELECT pol.id, pol.status, pol.works_order_no AS "woNo",
                    (pol.job_operation_id IS NOT NULL OR po.type = 'back_to_back') AS outwork
             FROM purchase_order_lines pol JOIN purchase_orders po ON po.po_no = pol.po_no
             WHERE pol.id = ${input.poLineId}
             FOR UPDATE OF pol
-          `.pipe(readPoLines);
-        if (!line) {
-          return yield* notFound("PurchaseOrderLine", input.poLineId);
-        }
-        if (input.idempotencyKey !== undefined) {
-          const [existing] = yield* read(
-            sql.and([sql`os.idempotency_key = ${input.idempotencyKey}`]),
-          );
-          if (existing) return existing;
-        }
-        if (!line.outwork) {
-          return yield* invalid("nothing is sent out against this line: it is not outwork");
-        }
-        if (line.status === "complete" || line.status === "cancelled") {
-          return yield* invalidState("PurchaseOrderLine", line.id, `The line is ${line.status}`);
-        }
-        if (input.quantity === 0) {
-          return yield* invalid("enter the quantity sent");
-        }
-        // Summed after the lock: summed in the locking statement, a take-back committed while
-        // it waited would be missed and two could take back more than was sent.
-        const [sent] = yield* sql`
+          `.pipe(readPoLines, oneOr(notFound("PurchaseOrderLine", input.poLineId)));
+      if (input.idempotencyKey !== undefined) {
+        const [existing] = yield* read(sql`os.idempotency_key = ${input.idempotencyKey}`);
+        if (existing) return existing;
+      }
+      if (!line.outwork) {
+        return yield* invalid("nothing is sent out against this line: it is not outwork");
+      }
+      if (line.status === "complete" || line.status === "cancelled") {
+        return yield* invalidState("PurchaseOrderLine", line.id, `The line is ${line.status}`);
+      }
+      if (input.quantity === 0) {
+        return yield* invalid("enter the quantity sent");
+      }
+      // Summed after the lock: in one statement, a take-back committed while it waited would be
+      // missed.
+      const [sent] = yield* sql`
             SELECT coalesce(sum(quantity), 0)::float8 AS qty FROM outwork_sends
             WHERE po_line_id = ${line.id}
-          `.pipe(readSent);
-        const sentQty = sent?.qty ?? 0;
-        if (sentQty + input.quantity < 0) {
-          return yield* invalid(`only ${sentQty} was sent, so no more than that can be taken back`);
-        }
-        const inserted = yield* sql<{ id: number }>`
+          `.pipe(rowsOf({ qty: Schema.Number }));
+      const sentQty = sent?.qty ?? 0;
+      if (sentQty + input.quantity < 0) {
+        return yield* invalid(`only ${sentQty} was sent, so no more than that can be taken back`);
+      }
+      const inserted = yield* sql<{ id: number }>`
             INSERT INTO outwork_sends (po_line_id, quantity, sent_on, notes, idempotency_key,
                                        created_by)
             VALUES (${line.id}, ${input.quantity},
@@ -540,13 +519,10 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
                     ${yield* actorId})
             RETURNING id
           `;
-        if (line.woNo !== null && input.quantity > 0) yield* startJob(sql, line.woNo);
-        const [row] = yield* read(sql.and([sql`os.id = ${inserted[0]!.id}`]));
-        return row!;
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+      if (line.woNo !== null && input.quantity > 0) yield* startJob(sql, line.woNo);
+      const [row] = yield* read(sql`os.id = ${inserted[0]!.id}`);
+      return row!;
+    }, atomic(sql));
 
     return { list, raiseStep, raiseLine, send };
   }),

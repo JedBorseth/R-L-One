@@ -27,13 +27,13 @@ const kitSpecs = Effect.gen(function* () {
     VALUES (${kit.specVersionId}, 10, ${machine}, 30, 250, 4)
   `;
   const crewLead = yield* fixtures.referenceCode("operator", zz("O"));
-  return { sql, customerCode, box, partition, kit, machine, crewLead, kits: rpc };
+  return { sql, customerCode, box, partition, kit, machine, crewLead };
 }).pipe(Effect.orDie);
 
 /** Kit K entered and approved. */
 const approvedKit = Effect.gen(function* () {
   const setup = yield* kitSpecs;
-  yield* setup.kits.setSpecComponents({
+  yield* rpc.setSpecComponents({
     specNo: setup.kit.specNo,
     components: [
       { componentSpecNo: setup.box.specNo, qtyPerKit: 1 },
@@ -77,8 +77,8 @@ const boughtInPart = Effect.gen(function* () {
 
 suite("kit RPCs", (it) => {
   it("enters a kit's components on its item and costs components plus labour", function* () {
-    const { sql, box, partition, kit, kits, machine } = yield* kitSpecs;
-    const entered = yield* kits.setSpecComponents({
+    const { sql, box, partition, kit, machine } = yield* kitSpecs;
+    const entered = yield* rpc.setSpecComponents({
       specNo: kit.specNo,
       components: [
         { componentSpecNo: box.specNo, qtyPerKit: 1 },
@@ -101,22 +101,22 @@ suite("kit RPCs", (it) => {
 
     // A machine with no labour rate is named, not passed off as free labour.
     yield* sql`UPDATE machines SET labour_rate = 0, description = 'ZZ Labour' WHERE code = ${machine}`;
-    const unrated = yield* kits.getSpecKit({ specNo: kit.specNo });
+    const unrated = yield* rpc.getSpecKit({ specNo: kit.specNo });
     expect(unrated.costs.find((c) => c.quantity === 500)?.labourEach).toBe(0);
     expect(unrated.unratedMachines).toEqual(["ZZ Labour"]);
-    const used = yield* kits.getSpecKit({ specNo: box.specNo });
+    const used = yield* rpc.getSpecKit({ specNo: box.specNo });
     expect(used.components).toEqual([]);
     expect(used.usedIn.map((u) => [u.specNo, u.qtyPerKit])).toEqual([[kit.specNo, 1]]);
 
     // Kits do not nest, and a kit is not its own component.
-    yield* kits
+    yield* rpc
       .setSpecComponents({
         specNo: kit.specNo,
         components: [{ componentSpecNo: kit.specNo, qtyPerKit: 1 }],
       })
       .pipe(refusedAs("ValidationFailed"));
     yield* sql`UPDATE spec_versions SET status = 'pending' WHERE id = ${box.specVersionId}`;
-    yield* kits
+    yield* rpc
       .setSpecComponents({
         specNo: box.specNo,
         components: [{ componentSpecNo: partition.specNo, qtyPerKit: 1 }],
@@ -125,13 +125,13 @@ suite("kit RPCs", (it) => {
 
     // An approved kit's components are fixed.
     yield* sql`UPDATE spec_versions SET status = 'approved' WHERE id = ${kit.specVersionId}`;
-    yield* kits
+    yield* rpc
       .setSpecComponents({ specNo: kit.specNo, components: [] })
       .pipe(refusedAs("InvalidState"));
   });
 
   it("costs a kit's own steps, and names a machine with no rate only for one of them", function* () {
-    const { sql, kit, kits, machine } = yield* approvedKit;
+    const { sql, kit, machine } = yield* approvedKit;
     // A second step, done by a supplier, on a machine nobody has put a rate on.
     const supplierStep = yield* fixtures.machine();
     yield* sql`UPDATE machines SET labour_rate = 0 WHERE code = ${supplierStep}`;
@@ -141,12 +141,12 @@ suite("kit RPCs", (it) => {
       VALUES (${kit.specVersionId}, 20, ${supplierStep}, 30, 250, 4, 'PRINT')
     `;
     const labourOf = (spec: SpecKit) => spec.costs.find((c) => c.quantity === 500)?.labourEach;
-    const rated = yield* kits.getSpecKit({ specNo: kit.specNo });
+    const rated = yield* rpc.getSpecKit({ specNo: kit.specNo });
     expect(labourOf(rated)).toBe(1.6);
     expect(rated.unratedMachines).toEqual([]);
     // With a rate on its machine, the supplier's step is still no labour of ours.
     yield* sql`UPDATE machines SET labour_rate = 80 WHERE code = ${supplierStep}`;
-    expect(labourOf(yield* kits.getSpecKit({ specNo: kit.specNo }))).toBe(1.6);
+    expect(labourOf(yield* rpc.getSpecKit({ specNo: kit.specNo }))).toBe(1.6);
     yield* sql`UPDATE machines SET labour_rate = 0 WHERE code = ${supplierStep}`;
 
     // The kit's job says the same.
@@ -157,23 +157,23 @@ suite("kit RPCs", (it) => {
       dueOn: day("2033-04-01"),
     });
     const woNo = created.line.worksOrderNo!;
-    expect(yield* kits.getKitProgress({ woNo })).toMatchObject({
+    expect(yield* rpc.getKitProgress({ woNo })).toMatchObject({
       labourEach: 1.6,
       unratedMachines: [],
     });
     yield* sql`UPDATE machines SET labour_rate = 0, description = 'ZZ Labour' WHERE code = ${machine}`;
-    expect(yield* kits.getKitProgress({ woNo })).toMatchObject({
+    expect(yield* rpc.getKitProgress({ woNo })).toMatchObject({
       labourEach: 0,
       unratedMachines: ["ZZ Labour"],
     });
-    expect(yield* kits.getKitProgress({ woNo }).pipe(asRoles(["shopfloor"]))).toMatchObject({
+    expect(yield* rpc.getKitProgress({ woNo }).pipe(asRoles(["shopfloor"]))).toMatchObject({
       labourEach: null,
       unratedMachines: [],
     });
   });
 
   it("orders a kit, makes its components, assembles and despatches it as one item", function* () {
-    const { customerCode, box, kit, crewLead, kits } = yield* approvedKit;
+    const { customerCode, box, kit, crewLead } = yield* approvedKit;
     const ledger = yield* StockLedger;
     // 300 boxes already in stock, 100 of them held for another job.
     const boxPart = yield* fixtures.finishedPart(box.specVersionId, customerCode);
@@ -192,7 +192,7 @@ suite("kit RPCs", (it) => {
       dueOn: day("2033-04-01"),
     });
     const kitWoNo = created.line.worksOrderNo!;
-    const progress = (yield* kits.getKitProgress({ woNo: kitWoNo }))!;
+    const progress = (yield* rpc.getKitProgress({ woNo: kitWoNo }))!;
     expect(progress).toMatchObject({
       woNo: kitWoNo,
       orderNo: created.order.orderNo,
@@ -204,17 +204,17 @@ suite("kit RPCs", (it) => {
     });
     // The assembly labour is a cost; how many kits there are is not.
     for (const role of ["shopfloor", "sales", "production", "readonly"] as const) {
-      const seen = yield* kits.getKitProgress({ woNo: kitWoNo }).pipe(asRoles([role]));
+      const seen = yield* rpc.getKitProgress({ woNo: kitWoNo }).pipe(asRoles([role]));
       expect(seen, role).toEqual({ ...progress, labourEach: null });
-      const [listed] = yield* kits
+      const [listed] = yield* rpc
         .listOrderKits({ orderNo: created.order.orderNo })
         .pipe(asRoles([role]));
       expect(listed, role).toMatchObject({ woNo: kitWoNo, quantity: 500, labourEach: null });
     }
     for (const role of ["manager", "estimating", "purchasing", "accounts"] as const) {
-      const seen = yield* kits.getKitProgress({ woNo: kitWoNo }).pipe(asRoles([role]));
+      const seen = yield* rpc.getKitProgress({ woNo: kitWoNo }).pipe(asRoles([role]));
       expect(seen?.labourEach, role).toBe(1.6);
-      const [listed] = yield* kits
+      const [listed] = yield* rpc
         .listOrderKits({ orderNo: created.order.orderNo })
         .pipe(asRoles([role]));
       expect(listed?.labourEach, role).toBe(1.6);
@@ -231,7 +231,7 @@ suite("kit RPCs", (it) => {
     expect(boxJob).toBeGreaterThan(kitWoNo);
     const job = yield* rpc.getWorksOrder({ woNo: boxJob });
     expect(job.kitWoNo).toBe(kitWoNo);
-    expect((yield* kits.getKitProgress({ woNo: boxJob }))!.woNo).toBe(kitWoNo);
+    expect((yield* rpc.getKitProgress({ woNo: boxJob }))!.woNo).toBe(kitWoNo);
 
     // The kit's docket lists what goes in it and where from; a component's names its kit.
     const kitSheet = yield* rpc.getJobSheet({ woNo: kitWoNo });
@@ -256,7 +256,7 @@ suite("kit RPCs", (it) => {
       .bookProduction({ operationId: step.id, goodQty: 500, operatorCode: crewLead })
       .pipe(refusedAs("InvalidState"));
     yield* rpc.completeOperation({ operationId: step.id }).pipe(refusedAs("InvalidState"));
-    yield* kits
+    yield* rpc
       .assembleKits({ woNo: kitWoNo, quantity: 10, crewLeadCode: crewLead, crewSize: 2 })
       .pipe(refusedAs("InsufficientStock"));
 
@@ -264,20 +264,20 @@ suite("kit RPCs", (it) => {
     const boxReceipt = yield* rpc.bookToStock({ woNo: boxJob, quantity: 200 });
     expect(boxReceipt.unitCost).toBe(1.3);
     yield* rpc.bookToStock({ woNo: partitionJob, quantity: 1000 });
-    const ready = (yield* kits.getKitProgress({ woNo: kitWoNo }))!;
+    const ready = (yield* rpc.getKitProgress({ woNo: kitWoNo }))!;
     expect(ready.readyQty).toBe(500);
 
     // Every booking names its operator: a crew's is its lead.
-    yield* kits
+    yield* rpc
       .assembleKits({ woNo: kitWoNo, quantity: 500, crewLeadCode: zz("X"), crewSize: 3 })
       .pipe(refusedAs("UnknownReference"));
 
-    const some = yield* kits
+    const some = yield* rpc
       .assembleKits({ woNo: kitWoNo, quantity: 200, crewLeadCode: crewLead, crewSize: 4 })
       .pipe(asRoles(["shopfloor"]));
     expect(some.labourEach).toBeNull();
     expect(some.status).toBe("in_progress");
-    const assembled = yield* kits.assembleKits({
+    const assembled = yield* rpc.assembleKits({
       woNo: kitWoNo,
       quantity: 300,
       crewLeadCode: crewLead,
@@ -291,7 +291,7 @@ suite("kit RPCs", (it) => {
       [500, 0],
       [1000, 0],
     ]);
-    const again = yield* kits.assembleKits({
+    const again = yield* rpc.assembleKits({
       woNo: kitWoNo,
       quantity: 300,
       crewLeadCode: crewLead,
@@ -320,11 +320,11 @@ suite("kit RPCs", (it) => {
       lines: [{ salesOrderLineId: created.line.id, quantity: 500 }],
     });
     expect(despatch.lines.map((l) => [l.partNo, l.quantity])).toEqual([[created.line.partNo, 500]]);
-    expect((yield* kits.listOrderKits({ orderNo: created.order.orderNo })).length).toBe(1);
+    expect((yield* rpc.listOrderKits({ orderNo: created.order.orderNo })).length).toBe(1);
   });
 
   it("assembles kits onto the pallets staff enter, full pallets and a part one", function* () {
-    const { sql, customerCode, box, partition, kit, crewLead, kits } = yield* approvedKit;
+    const { sql, customerCode, box, partition, kit, crewLead } = yield* approvedKit;
     yield* sql`
       UPDATE spec_versions SET pallet_qty = 300, pallet_type_code = NULL
       WHERE id = ${kit.specVersionId}
@@ -338,12 +338,12 @@ suite("kit RPCs", (it) => {
       dueOn: day("2033-04-01"),
     });
     const kitWoNo = created.line.worksOrderNo!;
-    const progress = (yield* kits.getKitProgress({ woNo: kitWoNo }))!;
+    const progress = (yield* rpc.getKitProgress({ woNo: kitWoNo }))!;
     // The dialog fills 300, 300, 300 and 100 from the kit's pallet quantity.
     expect(progress).toMatchObject({ palletQty: 300, palletTypeCode: null, readyQty: 1000 });
 
     // The pallets must add up to the kits assembled.
-    yield* kits
+    yield* rpc
       .assembleKits({
         woNo: kitWoNo,
         quantity: 1000,
@@ -353,7 +353,7 @@ suite("kit RPCs", (it) => {
       })
       .pipe(refusedAs("ValidationFailed"));
 
-    yield* kits.assembleKits({
+    yield* rpc.assembleKits({
       woNo: kitWoNo,
       quantity: 1000,
       crewLeadCode: crewLead,
@@ -369,7 +369,7 @@ suite("kit RPCs", (it) => {
   });
 
   it("frees the board of a component job cancelled with its kit", function* () {
-    const { sql, kit, kits } = yield* approvedKit;
+    const { sql, kit } = yield* approvedKit;
     const ledger = yield* StockLedger;
     const board = yield* fixtures.boardPart();
     const created = yield* rpc.createOrderFromSpec({
@@ -379,7 +379,7 @@ suite("kit RPCs", (it) => {
       dueOn: day("2033-04-01"),
       useComponentStock: false,
     });
-    const progress = (yield* kits.getKitProgress({ woNo: created.line.worksOrderNo! }))!;
+    const progress = (yield* rpc.getKitProgress({ woNo: created.line.worksOrderNo! }))!;
     const componentJob = progress.components[0]!.jobs[0]!.woNo;
     const palletId = yield* ledger.receive({
       type: "goods_receipt",
@@ -398,7 +398,7 @@ suite("kit RPCs", (it) => {
   });
 
   it("makes every component new when told not to use stock, and cancels cleanly", function* () {
-    const { sql, customerCode, box, kit, kits } = yield* approvedKit;
+    const { sql, customerCode, box, kit } = yield* approvedKit;
     const ledger = yield* StockLedger;
     const boxPart = yield* fixtures.finishedPart(box.specVersionId, customerCode);
     yield* ledger.receive({
@@ -416,7 +416,7 @@ suite("kit RPCs", (it) => {
       dueOn: day("2033-04-01"),
       useComponentStock: false,
     });
-    const freshKit = (yield* kits.getKitProgress({ woNo: fresh.line.worksOrderNo! }))!;
+    const freshKit = (yield* rpc.getKitProgress({ woNo: fresh.line.worksOrderNo! }))!;
     expect(freshKit.components[0]).toMatchObject({ onHandQty: 0, toMakeQty: 100 });
     expect(freshKit.useComponentStock).toBe(false);
 
@@ -427,7 +427,7 @@ suite("kit RPCs", (it) => {
       price: 9,
       dueOn: day("2033-04-02"),
     });
-    const heldKit = (yield* kits.getKitProgress({ woNo: held.line.worksOrderNo! }))!;
+    const heldKit = (yield* rpc.getKitProgress({ woNo: held.line.worksOrderNo! }))!;
     expect(heldKit.components[0]).toMatchObject({ onHandQty: 100, toMakeQty: 0 });
     expect(heldKit.components[0]!.jobs).toEqual([]);
 
@@ -442,7 +442,7 @@ suite("kit RPCs", (it) => {
       { worksOrderNo: null, quantity: 100 },
       { worksOrderNo: null, quantity: 700 },
     ]);
-    const after = (yield* kits.getKitProgress({ woNo: fresh.line.worksOrderNo! }))!;
+    const after = (yield* rpc.getKitProgress({ woNo: fresh.line.worksOrderNo! }))!;
     expect(after.status).toBe("cancelled");
     expect(after.components.flatMap((c) => c.jobs.map((j) => j.status))).toEqual([
       "cancelled",
@@ -451,7 +451,7 @@ suite("kit RPCs", (it) => {
   });
 
   it("amending a kit line resizes and re-dates its component jobs and held stock", function* () {
-    const { customerCode, box, kit, kits } = yield* approvedKit;
+    const { customerCode, box, kit } = yield* approvedKit;
     const boxPart = yield* fixtures.finishedPart(box.specVersionId, customerCode);
     yield* receiveStock(boxPart, 300);
     const { line } = yield* rpc.createOrderFromSpec({
@@ -461,7 +461,7 @@ suite("kit RPCs", (it) => {
       dueOn: day("2033-04-01"),
     });
     const kitWoNo = line.worksOrderNo!;
-    const before = (yield* kits.getKitProgress({ woNo: kitWoNo }))!;
+    const before = (yield* rpc.getKitProgress({ woNo: kitWoNo }))!;
     const boxJob = before.components[0]!.jobs[0]!.woNo;
     const partitionJob = before.components[1]!.jobs[0]!.woNo;
 
@@ -490,7 +490,7 @@ suite("kit RPCs", (it) => {
       dueFrom: "2033-04-01",
       dueTo: "2033-04-08",
     });
-    const more = (yield* kits.getKitProgress({ woNo: kitWoNo }))!;
+    const more = (yield* rpc.getKitProgress({ woNo: kitWoNo }))!;
     expect(more.quantity).toBe(800);
     expect(
       more.components.map((c) => [c.requiredQty, c.onHandQty, c.toMakeQty, c.shortQty]),
@@ -517,7 +517,7 @@ suite("kit RPCs", (it) => {
       ["job", boxJob, 400, 0],
       ["job", partitionJob, 1600, 700],
     ]);
-    const fewer = (yield* kits.getKitProgress({ woNo: kitWoNo }))!;
+    const fewer = (yield* rpc.getKitProgress({ woNo: kitWoNo }))!;
     expect(fewer.components[0]!.jobs.map((j) => j.status)).toEqual(["cancelled"]);
     expect(fewer.components.map((c) => [c.onHandQty, c.toMakeQty, c.shortQty])).toEqual([
       [350, 0, 0],
@@ -530,7 +530,7 @@ suite("kit RPCs", (it) => {
   });
 
   it("protects a started component job when a kit line is amended", function* () {
-    const { kit, kits } = yield* approvedKit;
+    const { kit } = yield* approvedKit;
     const { line } = yield* rpc.createOrderFromSpec({
       specNo: kit.specNo,
       quantity: 500,
@@ -538,7 +538,7 @@ suite("kit RPCs", (it) => {
       dueOn: day("2033-04-01"),
     });
     const kitWoNo = line.worksOrderNo!;
-    const before = (yield* kits.getKitProgress({ woNo: kitWoNo }))!;
+    const before = (yield* rpc.getKitProgress({ woNo: kitWoNo }))!;
     const boxJob = before.components[0]!.jobs[0]!.woNo;
     yield* rpc.bookToStock({ woNo: boxJob, quantity: 100 });
 
@@ -557,13 +557,13 @@ suite("kit RPCs", (it) => {
     });
     expect(alone.amendments[0]).toMatchObject({ jobQuantityTo: null, kitChanges: [] });
     yield* rpc.updateOrderLine({ lineId: line.id, quantity: 250 });
-    expect((yield* kits.getKitProgress({ woNo: kitWoNo }))!.quantity).toBe(500);
+    expect((yield* rpc.getKitProgress({ woNo: kitWoNo }))!.quantity).toBe(500);
 
     // More kits than the job was for: the started job keeps its quantity, another is raised.
     const more = yield* rpc.amendOrderLine({ lineId: line.id, quantity: 600 });
     const added = more.amendments[0]!.kitChanges.find((c) => c.kind === "new_job")!;
     expect(added).toMatchObject({ quantityFrom: 0, quantityTo: 100 });
-    const after = (yield* kits.getKitProgress({ woNo: kitWoNo }))!;
+    const after = (yield* rpc.getKitProgress({ woNo: kitWoNo }))!;
     expect(after.components[0]!.jobs.map((j) => [j.woNo, j.quantity])).toEqual([
       [boxJob, 500],
       [added.worksOrderNo, 100],
@@ -572,7 +572,7 @@ suite("kit RPCs", (it) => {
   });
 
   it("keeps making every component new when the line is amended", function* () {
-    const { customerCode, box, kit, kits } = yield* approvedKit;
+    const { customerCode, box, kit } = yield* approvedKit;
     const boxPart = yield* fixtures.finishedPart(box.specVersionId, customerCode);
     yield* receiveStock(boxPart, 800);
     const { line } = yield* rpc.createOrderFromSpec({
@@ -583,16 +583,16 @@ suite("kit RPCs", (it) => {
       useComponentStock: false,
     });
     yield* rpc.amendOrderLine({ lineId: line.id, quantity: 150 });
-    const progress = (yield* kits.getKitProgress({ woNo: line.worksOrderNo! }))!;
+    const progress = (yield* rpc.getKitProgress({ woNo: line.worksOrderNo! }))!;
     expect(progress.components[0]).toMatchObject({ onHandQty: 0, toMakeQty: 150 });
     expect(yield* stockOf(boxPart)).toEqual([{ worksOrderNo: null, quantity: 800 }]);
   });
 
   it("buys a bought-in component in, and frees what the kits leave over", function* () {
-    const { sql, customerCode, box, kit, crewLead, kits } = yield* kitSpecs;
+    const { sql, customerCode, box, kit, crewLead } = yield* kitSpecs;
     const supplierCode = yield* fixtures.supplier();
     const foam = yield* boughtInPart;
-    const entered = yield* kits.setSpecComponents({
+    const entered = yield* rpc.setSpecComponents({
       specNo: kit.specNo,
       components: [
         { componentSpecNo: box.specNo, qtyPerKit: 1 },
@@ -613,7 +613,7 @@ suite("kit RPCs", (it) => {
     });
     // Only a bought-in part: a spec's own finished part is made, so it goes in as the spec.
     const finished = yield* fixtures.finishedPart(box.specVersionId, customerCode);
-    yield* kits
+    yield* rpc
       .setSpecComponents({
         specNo: kit.specNo,
         components: [{ componentPartId: finished, qtyPerKit: 1 }],
@@ -629,7 +629,7 @@ suite("kit RPCs", (it) => {
       dueOn: day("2033-04-01"),
     });
     const kitWoNo = line.worksOrderNo!;
-    const ordered = (yield* kits.getKitProgress({ woNo: kitWoNo }))!;
+    const ordered = (yield* rpc.getKitProgress({ woNo: kitWoNo }))!;
     // 60 held, 140 to order, and no job for it.
     expect(ordered.components[1]).toMatchObject({
       boughtIn: true,
@@ -665,7 +665,7 @@ suite("kit RPCs", (it) => {
       [150, 0.25, kitWoNo, "2033-03-31"],
     ]);
     yield* rpc.raiseKitPartPurchaseOrders({ lines: [confirm] }).pipe(refusedAs("InvalidState"));
-    expect((yield* kits.getKitProgress({ woNo: kitWoNo }))!.components[1]).toMatchObject({
+    expect((yield* rpc.getKitProgress({ woNo: kitWoNo }))!.components[1]).toMatchObject({
       onOrderQty: 150,
       shortQty: 0,
       purchases: [{ poNo: po!.poNo, quantity: 150, receivedQty: 0 }],
@@ -689,10 +689,10 @@ suite("kit RPCs", (it) => {
     });
     const boxJob = ordered.components[0]!.jobs[0]!.woNo;
     yield* rpc.bookToStock({ woNo: boxJob, quantity: 100 });
-    const ready = (yield* kits.getKitProgress({ woNo: kitWoNo }))!;
+    const ready = (yield* rpc.getKitProgress({ woNo: kitWoNo }))!;
     expect(ready.components[1]).toMatchObject({ onHandQty: 210, onOrderQty: 0 });
     expect(ready.readyQty).toBe(100);
-    yield* kits.assembleKits({ woNo: kitWoNo, quantity: 100, crewLeadCode: crewLead, crewSize: 2 });
+    yield* rpc.assembleKits({ woNo: kitWoNo, quantity: 100, crewLeadCode: crewLead, crewSize: 2 });
 
     // The kits are all assembled, so the job is complete and the 10 left over are free.
     expect((yield* rpc.getWorksOrder({ woNo: kitWoNo })).status).toBe("complete");
@@ -700,7 +700,7 @@ suite("kit RPCs", (it) => {
   });
 
   it("keeps a kit job open when a supplier's step comes back, until it is assembled", function* () {
-    const { box, partition, kit, crewLead, kits } = yield* approvedKit;
+    const { box, partition, kit, crewLead } = yield* approvedKit;
     const { line } = yield* rpc.createOrderFromSpec({
       specNo: kit.specNo,
       quantity: 100,
@@ -726,20 +726,20 @@ suite("kit RPCs", (it) => {
     expect(back.operations[0]!.completedAt).not.toBeNull();
     expect(back.status).toBe("in_progress");
 
-    const progress = (yield* kits.getKitProgress({ woNo }))!;
+    const progress = (yield* rpc.getKitProgress({ woNo }))!;
     for (const [index, spec] of [box, partition].entries()) {
       const component = progress.components[index]!;
       expect(component.specNo).toBe(spec.specNo);
       yield* rpc.bookToStock({ woNo: component.jobs[0]!.woNo, quantity: component.requiredQty });
     }
-    yield* kits.assembleKits({ woNo, quantity: 100, crewLeadCode: crewLead, crewSize: 2 });
+    yield* rpc.assembleKits({ woNo, quantity: 100, crewLeadCode: crewLead, crewSize: 2 });
     expect((yield* rpc.getWorksOrder({ woNo })).status).toBe("complete");
   });
 
   it("leaves a component job that is with a supplier as it was ordered", function* () {
-    const { sql, customerCode, kit, kits } = yield* kitSpecs;
+    const { sql, customerCode, kit } = yield* kitSpecs;
     const sleeve = yield* fixtures.spec(customerCode, { machines: [yield* fixtures.machine()] });
-    yield* kits.setSpecComponents({
+    yield* rpc.setSpecComponents({
       specNo: kit.specNo,
       components: [{ componentSpecNo: sleeve.specNo, qtyPerKit: 1 }],
     });
@@ -750,7 +750,7 @@ suite("kit RPCs", (it) => {
       price: 9,
       dueOn: day("2033-04-01"),
     });
-    const progress = (yield* kits.getKitProgress({ woNo: line.worksOrderNo! }))!;
+    const progress = (yield* rpc.getKitProgress({ woNo: line.worksOrderNo! }))!;
     const sleeveJob = progress.components[0]!.jobs[0]!.woNo;
     const job = rpc.getWorksOrder({ woNo: sleeveJob });
     const po = yield* rpc.raiseOutworkOrder({
@@ -775,10 +775,10 @@ suite("kit RPCs", (it) => {
   });
 
   it("leaves a component job alone while the shop floor is timing it", function* () {
-    const { sql, customerCode, kit, crewLead, kits } = yield* kitSpecs;
+    const { sql, customerCode, kit, crewLead } = yield* kitSpecs;
     const machine = yield* fixtures.machine();
     const sleeve = yield* fixtures.spec(customerCode, { machines: [machine] });
-    yield* kits.setSpecComponents({
+    yield* rpc.setSpecComponents({
       specNo: kit.specNo,
       components: [{ componentSpecNo: sleeve.specNo, qtyPerKit: 1 }],
     });
@@ -789,7 +789,7 @@ suite("kit RPCs", (it) => {
       price: 9,
       dueOn: day("2033-04-01"),
     });
-    const progress = (yield* kits.getKitProgress({ woNo: line.worksOrderNo! }))!;
+    const progress = (yield* rpc.getKitProgress({ woNo: line.worksOrderNo! }))!;
     const sleeveJob = progress.components[0]!.jobs[0]!.woNo;
     const job = rpc.getWorksOrder({ woNo: sleeveJob });
     // Nothing is booked until the timer stops.
@@ -805,10 +805,10 @@ suite("kit RPCs", (it) => {
   });
 
   it("buys a bought-in item at the version the kit was ordered with", function* () {
-    const { sql, customerCode, kit, kits } = yield* kitSpecs;
+    const { sql, customerCode, kit } = yield* kitSpecs;
     const supplierCode = yield* fixtures.supplier();
     const tray = yield* fixtures.spec(customerCode, { boughtIn: true });
-    yield* kits.setSpecComponents({
+    yield* rpc.setSpecComponents({
       specNo: kit.specNo,
       components: [{ componentSpecNo: tray.specNo, qtyPerKit: 1 }],
     });
@@ -846,12 +846,12 @@ suite("kit RPCs", (it) => {
   });
 
   it("leaves the buyer's PO alone when a kit with bought-in parts is cancelled", function* () {
-    const { sql, customerCode, crewLead, kits } = yield* kitSpecs;
+    const { sql, customerCode, crewLead } = yield* kitSpecs;
     const supplierCode = yield* fixtures.supplier();
     const foam = yield* boughtInPart;
     // A kit with no assembly step, whose part has neither a supplier nor a cost yet.
     const pack = yield* fixtures.spec(customerCode, { status: "pending" });
-    const entered = yield* kits.setSpecComponents({
+    const entered = yield* rpc.setSpecComponents({
       specNo: pack.specNo,
       components: [{ componentPartId: foam.partId, qtyPerKit: 1 }],
     });
@@ -891,7 +891,7 @@ suite("kit RPCs", (it) => {
     // kept on the stock receipt.
     const second = yield* order();
     const secondWoNo = second.line.worksOrderNo!;
-    yield* kits.assembleKits({
+    yield* rpc.assembleKits({
       woNo: secondWoNo,
       quantity: 50,
       crewLeadCode: crewLead,
@@ -931,7 +931,7 @@ suite("kit RPCs", (it) => {
   });
 
   it("frees what a started component job made when its kit is cancelled", function* () {
-    const { customerCode, box, kit, kits } = yield* approvedKit;
+    const { customerCode, box, kit } = yield* approvedKit;
     const boxPart = yield* fixtures.finishedPart(box.specVersionId, customerCode);
     const { line } = yield* rpc.createOrderFromSpec({
       specNo: kit.specNo,
@@ -940,7 +940,7 @@ suite("kit RPCs", (it) => {
       dueOn: day("2033-04-01"),
     });
     const kitWoNo = line.worksOrderNo!;
-    const boxJob = (yield* kits.getKitProgress({ woNo: kitWoNo }))!.components[0]!.jobs[0]!.woNo;
+    const boxJob = (yield* rpc.getKitProgress({ woNo: kitWoNo }))!.components[0]!.jobs[0]!.woNo;
     yield* rpc.bookToStock({ woNo: boxJob, quantity: 40 });
     expect(yield* stockOf(boxPart)).toEqual([{ worksOrderNo: boxJob, quantity: 40 }]);
 
@@ -951,12 +951,12 @@ suite("kit RPCs", (it) => {
     expect(yield* stockOf(boxPart)).toEqual([{ worksOrderNo: null, quantity: 100 }]);
   });
   it("costs a bought-in part per break from its minimum, overs and set-up", function* () {
-    const { customerCode, kits } = yield* kitSpecs;
+    const { customerCode } = yield* kitSpecs;
     const supplierCode = yield* fixtures.supplier();
     const foam = yield* boughtInPart;
     // The kit's breaks are the fixture's, 500 and 1000 kits.
     const pack = yield* fixtures.spec(customerCode, { status: "pending" });
-    const entered = yield* kits.setSpecComponents({
+    const entered = yield* rpc.setSpecComponents({
       specNo: pack.specNo,
       components: [
         {
@@ -978,24 +978,24 @@ suite("kit RPCs", (it) => {
     ]);
 
     // Someone who may not see costs sees no set-up, and saving keeps it.
-    const hidden = yield* kits.getSpecKit({ specNo: pack.specNo }).pipe(asRoles(["sales"]));
+    const hidden = yield* rpc.getSpecKit({ specNo: pack.specNo }).pipe(asRoles(["sales"]));
     expect(hidden.components[0]).toMatchObject({ unitCost: null, setupCost: null, moq: 1500 });
-    yield* kits
+    yield* rpc
       .setSpecComponents({
         specNo: pack.specNo,
         components: [{ componentPartId: foam.partId, qtyPerKit: 2, moq: 1500, oversPct: 5 }],
       })
       .pipe(asRoles(["sales"]));
-    const kept = yield* kits.getSpecKit({ specNo: pack.specNo });
+    const kept = yield* rpc.getSpecKit({ specNo: pack.specNo });
     expect(kept.components[0]).toMatchObject({ unitCost: 0.25, setupCost: 50 });
   });
 
   it("proposes a bought-in part's PO on its minimum, overs and set-up", function* () {
-    const { sql, customerCode, kits } = yield* kitSpecs;
+    const { sql, customerCode } = yield* kitSpecs;
     const supplierCode = yield* fixtures.supplier();
     const foam = yield* boughtInPart;
     const pack = yield* fixtures.spec(customerCode, { status: "pending" });
-    yield* kits.setSpecComponents({
+    yield* rpc.setSpecComponents({
       specNo: pack.specNo,
       components: [
         {

@@ -14,6 +14,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import { daysBetween } from "../production/Calendar.ts";
 import { stepDone } from "../production/stepSql.ts";
@@ -21,11 +22,10 @@ import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { nextDueOn, outstandingDeliveries } from "../sales/deliveries.ts";
 import { OUTSTANDING_VALUE, VALUE_TO_SHIP } from "../shared/LineValue.ts";
 import { invalid } from "../shared/refusals.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { given } from "../shared/sqlParts.ts";
 
-const readOutstanding = rowsAs(OutstandingOrderLine);
-
-const DueRow = Schema.Struct({
+const readDue = rowsOf({
   lineId: Schema.Int,
   orderNo: Schema.Int,
   lineNo: Schema.Int,
@@ -44,50 +44,41 @@ const DueRow = Schema.Struct({
   machineCode: Schema.NullOr(Schema.String),
   machineName: Schema.NullOr(Schema.String),
 });
-const readDue = rowsAs(DueRow);
 
-const fail = (message: string) => Effect.fail(invalid(message));
+const inOrder = (from: string | undefined, to: string | undefined, refusal: string) =>
+  from !== undefined && to !== undefined && from > to ? Effect.fail(invalid(refusal)) : Effect.void;
 
-/** A range whose end is before its start. */
-const backwards = (from: string | undefined, to: string | undefined) =>
-  from !== undefined && to !== undefined && from > to;
-
-/**
- * The order book reports (`OrderReportRpcs`): outstanding sales order lines, and purchase
- * order lines over a date range. Both return every matching row up to `ORDER_REPORT_LIMIT`.
- */
+/** Both lists return every matching row up to `ORDER_REPORT_LIMIT`. */
 export class OrderReportRepo extends Context.Service<OrderReportRepo>()(
   "rl-one/reports/OrderReportRepo",
   {
     make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const purchasing = yield* PurchasingRepo;
-      // The reports add orders up, so they are in Canadian dollars, a US dollar order at its own
-      // rate (docs/sales.md, "Orders in US dollars").
+      // The reports add orders up, so a US dollar order is in Canadian dollars at its own rate.
       const toCad = sql.literal("coalesce(so.exchange_rate, 1)");
 
       const outstandingOrders = Effect.fn("OrderReportRepo.outstandingOrders")(function* (
         input: OutstandingOrdersInput,
       ) {
-        if (backwards(input.dueFrom, input.dueTo))
-          return yield* fail("`dueTo` is before `dueFrom`");
-        if (backwards(input.orderedFrom, input.orderedTo)) {
-          return yield* fail("`orderedTo` is before `orderedFrom`");
-        }
-        if (backwards(input.customerFrom, input.customerTo)) {
-          return yield* fail("`customerTo` comes before `customerFrom`");
-        }
-        const where = [
+        yield* inOrder(input.dueFrom, input.dueTo, "`dueTo` is before `dueFrom`");
+        yield* inOrder(input.orderedFrom, input.orderedTo, "`orderedTo` is before `orderedFrom`");
+        yield* inOrder(
+          input.customerFrom,
+          input.customerTo,
+          "`customerTo` comes before `customerFrom`",
+        );
+        const where = given(
           sql`l.status = 'open'`,
           sql`l.quantity > l.despatched_qty`,
-          ...(input.partDespatchedOnly ? [sql`l.despatched_qty > 0`] : []),
-          ...(input.dueFrom ? [sql`due.on_date >= ${input.dueFrom}::date`] : []),
-          ...(input.dueTo ? [sql`due.on_date <= ${input.dueTo}::date`] : []),
-          ...(input.orderedFrom ? [sql`so.order_date >= ${input.orderedFrom}::date`] : []),
-          ...(input.orderedTo ? [sql`so.order_date <= ${input.orderedTo}::date`] : []),
-          ...(input.customerFrom ? [sql`so.customer_code >= ${input.customerFrom}`] : []),
-          ...(input.customerTo ? [sql`so.customer_code <= ${input.customerTo}`] : []),
-        ];
+          input.partDespatchedOnly && sql`l.despatched_qty > 0`,
+          input.dueFrom && sql`due.on_date >= ${input.dueFrom}::date`,
+          input.dueTo && sql`due.on_date <= ${input.dueTo}::date`,
+          input.orderedFrom && sql`so.order_date >= ${input.orderedFrom}::date`,
+          input.orderedTo && sql`so.order_date <= ${input.orderedTo}::date`,
+          input.customerFrom && sql`so.customer_code >= ${input.customerFrom}`,
+          input.customerTo && sql`so.customer_code <= ${input.customerTo}`,
+        );
         const order =
           input.sortBy === "ordered"
             ? sql`so.order_date, so.customer_code, l.order_no, l.line_no`
@@ -101,8 +92,7 @@ export class OrderReportRepo extends Context.Service<OrderReportRepo>()(
                        'complete', o.completed_at IS NOT NULL) ORDER BY o.seq)
               FROM job_operations o WHERE o.wo_no = w.wo_no), '[]'::json)`
           : sql`'[]'::json`;
-        // Free stock is the part's open pallets not held for a job or kit, as the stock
-        // lists count it (stock/figures.ts).
+        // Free stock is counted as the stock lists count it (stock/figures.ts).
         return yield* sql`
           SELECT l.id AS "lineId", l.order_no AS "orderNo", l.line_no AS "lineNo",
                  so.order_date::text AS "orderDate", due.on_date::text AS "dueOn",
@@ -133,20 +123,19 @@ export class OrderReportRepo extends Context.Service<OrderReportRepo>()(
           WHERE ${sql.and(where)}
           ORDER BY ${order}
           LIMIT ${ORDER_REPORT_LIMIT}
-        `.pipe(readOutstanding);
+        `.pipe(rowsAs(OutstandingOrderLine));
       });
 
       const purchaseOrders = Effect.fn("OrderReportRepo.purchaseOrders")(function* (
         input: PurchaseOrderReportInput,
       ) {
-        if (backwards(input.from, input.to))
-          return yield* fail("The first date is after the last date");
+        yield* inOrder(input.from, input.to, "The first date is after the last date");
         if (!input.outstandingOnly) {
           if (input.from === undefined || input.to === undefined) {
-            return yield* fail("a report of every line needs a date range");
+            return yield* invalid("a report of every line needs a date range");
           }
           if (daysBetween(input.from, input.to) >= PURCHASE_ORDER_REPORT_MAX_DAYS) {
-            return yield* fail(
+            return yield* invalid(
               `a purchase order report covers at most ${PURCHASE_ORDER_REPORT_MAX_DAYS} days`,
             );
           }
@@ -163,9 +152,7 @@ export class OrderReportRepo extends Context.Service<OrderReportRepo>()(
               };
         return yield* purchasing.listPurchaseOrderLines({
           ...range,
-          ...(input.supplierCode ? { supplierCode: input.supplierCode } : {}),
-          ...(input.type ? { type: input.type } : {}),
-          ...(input.category ? { category: input.category } : {}),
+          ...Struct.pick(input, ["supplierCode", "type", "category"]),
           ...(input.outstandingOnly ? { outstandingOnly: true } : { notCancelled: true }),
           sortBy: input.dateBasis,
           unpaged: true,
@@ -175,8 +162,8 @@ export class OrderReportRepo extends Context.Service<OrderReportRepo>()(
 
       const ordersDue = Effect.fn("OrderReportRepo.ordersDue")(function* (input: OrdersDueInput) {
         const buckets = ordersDueBuckets(input.asOf);
-        // Each delivery a line still owes (deliveries.ts), so a line called off in instalments
-        // counts each instalment in its own week, as the despatch due list does.
+        // A line called off in instalments counts each in its own week, as the despatch due list
+        // does.
         const rows = yield* sql`
           SELECT l.id AS "lineId", l.order_no AS "orderNo", l.line_no AS "lineNo",
                  so.customer_code AS "customerCode", c.name AS "customerName",
