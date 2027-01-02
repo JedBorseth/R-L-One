@@ -119,6 +119,8 @@ export class SpecKit extends Schema.Class<SpecKit>("SpecKit")({
   components: Schema.Array(SpecComponent),
   /** One per kit quantity break (or a default set); empty when not a kit. */
   costs: Schema.Array(KitCostBreak),
+  /** Machines on a kit's route with no labour rate in Setup, whose labour `costs` counts as 0. */
+  unratedMachines: Schema.Array(Schema.String),
   /** Kits (their latest versions) that use this spec as a component. */
   usedIn: Schema.Array(KitUse),
 }) {}
