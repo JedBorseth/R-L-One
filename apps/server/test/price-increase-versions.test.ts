@@ -1,6 +1,7 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import { cloneSpec, raiseVersion, setBreaks, setSpecStatus } from "./quoting-records.ts";
 import { day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -84,8 +85,8 @@ suite("customer price increases and item versions", (it) => {
   test("keeps the old price on a new version until the approved increase takes effect", function* () {
     const { customerCode, specNo } = yield* setup;
     const increase = yield* approveIncrease(customerCode);
-    yield* rpc.raiseSpecVersion({ specNo, versionReason: "ZZ new print" });
-    yield* rpc.setSpecStatus({ specNo, status: "approved" });
+    yield* raiseVersion(specNo, "ZZ new print");
+    yield* setSpecStatus(specNo, "approved");
 
     for (const versionNo of [1, 2]) {
       expect(yield* pricesOn(specNo, versionNo, BEFORE)).toEqual([2, 1.5]);
@@ -110,25 +111,25 @@ suite("customer price increases and item versions", (it) => {
       { quantity: 500, totalCostPer1000: 1300, priceEach: 2.2 },
       { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.65 },
     ];
-    yield* rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 250, priceEach: 3 }, ...raised] });
+    yield* setBreaks(specNo, [{ quantity: 250, priceEach: 3 }, ...raised]);
     expect(yield* pricesOn(specNo, 1, BEFORE)).toEqual([2, 1.5]);
     expect(yield* pricesOn(specNo, 1, EFFECTIVE)).toEqual([2.2, 1.65]);
 
     // With a raised break gone there is nothing to put its old price back on.
-    yield* rpc.setSpecQtyBreaks({ specNo, breaks: raised.slice(1) });
+    yield* setBreaks(specNo, raised.slice(1));
     yield* rpc.undoPriceIncrease({ id: increase }).pipe(refusedAs("InvalidState"));
   });
 
   test("prices a copy of an item as the item, and another customer's at today's price", function* () {
     const { customerCode, specNo } = yield* setup;
     const increase = yield* approveIncrease(customerCode);
-    const copy = yield* rpc.cloneSpec({ specNo });
+    const copy = yield* cloneSpec(specNo);
     expect(yield* pricesOn(copy.specNo, 1, BEFORE)).toEqual([2, 1.5]);
     expect(yield* pricesOn(copy.specNo, 1, EFFECTIVE)).toEqual([2.2, 1.65]);
 
     // The increase is not the other customer's: they pay the old price on any date.
     const other = yield* fixtures.customer(zz("C"), { name: "ZZ Other" });
-    const theirs = yield* rpc.cloneSpec({ specNo, customerCode: other });
+    const theirs = yield* cloneSpec(specNo, { customerCode: other });
     expect(yield* breaksOf(theirs.specNo, 1)).toEqual(ORIGINAL);
     expect(yield* pricesOn(theirs.specNo, 1, EFFECTIVE)).toEqual([2, 1.5]);
 
@@ -147,14 +148,11 @@ suite("customer price increases and item versions", (it) => {
   test("raises the version on sale, and a newer draft's prices that nobody has changed", function* () {
     const { customerCode, specNo } = yield* setup;
     // Version 2 is started: its 1,000 price is already set to 1.80, its 500 is as before.
-    yield* rpc.raiseSpecVersion({ specNo, versionReason: "ZZ new print" });
-    yield* rpc.setSpecQtyBreaks({
-      specNo,
-      breaks: [
-        { quantity: 500, totalCostPer1000: 1300, priceEach: 2 },
-        { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.8 },
-      ],
-    });
+    yield* raiseVersion(specNo, "ZZ new print");
+    yield* setBreaks(specNo, [
+      { quantity: 500, totalCostPer1000: 1300, priceEach: 2 },
+      { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.8 },
+    ]);
     const draft = yield* breaksOf(specNo, 2);
 
     const increase = yield* approveIncrease(customerCode);
@@ -182,7 +180,7 @@ suite("customer price increases and item versions", (it) => {
   test("refuses to undo once a newer version has raised prices it cannot put back", function* () {
     const { customerCode, specId, specNo } = yield* setup;
     const increase = yield* approveIncrease(customerCode);
-    yield* rpc.raiseSpecVersion({ specNo, versionReason: "ZZ new print" });
+    yield* raiseVersion(specNo, "ZZ new print");
     // As a won requote's version is, or one raised before versions kept their increases.
     yield* sql`
       DELETE FROM price_increase_changes WHERE spec_version_id =

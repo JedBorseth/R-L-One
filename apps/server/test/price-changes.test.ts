@@ -1,5 +1,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import { getSpec, setSpecStatus } from "./quoting-records.ts";
 import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** A board grade (material) to price. */
@@ -132,9 +133,9 @@ suite("bulk price changes, recosts and spec deletion", (it) => {
     const machine = yield* fixtures.machine();
     const open = yield* costedSpec(customer, machine);
     const frozen = yield* costedSpec(customer, machine);
-    yield* rpc.setSpecStatus({ specNo: frozen.specNo, status: "approved" });
+    yield* setSpecStatus(frozen, "approved");
     yield* fixtures.spec(customer, { machines: [machine], status: "pending" });
-    const before = yield* rpc.getSpec({ specNo: open.specNo });
+    const before = yield* getSpec(open);
 
     // More material waste in the boxes rates (rolled back with the test).
     yield* sql`
@@ -156,7 +157,7 @@ suite("bulk price changes, recosts and spec deletion", (it) => {
     expect(b500!.newCostPer1000!).toBeGreaterThan(b500!.oldCostPer1000!);
     expect(b500!.newPriceEach!).toBeGreaterThan(b500!.oldPriceEach!);
     // A preview changes nothing.
-    const still = yield* rpc.getSpec({ specNo: open.specNo });
+    const still = yield* getSpec(open);
     expect(still.qtyBreaks[0]!.totalCostPer1000).toBe(before.qtyBreaks[0]!.totalCostPer1000);
 
     const applied = yield* rpc.applySpecRecost({
@@ -166,10 +167,10 @@ suite("bulk price changes, recosts and spec deletion", (it) => {
     });
     expect(applied.items.map((i) => i.specNo)).toEqual([open.specNo]);
     expect(applied).toMatchObject({ reason: "ZZ rates changed", createdBy: "ZZ Test" });
-    const after = yield* rpc.getSpec({ specNo: open.specNo });
+    const after = yield* getSpec(open);
     expect(after.qtyBreaks[0]!.totalCostPer1000).toBe(b500!.newCostPer1000);
     expect(after.qtyBreaks[0]!.priceEach).toBe(b500!.newPriceEach);
-    const kept = yield* rpc.getSpec({ specNo: frozen.specNo });
+    const kept = yield* getSpec(frozen);
     expect(kept.qtyBreaks[0]!.priceEach).not.toBe(b500!.newPriceEach);
 
     const again = yield* rpc.getSpecRecost({ id: applied.id });
@@ -250,8 +251,8 @@ suite("bulk price changes, recosts and spec deletion", (it) => {
       reason: "ZZ duplicate entry",
     });
     expect(deleted).toEqual([unused.specNo]);
-    yield* rpc.getSpec({ specNo: unused.specNo }).pipe(refusedAs("NotFound"));
-    yield* rpc.getSpec({ specNo: used.specNo });
+    yield* getSpec(unused).pipe(refusedAs("NotFound"));
+    yield* getSpec(used);
 
     const log = yield* rpc.listSpecDeletions({});
     expect(log.find((d) => d.specNo === unused.specNo)).toMatchObject({

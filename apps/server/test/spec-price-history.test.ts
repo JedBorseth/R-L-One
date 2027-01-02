@@ -1,7 +1,8 @@
 import { expect } from "@effect/vitest";
 import { businessDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { asRoles, fixtures, rpc, sql, suite } from "./support.ts";
+import { getSpec } from "./quoting-records.ts";
+import { asRoles, fixtures, sql, suite } from "./support.ts";
 
 /** Today plus `offset` days, as an ISO date. */
 const day = (offset: number) =>
@@ -66,7 +67,7 @@ suite("item price history", (it) => {
     yield* increase(customerCode, "ZZ second", -10, 3);
     yield* increase(customerCode, "ZZ first", -50, 5);
 
-    const detail = yield* rpc.getSpec({ specNo: spec.specNo });
+    const detail = yield* getSpec(spec);
     const earlier = yield* day(-200);
     const latest = yield* day(-100);
     expect(
@@ -144,7 +145,7 @@ suite("item price history", (it) => {
       WHERE pc.customer_code = ${customerCode} AND v.spec_id = ${spec.specId}
         AND b.quantity = 500
     `;
-    const history = Effect.map(rpc.getSpec({ specNo: spec.specNo }), (d) =>
+    const history = Effect.map(getSpec(spec), (d) =>
       d.priceHistory.map((r) => [r.pricedOn, r.quantity, r.price, r.source]),
     );
     const before = [
@@ -169,7 +170,7 @@ suite("item price history", (it) => {
     yield* priced(spec.specId, -30, 50, 2.5);
     yield* increase(customerCode, "ZZ old", -60, 5);
 
-    const last = (yield* rpc.getSpec({ specNo: spec.specNo })).lastPriced!;
+    const last = (yield* getSpec(spec)).lastPriced!;
     expect(last).toMatchObject({ increasesSince: [], increasePct: 0 });
     expect(last.breaks.map((b) => [b.price, b.priceWithIncreases])).toEqual([[2.5, null]]);
   });
@@ -180,7 +181,7 @@ suite("item price history", (it) => {
     yield* priced(spec.specId, -100, 50, 14.689, { increasePct: 12 });
     yield* increase(customerCode, "ZZ rise", -10, 5);
 
-    const shopfloor = yield* rpc.getSpec({ specNo: spec.specNo }).pipe(asRoles(["shopfloor"]));
+    const shopfloor = yield* getSpec(spec).pipe(asRoles(["shopfloor"]));
     expect(shopfloor.priceHistory.map((r) => [r.quantity, r.price, r.increasePct])).toEqual([
       [50, null, null],
     ]);
@@ -189,14 +190,13 @@ suite("item price history", (it) => {
       shopfloor.lastPriced!.breaks.map((b) => [b.quantity, b.price, b.priceWithIncreases]),
     ).toEqual([[50, null, null]]);
 
-    const sales = yield* rpc.getSpec({ specNo: spec.specNo }).pipe(asRoles(["sales"]));
+    const sales = yield* getSpec(spec).pipe(asRoles(["sales"]));
     expect(sales.priceHistory[0]!.price).toBe(14.689);
     expect(sales.lastPriced!.breaks[0]!.priceWithIncreases).toBe(15.423);
   });
 
   it("shows nothing for an item with no price history", function* () {
     const spec = yield* fixtures.spec(yield* fixtures.customer());
-    const detail = yield* rpc.getSpec({ specNo: spec.specNo });
-    expect(detail).toMatchObject({ priceHistory: [], lastPriced: null });
+    expect(yield* getSpec(spec)).toMatchObject({ priceHistory: [], lastPriced: null });
   });
 });

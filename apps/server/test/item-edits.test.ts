@@ -1,6 +1,14 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import {
+  archiveSpec,
+  getSpec,
+  raiseVersion,
+  setRoute,
+  specEvents,
+  updateSpec,
+} from "./quoting-records.ts";
 import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -18,8 +26,7 @@ const ordered = Effect.gen(function* () {
     machines: [yield* fixtures.machine()],
   });
   const customerRef = zz("OLD");
-  yield* rpc.updateSpecVersion({
-    specNo,
+  yield* updateSpec(specNo, {
     customerRef,
     palletQty: 250,
     priceUnitCode: "EAC",
@@ -40,15 +47,14 @@ const ordered = Effect.gen(function* () {
 suite("items changed in place", (it) => {
   it("changes the packing of an ordered item without a reason", function* () {
     const { specNo, started, waiting } = yield* ordered;
-    const before = yield* rpc.getSpec({ specNo });
+    const before = yield* getSpec(specNo);
     expect(before.inUse).toEqual({
       ordered: true,
       jobsToStart: [waiting.woNo],
       jobsStarted: [started.woNo],
       boardPoNos: [],
     });
-    const saved = yield* rpc.updateSpecVersion({
-      specNo,
+    const saved = yield* updateSpec(specNo, {
       seen: before.revisions.design,
       palletQty: 300,
       straps: 2,
@@ -67,9 +73,9 @@ suite("items changed in place", (it) => {
     expect((yield* rpc.getWorksOrder({ woNo: started.woNo })).jobSheetPrintedAt).not.toBeNull();
 
     // A colleague's save since this one was opened is not written over.
-    yield* rpc
-      .updateSpecVersion({ specNo, seen: before.revisions.design, palletQty: 200 })
-      .pipe(refusedAs("InvalidState"));
+    yield* updateSpec(specNo, { seen: before.revisions.design, palletQty: 200 }).pipe(
+      refusedAs("InvalidState"),
+    );
   });
 
   it("asks why what is made changes, and keeps started jobs as they were", function* () {
@@ -78,7 +84,7 @@ suite("items changed in place", (it) => {
     yield* rpc
       .updateSpecVersion(change)
       .pipe(refusedAs("ValidationFailed", "give a reason for changing its size and joint"));
-    expect((yield* rpc.getSpec({ specNo })).length16ths).toBe(192);
+    expect((yield* getSpec(specNo)).length16ths).toBe(192);
 
     const saved = yield* rpc.updateSpecVersion({ ...change, reason: "ZZ longer contents" });
     expect(saved).toMatchObject({ versionNo: 1, length16ths: 200, joint: "external" });
@@ -90,7 +96,7 @@ suite("items changed in place", (it) => {
     expect((yield* job(started.woNo)).jobSheetPrintedAt).not.toBeNull();
 
     // A second change still leaves the started job on the design it began with.
-    yield* rpc.updateSpecVersion({ specNo, length16ths: 208, reason: "ZZ longer still" });
+    yield* updateSpec(specNo, { length16ths: 208, reason: "ZZ longer still" });
     expect((yield* sheet(started.woNo)).length16ths).toBe(192);
     // So does the tag on the pallet it made.
     const pallets = yield* sql<{ id: number }>`
@@ -100,7 +106,7 @@ suite("items changed in place", (it) => {
     expect(tags.map((t) => t.length16ths)).toEqual([192]);
     expect((yield* sheet(waiting.woNo)).length16ths).toBe(208);
 
-    const events = yield* rpc.listSpecEvents({ specNo });
+    const events = yield* specEvents(specNo);
     expect(events.map((e) => [e.kind, e.note])).toEqual([
       ["design_changed", `${specNo}, size: ZZ longer still`],
       ["design_changed", `${specNo}, size and joint: ZZ longer contents`],
@@ -110,24 +116,17 @@ suite("items changed in place", (it) => {
   it("says the costing and route are out of date until each is seen to", function* () {
     const { specNo } = yield* ordered;
     const reason = "ZZ test";
-    const saved = yield* rpc.updateSpecVersion({
-      specNo,
-      joint: "external",
-      length16ths: 200,
-      reason,
-    });
+    const saved = yield* updateSpec(specNo, { joint: "external", length16ths: 200, reason });
     expect(saved.outdated).toEqual({ costing: ["size", "joint"], route: ["joint"] });
 
     // Raised from here, the new version is as far out of date.
     const machine = yield* fixtures.machine();
-    const routed = yield* rpc.setSpecRoute({ specNo, route: [{ seq: 10, machineCode: machine }] });
+    const routed = yield* setRoute(specNo, [{ seq: 10, machineCode: machine }]);
     expect(routed.route.map((op) => op.machineCode)).toEqual([machine]);
     expect(routed.outdated.route).toEqual([]);
     // Nothing left to put right: the approved route is fixed again.
-    yield* rpc
-      .setSpecRoute({ specNo, route: [] })
-      .pipe(asRoles(["estimating"]), refusedAs("InvalidState"));
-    const next = yield* rpc.raiseSpecVersion({ specNo, versionReason: reason });
+    yield* setRoute(specNo, []).pipe(asRoles(["estimating"]), refusedAs("InvalidState"));
+    const next = yield* raiseVersion(specNo, reason);
     expect(next.outdated).toEqual({ costing: ["size", "joint"], route: [] });
     const checked = yield* rpc.markSpecChecked({ specNo, versionNo: 1, part: "costing" });
     expect(checked.outdated.costing).toEqual([]);
@@ -163,7 +162,7 @@ suite("items changed in place", (it) => {
     // The next order copies them, and the item says who gave it a route after it was ordered.
     const next = yield* rpc.getWorksOrder({ woNo: yield* order(DUE) });
     expect(next.operations.map((op) => op.machineCode)).toEqual([first, second]);
-    const events = yield* rpc.listSpecEvents({ specNo });
+    const events = yield* specEvents(specNo);
     expect(events.map((e) => e.note)).toEqual([
       `${specNo}, route: no steps to ${first}, ${second}`,
     ]);
@@ -182,8 +181,8 @@ suite("items changed in place", (it) => {
 
     // Planning changes the route of an ordered item later too; Sales does not.
     const route = [{ seq: 10, machineCode: second }];
-    yield* rpc.setSpecRoute({ specNo, route }).pipe(asRoles(["sales"]), refusedAs("InvalidState"));
-    const changed = yield* rpc.setSpecRoute({ specNo, route }).pipe(asRoles(["production"]));
+    yield* setRoute(specNo, route).pipe(asRoles(["sales"]), refusedAs("InvalidState"));
+    const changed = yield* setRoute(specNo, route).pipe(asRoles(["production"]));
     expect(changed.route.map((op) => op.machineCode)).toEqual([second]);
   });
 
@@ -194,7 +193,7 @@ suite("items changed in place", (it) => {
       lines: [{ salesOrderLineId: started.line.id, quantity: 400 }],
     });
     yield* rpc.issueInvoices({ invoiceNos: [shipped.invoiceNo!] });
-    yield* rpc.updateSpecVersion({ specNo, customerRef: zz("NEW") });
+    yield* updateSpec(specNo, { customerRef: zz("NEW") });
     const despatch = yield* rpc.getDespatch({ despatchNo: shipped.despatchNo });
     expect(despatch.lines.map((l) => l.customerRef)).toEqual([customerRef]);
     const invoice = yield* rpc.getInvoice({ invoiceNo: shipped.invoiceNo! });
@@ -205,31 +204,30 @@ suite("items changed in place", (it) => {
 
   it("keeps an approved item from staff who may not change prices", function* () {
     const { specNo, customerCode } = yield* ordered;
-    yield* rpc
-      .updateSpecVersion({ specNo, palletQty: 300 })
-      .pipe(asRoles(["sales"]), refusedAs("InvalidState"));
+    yield* updateSpec(specNo, { palletQty: 300 }).pipe(
+      asRoles(["sales"]),
+      refusedAs("InvalidState"),
+    );
     const archived = yield* fixtures.spec(customerCode);
-    yield* rpc.archiveSpec({ specNo: archived.specNo, archived: true });
-    yield* rpc
-      .updateSpecVersion({ specNo: archived.specNo, palletQty: 300 })
-      .pipe(refusedAs("InvalidState", { message: "The item is archived" }));
+    yield* archiveSpec(archived);
+    yield* updateSpec(archived, { palletQty: 300 }).pipe(
+      refusedAs("InvalidState", { message: "The item is archived" }),
+    );
   });
 
   it("raises a new version with the change instead", function* () {
     const { specNo, waiting } = yield* ordered;
-    const { revisions } = yield* rpc.getSpec({ specNo });
-    const next = yield* rpc.raiseSpecVersion({
-      specNo,
-      versionReason: "ZZ longer contents",
+    const { revisions } = yield* getSpec(specNo);
+    const next = yield* raiseVersion(specNo, "ZZ longer contents", {
       seen: revisions.design,
       design: { length16ths: 200 },
     });
     expect(next).toMatchObject({ versionNo: 2, status: "pending", length16ths: 200 });
-    expect((yield* rpc.getSpec({ specNo, versionNo: 1 })).length16ths).toBe(192);
+    expect((yield* getSpec(specNo, { versionNo: 1 })).length16ths).toBe(192);
     expect((yield* rpc.getJobSheet({ woNo: waiting.woNo })).length16ths).toBe(192);
-    const badDesign = yield* rpc
-      .raiseSpecVersion({ specNo, versionReason: "ZZ", design: { priceUnitCode: "ZZNONE" } })
-      .pipe(Effect.flip);
+    const badDesign = yield* raiseVersion(specNo, "ZZ", {
+      design: { priceUnitCode: "ZZNONE" },
+    }).pipe(Effect.flip);
     expect(["UnknownReference", "ValidationFailed", "InvalidState"]).toContain(badDesign._tag);
     const versions = yield* sql`
       SELECT 1 FROM spec_versions v JOIN specs s ON s.id = v.spec_id WHERE s.item_no = ${specNo}

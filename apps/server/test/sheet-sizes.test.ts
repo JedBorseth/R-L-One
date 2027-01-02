@@ -1,6 +1,7 @@
 import { expect } from "@effect/vitest";
 import { checkSheet } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import { updateSpec } from "./quoting-records.ts";
 import { firstId, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -110,8 +111,7 @@ suite("die-cut sheet sizes", (it) => {
   it("keeps an item's die-cut type, die size and order sheet; a die size is whole", function* () {
     const spec = yield* fixtures.spec(yield* fixtures.customer(), { status: "pending" });
 
-    const saved = yield* rpc.updateSpecVersion({
-      specNo: spec.specNo,
+    const saved = yield* updateSpec(spec, {
       dieCut: true,
       dieCutType: "partial",
       dieWidth16ths: s(18),
@@ -136,15 +136,14 @@ suite("die-cut sheet sizes", (it) => {
       orderTrimLength16ths: 0,
     });
 
-    yield* rpc.updateSpecVersion({ specNo: spec.specNo, dieLength16ths: 0 }).pipe(
+    yield* updateSpec(spec, { dieLength16ths: 0 }).pipe(
       refusedAs("ValidationFailed", {
         message: "A die size has both a width and a length, or neither",
       }),
     );
 
     // Not die cut: no die-cut type.
-    const plain = yield* rpc.updateSpecVersion({ specNo: spec.specNo, dieCut: false });
-    expect(plain.dieCutType).toBeNull();
+    expect(yield* updateSpec(spec, { dieCut: false })).toMatchObject({ dieCutType: null });
   });
 
   it("orders 625 sheets of 38 x 47 for 10,000 on a nested 4-up die, 2 x 2 a sheet", function* () {

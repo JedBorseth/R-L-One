@@ -7,6 +7,7 @@ import {
 } from "@rl-one/domain";
 import { BOUGHT_TO_SIZE } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
+import { setRoute, updateSpec } from "./quoting-records.ts";
 import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -78,8 +79,7 @@ suite("what an item has no record of", (it) => {
 
     // A 4 × 3 partition, 12" × 9" and 10" high, one to a 50" × 12" sheet.
     const pieces = partitionPiecesFor(4, 3);
-    yield* rpc.updateSpecVersion({
-      specNo,
+    yield* updateSpec(specNo, {
       reason: "Pieces taken from the old card",
       ...partitionEntryDesign({
         cellsAlong: 4,
@@ -120,13 +120,14 @@ suite("what an item has no record of", (it) => {
     });
     expect(yield* gaps).toEqual(["blank", "route"]);
     const machineCode = yield* fixtures.machine();
-    const saved = yield* rpc.setSpecRoute({ specNo, route: [{ seq: 10, machineCode }] });
+    const saved = yield* setRoute(specNo, [{ seq: 10, machineCode }]);
     expect(saved.gaps).toEqual(["blank"]);
     // With steps on file, whoever only estimates changes it by a new version again; Planning
     // may change it at any time (item-edits.test.ts).
-    yield* rpc
-      .setSpecRoute({ specNo, route: [{ seq: 20, machineCode }] })
-      .pipe(asRoles(["estimating"]), refusedAs("InvalidState"));
+    yield* setRoute(specNo, [{ seq: 20, machineCode }]).pipe(
+      asRoles(["estimating"]),
+      refusedAs("InvalidState"),
+    );
   });
 
   it("asks no route of a piece bought cut to size", function* () {

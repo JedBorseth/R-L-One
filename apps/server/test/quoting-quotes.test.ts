@@ -66,8 +66,10 @@ import {
   decideQuote,
   duplicateQuote,
   getQuote,
+  getSpec,
   markQuote,
   newQuote,
+  raiseVersion,
   requoteQuote,
   saveQuote,
   sendQuote,
@@ -1330,7 +1332,7 @@ layer(TestLayer)("quote RPCs", (it) => {
 
     // The item takes its quote's number.
     expect(result.specNo).toBe(quote.reference);
-    const spec = yield* rpc.getSpec({ specNo: result.specNo });
+    const spec = yield* getSpec(result);
     expect(spec).toMatchObject({
       customerCode,
       contactId,
@@ -1384,7 +1386,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     const plain = yield* newQuote("custom", { customerCode });
     const converted = yield* convertQuote(plain);
     expect(converted.salesOrderNo).toBeNull();
-    const plainSpec = yield* rpc.getSpec({ specNo: converted.specNo });
+    const plainSpec = yield* getSpec(converted);
     expect(plainSpec).toMatchObject({ status: "pending", route: [], charges: [] });
     expect(plainSpec.qtyBreaks.map((b) => b.quantity)).toEqual([500, 1000]);
 
@@ -1398,9 +1400,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     });
     yield* convertQuote(many).pipe(refusedAs("ValidationFailed"));
     const fewer = yield* convertQuote(many, { breakSeqs: [1, 11] });
-    expect((yield* rpc.getSpec({ specNo: fewer.specNo })).qtyBreaks.map((b) => b.quantity)).toEqual(
-      [1, 11],
-    );
+    expect((yield* getSpec(fewer)).qtyBreaks.map((b) => b.quantity)).toEqual([1, 11]);
   });
 
   test("carries the quote's sheet layout, ordered sheet and glue flap to the job", function* () {
@@ -1420,7 +1420,7 @@ layer(TestLayer)("quote RPCs", (it) => {
           stockBoardPartId: board.partId,
           order: { breakSeq: 1, customerOrderRef: "PO-ZZ-SHEET" },
         });
-        const spec = yield* rpc.getSpec({ specNo });
+        const spec = yield* getSpec(specNo);
         const line = (yield* rpc.getSalesOrder({ orderNo: salesOrderNo! })).lines[0]!;
         const sheet = yield* rpc.getJobSheet({ woNo: line.worksOrderNo! });
         return { spec, sheet };
@@ -1549,7 +1549,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       inputs: { ...FAKE_DEFAULTS, machineCode: machine, laminated: true },
     });
     const { specNo } = yield* convertQuote(quote);
-    const spec = yield* rpc.getSpec({ specNo });
+    const spec = yield* getSpec(specNo);
     expect(spec.innerSleeve).toBe(true);
     expect(spec.route.map((op) => [op.machineCode, op.piece])).toEqual([[machine, "inner"]]);
     // Scores placed on the running total, so they add up to the blank to the sixteenth.
@@ -1574,7 +1574,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       },
     });
     const { specNo } = yield* convertQuote(quote, { stockBoardPartId: board.partId });
-    const spec = yield* rpc.getSpec({ specNo });
+    const spec = yield* getSpec(specNo);
     expect(spec.millScores16ths).toEqual([74, 107, 107, 73]);
     expect(spec.crossScores16ths).toEqual([26, 147, 195, 147, 193]);
     expect(spec).toMatchObject({ crossReverseScores: [2, 4], scoresManual: true });
@@ -1609,7 +1609,7 @@ layer(TestLayer)("quote RPCs", (it) => {
 
     // The item takes that blank, Manual, with the worked-out scores (which no longer add up).
     const { specNo } = yield* convertQuote(quote, { stockBoardPartId: board.partId });
-    const spec = yield* rpc.getSpec({ specNo });
+    const spec = yield* getSpec(specNo);
     expect([spec.blankWidth16ths, spec.blankLength16ths]).toEqual([368, 708]);
     expect(spec).toMatchObject({ blankManual: true, millScores16ths: [74, 214, 73] });
   });
@@ -2128,7 +2128,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     const second = yield* requote(first.quoteNo);
     const won = yield* convertQuote(second, { order: { breakSeq: 1 } });
     expect(won.specNo).toBe(first.reference);
-    const item = yield* rpc.getSpec({ specNo: won.specNo });
+    const item = yield* getSpec(won);
     expect(item.versions.map((v) => v.versionNo)).toEqual([2]);
     const parts = yield* sql<{ partNo: string }>`
       SELECT p.part_no AS "partNo" FROM parts p JOIN spec_versions v ON v.id = p.spec_version_id
@@ -2137,11 +2137,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     expect(parts.map((p) => p.partNo)).toEqual([second.reference]);
 
     // A new version raised on the item carries on from the quotes' decimals.
-    const raised = yield* rpc.raiseSpecVersion({
-      specNo: won.specNo,
-      versionReason: "ZZ new size",
-    });
-    expect(raised.versionNo).toBe(3);
+    expect(yield* raiseVersion(won, "ZZ new size")).toMatchObject({ versionNo: 3 });
   });
 
   it.effect("follows a quote up with the task type marked Initial default task (PCKm022)", () =>
@@ -2424,8 +2420,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     yield* sql`UPDATE customers SET credit_status = 'on_stop' WHERE code = ${customerCode}`;
     const quote = yield* newQuote("custom", { customerCode });
     yield* convertQuote(quote, { order: { breakSeq: 1 } }).pipe(refusedAs("InvalidState"));
-    const after = yield* getQuote(quote);
-    expect(after).toMatchObject({ status: "draft", specNo: null });
+    expect(yield* getQuote(quote)).toMatchObject({ status: "draft", specNo: null });
     const specRows = yield* sql`
       SELECT 1 FROM specs s JOIN spec_versions v ON v.spec_id = s.id
       WHERE s.customer_code = ${customerCode}
@@ -2913,8 +2908,7 @@ layer(TestLayer)("quoting settings", (it) => {
     yield* sql`DELETE FROM fx_rates`;
     yield* storeSettings({ fxAuto: false, fxUSDCAD: 1.2, usdSell: 1.3 });
     // Turning it on before the first fetch keeps the rate there is.
-    const early = yield* changeSettings({ fxAuto: true });
-    expect(early).toMatchObject({ fxAuto: true, fxUSDCAD: 1.2 });
+    expect(yield* changeSettings({ fxAuto: true })).toMatchObject({ fxAuto: true, fxUSDCAD: 1.2 });
     yield* changeSettings({ fxAuto: false });
 
     bankSays("2026-12-15", 1.44);
@@ -3231,8 +3225,7 @@ layer(TestLayer)("quotes an approver has to approve", (it) => {
     const byAuthor = yield* rpc.withdrawQuote({ ...q, note: "Wrong board" }).pipe(as(rep));
     expect(byAuthor).toMatchObject({ approvalStatus: "none", needsApproval: true });
     // Editable again by its author.
-    const edited = yield* saveQuote(q, { title: "Fixed" }).pipe(as(rep));
-    expect(edited.title).toBe("Fixed");
+    expect(yield* saveQuote(q, { title: "Fixed" }).pipe(as(rep))).toMatchObject({ title: "Fixed" });
 
     yield* rpc.submitQuote(q).pipe(as(rep));
     const byApprover = yield* rpc.withdrawQuote(q).pipe(as(approver));

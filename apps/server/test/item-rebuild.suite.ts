@@ -1,7 +1,7 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { freshGrade, material, priceBook, withQuoting } from "./quote-conversion.suite.ts";
-import { convertQuote, getQuote, saveQuote } from "./quoting-records.ts";
+import { convertQuote, getQuote, getSpec, raiseVersion, saveQuote } from "./quoting-records.ts";
 import { asRoles, firstId, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -79,7 +79,7 @@ export const itemRebuildSuite = () =>
       expect(start).toMatchObject({ versionNo: 1, quoteType: "diecut", open: null });
       const quote = yield* rpc.startItemRebuild({ specNo, versionNo: 1, quoteType: "diecut" });
       expect(quote.rebuild).toMatchObject({ specNo, versionNo: 1 });
-      expect(quote.customerCode).toBe((yield* rpc.getSpec({ specNo })).customerCode);
+      expect(quote.customerCode).toBe((yield* getSpec(specNo)).customerCode);
       const seeded = quote.inputs as {
         readonly dcMachine: string;
         readonly columns: { readonly values: ReadonlyArray<number> };
@@ -126,7 +126,7 @@ export const itemRebuildSuite = () =>
       expect(row("Sheet")).toMatchObject({ before: "", state: "added" });
       expect(row("Steps, set-up and speed")?.state).toBe("changed");
       // Looking saved nothing.
-      expect((yield* rpc.getSpec({ specNo })).versions).toHaveLength(1);
+      expect((yield* getSpec(specNo)).versions).toHaveLength(1);
 
       // Approving is for those who may, as on the item page.
       yield* rpc
@@ -137,7 +137,7 @@ export const itemRebuildSuite = () =>
       expect(applied).toMatchObject({ specNo, versionNo: 2, jobsToStart: [item.woNo] });
       expect(applied.quote.specNo).toBe(specNo);
 
-      const now = yield* rpc.getSpec({ specNo });
+      const now = yield* getSpec(specNo);
       expect(now).toMatchObject({
         versionNo: 2,
         status: "approved",
@@ -166,7 +166,7 @@ export const itemRebuildSuite = () =>
         [1, 0],
         [2, 400],
       ]);
-      const old = yield* rpc.getSpec({ specNo, versionNo: 1 });
+      const old = yield* getSpec(specNo, { versionNo: 1 });
       expect(old.route.map((op) => op.machineCode)).toEqual([item.guillotine]);
 
       // The order is still the item's, and its job can be switched to the new version.
@@ -246,7 +246,7 @@ export const itemRebuildSuite = () =>
         moveStock: false,
       });
       expect(applied).toMatchObject({ specNo, versionNo: 2 });
-      const now = yield* rpc.getSpec({ specNo });
+      const now = yield* getSpec(specNo);
       expect(now.partitionPieces?.pieces.map((p) => [p.key, p.perUnit])).toEqual([
         ["long", 2],
         ["short", 3],
@@ -270,7 +270,7 @@ export const itemRebuildSuite = () =>
     test("a later version nobody approved is named, and is rebuilt from or discarded", function* () {
       const item = yield* oldDieCut;
       const { specNo } = item;
-      yield* rpc.raiseSpecVersion({ specNo, versionReason: "ZZ wrong size" });
+      yield* raiseVersion(specNo, "ZZ wrong size");
 
       // It starts from the version orders use, and says there is a later one.
       const start = yield* rpc.getItemRebuild({ specNo });
@@ -304,9 +304,9 @@ export const itemRebuildSuite = () =>
       // Discarded, it is marked dead and the quote has nothing to say of it.
       const alone = yield* rpc.startItemRebuild({ ...begin, discardNewer: true });
       expect(alone.rebuild!.notes.join(" ")).not.toContain("ZZ wrong size");
-      expect((yield* rpc.getSpec({ specNo, versionNo: 2 })).status).toBe("dead");
+      expect((yield* getSpec(specNo, { versionNo: 2 })).status).toBe("dead");
       const applied = yield* rpc.applyItemRebuild({ ...choices, quoteNo: alone.quoteNo });
-      const made = yield* rpc.getSpec({ specNo, versionNo: applied.versionNo });
+      const made = yield* getSpec(specNo, { versionNo: applied.versionNo });
       expect(made.versions.find((v) => v.versionNo === applied.versionNo)?.stock).toBe(400);
     }, 60_000);
 
@@ -347,7 +347,7 @@ export const itemRebuildSuite = () =>
           approve: true,
           moveStock: false,
         });
-        expect((yield* rpc.getSpec({ specNo, versionNo })).styleId).toBe(styleId);
+        expect((yield* getSpec(specNo, { versionNo })).styleId).toBe(styleId);
       }
     }, 60_000);
 
@@ -357,7 +357,7 @@ export const itemRebuildSuite = () =>
       const about = { prices: "item", approve: true, moveStock: false } as const;
       const first = yield* rpc.startItemRebuild({ specNo, versionNo: 1, quoteType: "diecut" });
       yield* rpc.applyItemRebuild({ ...about, quoteNo: first.quoteNo });
-      const costed = yield* rpc.getSpec({ specNo });
+      const costed = yield* getSpec(specNo);
       // Bigger sheet and trim, and a step put first, from before an item said its costing was
       // out of date.
       const versionId = yield* firstId(sql`
@@ -371,7 +371,7 @@ export const itemRebuildSuite = () =>
         INSERT INTO spec_route_ops (spec_version_id, seq, machine_code, setup_minutes, run_speed, operators)
         VALUES (${versionId}, 5, ${guillotine}, 7, 900, 1)
       `;
-      const old = yield* rpc.getSpec({ specNo });
+      const old = yield* getSpec(specNo);
 
       const quote = yield* rpc.startItemRebuild({ specNo, versionNo: 2, quoteType: "diecut" });
       expect(quote.rebuild!.notes.join(" ")).toMatch(/changed after it was costed.*sheet .* → /);
@@ -402,7 +402,7 @@ export const itemRebuildSuite = () =>
         keep: ["sheet"],
         keepSteps: [guillotine],
       });
-      const now = yield* rpc.getSpec({ specNo, versionNo });
+      const now = yield* getSpec(specNo, { versionNo });
       expect(now).toMatchObject({
         sheetDeckle16ths: costed.sheetDeckle16ths + 16,
         trimDeckle16ths: old.trimDeckle16ths,

@@ -1,6 +1,14 @@
 import { expect } from "@effect/vitest";
 import { specChargeAt } from "@rl-one/domain";
-import { asRoles, fixtures, refusedAs, rpc, suite } from "./support.ts";
+import {
+  cloneSpec,
+  getSpec,
+  raiseVersion,
+  setCharges,
+  setSpecStatus,
+  updateSpec,
+} from "./quoting-records.ts";
+import { asRoles, fixtures, refusedAs, suite } from "./support.ts";
 
 /**
  * The spec editor's OrderlineBOX fields (PCKt001): hand holes and packing on a version, and
@@ -20,34 +28,29 @@ suite("item packing and charges per break", (it) => {
       shrinkWrap: true,
       shroud: "both",
     } as const;
-    const saved = yield* rpc.updateSpecVersion({ specNo: spec.specNo, ...packing });
-    expect(saved).toMatchObject(packing);
+    expect(yield* updateSpec(spec, packing)).toMatchObject(packing);
 
-    yield* rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-    const raised = yield* rpc.raiseSpecVersion({ specNo: spec.specNo, versionReason: "Art" });
-    expect(raised).toMatchObject({ versionNo: 2, ...packing });
-    expect(yield* rpc.cloneSpec({ specNo: spec.specNo })).toMatchObject(packing);
+    yield* setSpecStatus(spec, "approved");
+    expect(yield* raiseVersion(spec, "Art")).toMatchObject({ versionNo: 2, ...packing });
+    expect(yield* cloneSpec(spec)).toMatchObject(packing);
   });
 
   it("keeps a charge's amount per quantity break", function* () {
     const customerCode = yield* fixtures.customer();
     // Breaks at 500 and 1000.
     const spec = yield* fixtures.spec(customerCode, { status: "pending" });
-    const saved = yield* rpc.setSpecCharges({
-      specNo: spec.specNo,
-      charges: [
-        {
-          description: "ZZ packing",
-          unitCode: "EAC",
-          price: 0.08,
-          amounts: [
-            { quantity: 1000, amount: 0.05 },
-            { quantity: 500, amount: 0.06 },
-          ],
-        },
-        { description: "ZZ die", price: 450 },
-      ],
-    });
+    const saved = yield* setCharges(spec, [
+      {
+        description: "ZZ packing",
+        unitCode: "EAC",
+        price: 0.08,
+        amounts: [
+          { quantity: 1000, amount: 0.05 },
+          { quantity: 500, amount: 0.06 },
+        ],
+      },
+      { description: "ZZ die", price: 450 },
+    ]);
     const [packing, die] = saved.charges;
     expect(packing).toMatchObject({
       price: 0.08,
@@ -63,27 +66,22 @@ suite("item packing and charges per break", (it) => {
     ]);
     expect(specChargeAt(die!, 1000)).toBe(450);
 
-    yield* rpc
-      .setSpecCharges({
-        specNo: spec.specNo,
-        charges: [
-          {
-            description: "ZZ packing",
-            price: 1,
-            amounts: [
-              { quantity: 500, amount: 1 },
-              { quantity: 500, amount: 2 },
-            ],
-          },
+    yield* setCharges(spec, [
+      {
+        description: "ZZ packing",
+        price: 1,
+        amounts: [
+          { quantity: 500, amount: 1 },
+          { quantity: 500, amount: 2 },
         ],
-      })
-      .pipe(refusedAs("ValidationFailed"));
+      },
+    ]).pipe(refusedAs("ValidationFailed"));
 
     // A new version carries the amounts; a role without prices sees none.
-    yield* rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-    const raised = yield* rpc.raiseSpecVersion({ specNo: spec.specNo, versionReason: "Art" });
+    yield* setSpecStatus(spec, "approved");
+    const raised = yield* raiseVersion(spec, "Art");
     expect(raised.charges[0]!.amounts.map((a) => a.amount)).toEqual([0.06, 0.05]);
-    const shopfloor = yield* rpc.getSpec({ specNo: spec.specNo }).pipe(asRoles(["shopfloor"]));
+    const shopfloor = yield* getSpec(spec).pipe(asRoles(["shopfloor"]));
     expect(shopfloor.charges.map((c) => [c.price, c.amounts])).toEqual([
       [null, []],
       [null, []],

@@ -5,12 +5,16 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { StockLedger } from "../src/shared/index.ts";
 import {
+  cloneSpec,
   convertQuote,
   duplicateQuote,
   getQuote,
+  getSpec,
   newQuote,
+  raiseVersion,
   requoteQuote,
   saveQuote,
+  updateSpec,
 } from "./quoting-records.ts";
 import { asRoles, fixtures, rolledBack, rpc, sql, suite, zz } from "./support.ts";
 
@@ -285,7 +289,7 @@ export const palletChargeSuite = () =>
         confirmedCharges: { plates: 95 },
         order: { breakSeq: 1, quantity: 1000, requiredDate: dueOn },
       });
-      const spec = yield* rpc.getSpec({ specNo: won.specNo });
+      const spec = yield* getSpec(won);
       expect(spec).toMatchObject({ palletPrice: 30, palletQty: 300 });
       // The plates were priced on converting; the tooling nobody priced is not charged.
       expect(spec.charges.map((c) => [c.description, c.price])).toEqual([
@@ -403,15 +407,13 @@ export const palletChargeSuite = () =>
     it("is kept by new versions and copies, and by a requote that says nothing of it", function* () {
       const customerCode = yield* customer;
       const { specNo } = yield* item(customerCode, 25);
-      const next = yield* rpc.raiseSpecVersion({ specNo, versionReason: "ZZ" });
-      expect(next.palletPrice).toBe(25);
-      const copy = yield* rpc.cloneSpec({ specNo });
+      expect(yield* raiseVersion(specNo, "ZZ")).toMatchObject({ palletPrice: 25 });
+      const copy = yield* cloneSpec(specNo);
       expect(copy.palletPrice).toBe(25);
       // An edit of the design leaves it alone.
-      const edited = yield* rpc.updateSpecVersion({ specNo: copy.specNo, description: "ZZ" });
-      expect(edited.palletPrice).toBe(25);
+      expect(yield* updateSpec(copy, { description: "ZZ" })).toMatchObject({ palletPrice: 25 });
 
-      const hidden = yield* rpc.getSpec({ specNo }).pipe(asRoles(["production"]));
+      const hidden = yield* getSpec(specNo).pipe(asRoles(["production"]));
       expect(hidden.palletPrice).toBeNull();
       const refused = yield* Effect.flip(
         rpc.setSpecPalletPrice({ specNo, palletPrice: 1 }).pipe(asRoles(["production"])),
@@ -430,7 +432,7 @@ export const palletChargeSuite = () =>
       expect(requote.copy.palletPrice).toBeNull();
       const again = yield* convertQuote(requote, { boughtIn: "receive_to_stock" });
       expect(again.specNo).toBe(won.specNo);
-      expect((yield* rpc.getSpec({ specNo: won.specNo })).palletPrice).toBe(14);
+      expect((yield* getSpec(won)).palletPrice).toBe(14);
     });
 
     it("bills no charge for items without one, free pallets, or lines not invoiced", function* () {

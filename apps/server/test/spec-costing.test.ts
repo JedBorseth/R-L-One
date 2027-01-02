@@ -2,6 +2,7 @@ import { expect } from "@effect/vitest";
 import { makeQuotingContext, QUOTE_ENGINES, runSpecCosting } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
+import { raiseVersion, setBreaks, setSpecStatus } from "./quoting-records.ts";
 import { asRoles, countStatements, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 const code6 = () => zz().slice(0, 6);
@@ -278,13 +279,10 @@ suite("styles, flutes and spec costing", (it) => {
       depth16ths: 128,
       glueFlap16ths: 26,
     });
-    yield* rpc.setSpecQtyBreaks({
-      specNo: spec.specNo,
-      breaks: [
-        { quantity: 500, totalCostPer1000: 1, markupPct: 10 },
-        { quantity: 1000, priceEach: 9.99, priceFixed: true, minOrderValue: 50 },
-      ],
-    });
+    yield* setBreaks(spec, [
+      { quantity: 500, totalCostPer1000: 1, markupPct: 10 },
+      { quantity: 1000, priceEach: 9.99, priceFixed: true, minOrderValue: 50 },
+    ]);
 
     // The item, whether it is ordered or costed, its style, the quoting setup and its board.
     const { value: seeded, statements } = yield* countStatements(
@@ -365,12 +363,12 @@ suite("styles, flutes and spec costing", (it) => {
     expect(fresh.saved).toBe(false);
 
     // A new version carries the costing.
-    yield* rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+    yield* setSpecStatus(spec, "approved");
     yield* rpc
       .costSpec({ specNo: spec.specNo, quoteType: "slotted", inputs })
       .pipe(refusedAs("InvalidState"));
     expect((yield* rpc.getSpecCosting({ specNo: spec.specNo })).editable).toBe(false);
-    const raised = yield* rpc.raiseSpecVersion({ specNo: spec.specNo, versionReason: "ZZ" });
+    const raised = yield* raiseVersion(spec, "ZZ");
     const carried = yield* rpc.getSpecCosting({ specNo: spec.specNo, versionNo: raised.versionNo });
     expect(carried).toMatchObject({ saved: true, editable: true });
 

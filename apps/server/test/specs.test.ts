@@ -2,6 +2,18 @@ import { expect } from "@effect/vitest";
 import type { IsoDate, SpecDetail, SpecPartition } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { ItemNumbers } from "../src/shared/index.ts";
+import {
+  archiveSpec,
+  cloneSpec,
+  getSpec,
+  raiseVersion,
+  setBreaks,
+  setCharges,
+  setRoute,
+  setSpecStatus,
+  specEvents,
+  updateSpec,
+} from "./quoting-records.ts";
 import { asRoles, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 const one = <A>(rows: ReadonlyArray<A>) => rows[0]!;
@@ -110,8 +122,7 @@ suite("item RPCs", (it) => {
       component3MillScores16ths: [],
       component3CrossScores16ths: [],
     });
-    const scored = yield* rpc.updateSpecVersion({
-      specNo: spec.specNo,
+    const scored = yield* updateSpec(spec, {
       component3MillScores16ths: [8, 176, 8],
       component3CrossScores16ths: [192],
     });
@@ -119,7 +130,7 @@ suite("item RPCs", (it) => {
     expect(scored.component2MillScores16ths).toEqual([32, 160, 32]);
 
     // A new version carries them.
-    const raised = yield* rpc.raiseSpecVersion({ specNo: spec.specNo, versionReason: "Lid" });
+    const raised = yield* raiseVersion(spec, "Lid");
     expect(raised).toMatchObject({
       versionNo: 2,
       blank2Width16ths: 224,
@@ -129,12 +140,10 @@ suite("item RPCs", (it) => {
 
     // A style of one component has none of them.
     const plain = yield* rpc.createSpec({ customerCode, length16ths: 192 });
-    yield* rpc
-      .updateSpecVersion({ specNo: plain.specNo, blank2Width16ths: 224 })
-      .pipe(refusedAs("ValidationFailed"));
-    yield* rpc
-      .updateSpecVersion({ specNo: plain.specNo, component3MillScores16ths: [100] })
-      .pipe(refusedAs("ValidationFailed"));
+    yield* updateSpec(plain, { blank2Width16ths: 224 }).pipe(refusedAs("ValidationFailed"));
+    yield* updateSpec(plain, { component3MillScores16ths: [100] }).pipe(
+      refusedAs("ValidationFailed"),
+    );
   });
 
   it("creates a pending item with the style's route", function* () {
@@ -183,7 +192,7 @@ suite("item RPCs", (it) => {
     });
     expect(explicit.route.map((op) => op.seq)).toEqual([5]);
 
-    expect(yield* rpc.getSpec({ specNo: spec.specNo })).toMatchObject({ description: "Test RSC" });
+    expect(yield* getSpec(spec)).toMatchObject({ description: "Test RSC" });
     const listed = yield* rpc.listSpecs({ customerCode });
     expect(listed.map((s) => s.specNo)).toEqual([explicit.specNo, spec.specNo]);
     expect(listed[1]).toMatchObject({ styleNo: "201", length16ths: 192, status: "pending" });
@@ -224,16 +233,10 @@ suite("item RPCs", (it) => {
       `;
       return one(rows).id;
     }).pipe(Effect.orDie);
-    const boarded = yield* rpc.updateSpecVersion({ specNo: spec.specNo, stockBoardPartId: partId });
+    const boarded = yield* updateSpec(spec, { stockBoardPartId: partId });
     expect(boarded.stockBoardPartId).toBe(partId);
-    yield* rpc
-      .updateSpecVersion({ specNo: spec.specNo, supplierMaterialId: sm })
-      .pipe(refusedAs("ValidationFailed"));
-    const switched = yield* rpc.updateSpecVersion({
-      specNo: spec.specNo,
-      supplierMaterialId: sm,
-      stockBoardPartId: null,
-    });
+    yield* updateSpec(spec, { supplierMaterialId: sm }).pipe(refusedAs("ValidationFailed"));
+    const switched = yield* updateSpec(spec, { supplierMaterialId: sm, stockBoardPartId: null });
     expect(switched).toMatchObject({ supplierMaterialId: sm, stockBoardPartId: null });
   });
 
@@ -248,10 +251,9 @@ suite("item RPCs", (it) => {
     ).id;
     const spec = yield* fixtures.spec(customerCode, { status: "pending" });
 
-    const before = yield* rpc.getSpec({ specNo: spec.specNo });
+    const before = yield* getSpec(spec);
     expect([before.deliveryAddressName, before.contactName]).toEqual([null, null]);
-    const saved = yield* rpc.updateSpecVersion({
-      specNo: spec.specNo,
+    const saved = yield* updateSpec(spec, {
       deliveryAddressId: addressId,
       contactId,
       trimDeckle16ths: 8,
@@ -274,20 +276,19 @@ suite("item RPCs", (it) => {
     });
 
     // The shop floor sees where it goes, not who the customer's buyer is.
-    const shopfloor = yield* rpc.getSpec({ specNo: spec.specNo }).pipe(asRoles(["shopfloor"]));
+    const shopfloor = yield* getSpec(spec).pipe(asRoles(["shopfloor"]));
     expect([shopfloor.deliveryAddressName, shopfloor.contactId, shopfloor.contactName]).toEqual([
       "Dock",
       contactId,
       null,
     ]);
 
-    yield* rpc.updateSpecVersion({ specNo: spec.specNo, sheetChop16ths: 0 }).pipe(
+    yield* updateSpec(spec, { sheetChop16ths: 0 }).pipe(
       refusedAs("ValidationFailed", {
         message: "An ordered sheet has both a width and a length, or neither",
       }),
     );
-    const cleared = yield* rpc.updateSpecVersion({
-      specNo: spec.specNo,
+    const cleared = yield* updateSpec(spec, {
       sheetDeckle16ths: 0,
       sheetChop16ths: 0,
       sheetCustom: false,
@@ -299,14 +300,13 @@ suite("item RPCs", (it) => {
     const spec = yield* fixtures.spec(yield* fixtures.customer(), { status: "pending" });
 
     // Saved before RL One kept it: neither calculated nor manual.
-    const before = yield* rpc.getSpec({ specNo: spec.specNo });
+    const before = yield* getSpec(spec);
     expect([before.blankManual, before.scoresManual, before.sheetManual]).toEqual([
       null,
       null,
       null,
     ]);
-    const saved = yield* rpc.updateSpecVersion({
-      specNo: spec.specNo,
+    const saved = yield* updateSpec(spec, {
       blankManual: true,
       scoresManual: false,
       sheetManual: false,
@@ -316,8 +316,8 @@ suite("item RPCs", (it) => {
       false,
       false,
     ]);
-    yield* rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-    const next = yield* rpc.raiseSpecVersion({ specNo: spec.specNo, versionReason: "ZZ" });
+    yield* setSpecStatus(spec, "approved");
+    const next = yield* raiseVersion(spec, "ZZ");
     expect([next.versionNo, next.blankManual, next.scoresManual]).toEqual([2, true, false]);
   });
 
@@ -350,11 +350,8 @@ suite("item RPCs", (it) => {
       innerSupplierMaterialId: null,
     });
     // Either a material or a stock sheet, not both.
-    yield* rpc
-      .updateSpecVersion({ specNo: created.specNo, innerSupplierMaterialId: sm })
-      .pipe(refusedAs("ValidationFailed"));
-    const ordered = yield* rpc.updateSpecVersion({
-      specNo: created.specNo,
+    yield* updateSpec(created, { innerSupplierMaterialId: sm }).pipe(refusedAs("ValidationFailed"));
+    const ordered = yield* updateSpec(created, {
       innerSupplierMaterialId: sm,
       innerStockBoardPartId: null,
     });
@@ -365,11 +362,8 @@ suite("item RPCs", (it) => {
       innerBlankLength16ths: 0,
       innerCrossScores16ths: [],
     });
-    yield* rpc
-      .updateSpecVersion({ specNo: created.specNo, innerBlankWidth16ths: 112 })
-      .pipe(refusedAs("ValidationFailed"));
-    const sized = yield* rpc.updateSpecVersion({
-      specNo: created.specNo,
+    yield* updateSpec(created, { innerBlankWidth16ths: 112 }).pipe(refusedAs("ValidationFailed"));
+    const sized = yield* updateSpec(created, {
       innerBlankWidth16ths: 112,
       innerBlankLength16ths: 666,
       innerCrossScores16ths: [24, 144, 176, 144, 178],
@@ -384,26 +378,22 @@ suite("item RPCs", (it) => {
     const m1 = yield* fixtures.machine();
     const m2 = yield* fixtures.machine();
     const spec = yield* fixtures.spec(customerCode, { machines: [m1, m2], status: "pending" });
-    yield* rpc.updateSpecVersion({
-      specNo: spec.specNo,
+    yield* updateSpec(spec, {
       innerSleeve: true,
       innerSupplierMaterialId: sm,
       innerBlankWidth16ths: 112,
       innerBlankLength16ths: 640,
     });
-    const routed = yield* rpc.setSpecRoute({
-      specNo: spec.specNo,
-      route: [
-        { seq: 10, machineCode: m1, piece: "inner" },
-        { seq: 20, machineCode: m2 },
-      ],
-    });
+    const routed = yield* setRoute(spec, [
+      { seq: 10, machineCode: m1, piece: "inner" },
+      { seq: 20, machineCode: m2 },
+    ]);
     expect(routed.route.map((r) => [r.machineCode, r.piece])).toEqual([
       [m1, "inner"],
       [m2, "outer"],
     ]);
-    yield* rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-    const next = yield* rpc.raiseSpecVersion({ specNo: spec.specNo, versionReason: "Again" });
+    yield* setSpecStatus(spec, "approved");
+    const next = yield* raiseVersion(spec, "Again");
     expect(next).toMatchObject({
       versionNo: 2,
       innerSleeve: true,
@@ -417,14 +407,11 @@ suite("item RPCs", (it) => {
   it("prices breaks from a markup or a price", function* () {
     const spec = yield* fixtures.spec(yield* fixtures.customer(), { status: "pending" });
 
-    const priced = yield* rpc.setSpecQtyBreaks({
-      specNo: spec.specNo,
-      breaks: [
-        { quantity: 500, totalCostPer1000: 1617.04, markupPct: 55 },
-        { quantity: 1000, totalCostPer1000: 1376.24, priceEach: 2.13, priceFixed: true },
-        { quantity: 5000, markupPct: 40 },
-      ],
-    });
+    const priced = yield* setBreaks(spec, [
+      { quantity: 500, totalCostPer1000: 1617.04, markupPct: 55 },
+      { quantity: 1000, totalCostPer1000: 1376.24, priceEach: 2.13, priceFixed: true },
+      { quantity: 5000, markupPct: 40 },
+    ]);
     expect(
       priced.qtyBreaks.map((b) => [b.seq, b.quantity, b.markupPct, b.priceEach, b.priceFixed]),
     ).toEqual([
@@ -433,34 +420,25 @@ suite("item RPCs", (it) => {
       [3, 5000, 40, null, false],
     ]);
 
-    yield* rpc
-      .setSpecQtyBreaks({
-        specNo: spec.specNo,
-        breaks: [{ quantity: 500, totalCostPer1000: 1000, markupPct: 10, priceEach: 1 }],
-      })
-      .pipe(refusedAs("ValidationFailed"));
-    yield* rpc
-      .setSpecQtyBreaks({
-        specNo: spec.specNo,
-        breaks: [{ quantity: 1000 }, { quantity: 500 }],
-      })
-      .pipe(refusedAs("ValidationFailed"));
+    yield* setBreaks(spec, [
+      { quantity: 500, totalCostPer1000: 1000, markupPct: 10, priceEach: 1 },
+    ]).pipe(refusedAs("ValidationFailed"));
+    yield* setBreaks(spec, [{ quantity: 1000 }, { quantity: 500 }]).pipe(
+      refusedAs("ValidationFailed"),
+    );
   });
 
   it("hides prices and costs from roles without them", function* () {
     const customerCode = yield* fixtures.customer();
     const spec = yield* fixtures.spec(customerCode, { status: "pending" });
-    yield* rpc.setSpecCharges({
-      specNo: spec.specNo,
-      charges: [{ description: "ZZ die", price: 450 }],
-    });
+    yield* setCharges(spec, [{ description: "ZZ die", price: 450 }]);
     const view = (detail: SpecDetail) => ({
       breaks: detail.qtyBreaks.map((b) => [b.totalCostPer1000, b.markupPct, b.priceEach]),
       charges: detail.charges.map((c) => c.price),
     });
 
     // Shop floor see neither; sales see prices and markups, not costs; estimating see all.
-    const shopfloor = yield* rpc.getSpec({ specNo: spec.specNo }).pipe(asRoles(["shopfloor"]));
+    const shopfloor = yield* getSpec(spec).pipe(asRoles(["shopfloor"]));
     expect(view(shopfloor)).toEqual({
       breaks: [
         [null, null, null],
@@ -468,7 +446,7 @@ suite("item RPCs", (it) => {
       ],
       charges: [null],
     });
-    const sales = yield* rpc.getSpec({ specNo: spec.specNo }).pipe(asRoles(["sales"]));
+    const sales = yield* getSpec(spec).pipe(asRoles(["sales"]));
     expect(view(sales)).toEqual({
       breaks: [
         [null, 53.85, 2],
@@ -476,7 +454,7 @@ suite("item RPCs", (it) => {
       ],
       charges: [450],
     });
-    const estimating = yield* rpc.getSpec({ specNo: spec.specNo }).pipe(asRoles(["estimating"]));
+    const estimating = yield* getSpec(spec).pipe(asRoles(["estimating"]));
     expect(view(estimating)).toEqual({
       breaks: [
         [1300, 53.85, 2],
@@ -486,16 +464,17 @@ suite("item RPCs", (it) => {
     });
 
     // A new price from sales keeps the cost they cannot see, and moves the markup.
-    const repriced = yield* rpc
-      .setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 500, priceEach: 2.6 }] })
-      .pipe(asRoles(["sales"]));
+    const repriced = yield* setBreaks(spec, [{ quantity: 500, priceEach: 2.6 }]).pipe(
+      asRoles(["sales"]),
+    );
     expect(view(repriced).breaks).toEqual([[null, 100, 2.6]]);
-    const after = yield* rpc.getSpec({ specNo: spec.specNo });
+    const after = yield* getSpec(spec);
     expect(view(after).breaks).toEqual([[1300, 100, 2.6]]);
 
-    yield* rpc
-      .setSpecStatus({ specNo: spec.specNo, status: "approved" })
-      .pipe(asRoles(["shopfloor"]), refusedAs("Forbidden", { permission: "estimating.edit" }));
+    yield* setSpecStatus(spec, "approved").pipe(
+      asRoles(["shopfloor"]),
+      refusedAs("Forbidden", { permission: "estimating.edit" }),
+    );
     yield* rpc
       .listCustomerPrices({ customerCode })
       .pipe(asRoles(["readonly"]), refusedAs("Forbidden", { permission: "prices.view" }));
@@ -506,29 +485,27 @@ suite("item RPCs", (it) => {
     const lost = yield* fixtures.referenceCode("lost_reason", "ZZPRICE");
     const specNo = (yield* fixtures.spec(customerCode, { status: "pending" })).specNo;
 
-    yield* rpc.setSpecStatus({ specNo, status: "live" }).pipe(refusedAs("InvalidState"));
+    yield* setSpecStatus(specNo, "live").pipe(refusedAs("InvalidState"));
 
-    yield* rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 500 }] });
-    yield* rpc.setSpecStatus({ specNo, status: "approved" }).pipe(refusedAs("ValidationFailed"));
+    yield* setBreaks(specNo, [{ quantity: 500 }]);
+    yield* setSpecStatus(specNo, "approved").pipe(refusedAs("ValidationFailed"));
 
-    yield* rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 500, priceEach: 1.25 }] });
-    expect((yield* rpc.setSpecStatus({ specNo, status: "approved" })).status).toBe("approved");
+    yield* setBreaks(specNo, [{ quantity: 500, priceEach: 1.25 }]);
+    expect((yield* setSpecStatus(specNo, "approved")).status).toBe("approved");
     // On sale it keeps a price at every break, and at least one break.
-    yield* rpc
-      .setSpecQtyBreaks({ specNo, breaks: [{ quantity: 500 }] })
-      .pipe(refusedAs("ValidationFailed"));
-    yield* rpc.setSpecQtyBreaks({ specNo, breaks: [] }).pipe(refusedAs("ValidationFailed"));
-    expect((yield* rpc.setSpecStatus({ specNo, status: "live" })).status).toBe("live");
+    yield* setBreaks(specNo, [{ quantity: 500 }]).pipe(refusedAs("ValidationFailed"));
+    yield* setBreaks(specNo, []).pipe(refusedAs("ValidationFailed"));
+    expect((yield* setSpecStatus(specNo, "live")).status).toBe("live");
 
-    yield* rpc
-      .setSpecStatus({ specNo, status: "approved", lostReasonCode: lost })
-      .pipe(refusedAs("ValidationFailed"));
-    yield* rpc
-      .setSpecStatus({ specNo, status: "dead", lostReasonCode: "ZZNOPE" })
-      .pipe(refusedAs("UnknownReference"));
-    const dead = yield* rpc.setSpecStatus({ specNo, status: "dead", lostReasonCode: lost });
+    yield* setSpecStatus(specNo, "approved", { lostReasonCode: lost }).pipe(
+      refusedAs("ValidationFailed"),
+    );
+    yield* setSpecStatus(specNo, "dead", { lostReasonCode: "ZZNOPE" }).pipe(
+      refusedAs("UnknownReference"),
+    );
+    const dead = yield* setSpecStatus(specNo, "dead", { lostReasonCode: lost });
     expect(dead).toMatchObject({ status: "dead", lostReasonCode: lost });
-    const revived = yield* rpc.setSpecStatus({ specNo, status: "pending" });
+    const revived = yield* setSpecStatus(specNo, "pending");
     expect(revived).toMatchObject({ status: "pending", lostReasonCode: null });
 
     const queue = yield* rpc.listSpecs({ customerCode, status: "pending" });
@@ -558,24 +535,22 @@ suite("item RPCs", (it) => {
     const specNo = spec.specNo;
 
     // Sales may set a spec's status but not approve its prices.
-    yield* rpc
-      .setSpecStatus({ specNo, status: "approved" })
-      .pipe(asRoles(["sales"]), refusedAs("Forbidden", { permission: "quotes.approve" }));
-    const moved = yield* rpc.setSpecStatus({ specNo, status: "pending" }).pipe(asRoles(["sales"]));
+    yield* setSpecStatus(specNo, "approved").pipe(
+      asRoles(["sales"]),
+      refusedAs("Forbidden", { permission: "quotes.approve" }),
+    );
+    const moved = yield* setSpecStatus(specNo, "pending").pipe(asRoles(["sales"]));
     expect(moved.status).toBe("pending");
 
-    const approved = yield* rpc
-      .setSpecStatus({ specNo, status: "approved" })
-      .pipe(asRoles(["estimating"]));
+    const approved = yield* setSpecStatus(specNo, "approved").pipe(asRoles(["estimating"]));
     expect(approved.status).toBe("approved");
     // Pressed twice: it is approved, which is no error. Nor is stock said to have moved.
-    const twice = yield* rpc
-      .setSpecStatus({ specNo, status: "approved" })
-      .pipe(asRoles(["estimating"]));
+    const twice = yield* setSpecStatus(specNo, "approved").pipe(asRoles(["estimating"]));
     expect(twice.status).toBe("approved");
-    yield* rpc
-      .setSpecStatus({ specNo, status: "approved", transferStock: true })
-      .pipe(asRoles(["estimating"]), refusedAs("InvalidState"));
+    yield* setSpecStatus(specNo, "approved", { transferStock: true }).pipe(
+      asRoles(["estimating"]),
+      refusedAs("InvalidState"),
+    );
   });
 
   it("holds an item converted by AI back from approval until someone checks it", function* () {
@@ -599,17 +574,15 @@ suite("item RPCs", (it) => {
       reviewedByName: null,
     });
     // Its notes can quote prices read from the file.
-    const shopfloor = yield* rpc.getSpec({ specNo }).pipe(asRoles(["shopfloor"]));
+    const shopfloor = yield* getSpec(specNo).pipe(asRoles(["shopfloor"]));
     expect(shopfloor.aiConversion).toMatchObject({ sourceFile: spec.aiConversion?.sourceFile });
     expect(shopfloor.aiConversion?.notes).toBe("");
 
-    yield* rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 500, priceEach: 1.25 }] });
-    yield* rpc
-      .setSpecStatus({ specNo, status: "approved" })
-      .pipe(refusedAs("InvalidState", "converted by AI"));
+    yield* setBreaks(specNo, [{ quantity: 500, priceEach: 1.25 }]);
+    yield* setSpecStatus(specNo, "approved").pipe(refusedAs("InvalidState", "converted by AI"));
 
     // A copy of an item nobody has checked is no more checked.
-    const copy = yield* rpc.cloneSpec({ specNo });
+    const copy = yield* cloneSpec(specNo);
     expect(copy.aiConversion).toMatchObject({ sourceFile: "ZZ Quotes/ZZ1 RSC 12x10x8.xlsx" });
     expect(copy.aiConversion?.reviewedAt).toBeNull();
 
@@ -637,7 +610,7 @@ suite("item RPCs", (it) => {
     const checked = yield* rpc.markSpecAiReviewed({ specNo });
     expect(checked.aiConversion?.reviewedAt).toBeInstanceOf(Date);
     expect(checked.aiConversion?.sourceFile).toBe("ZZ Quotes/ZZ1 RSC 12x10x8.xlsx");
-    const [event] = yield* rpc.listSpecEvents({ specNo });
+    const [event] = yield* specEvents(specNo);
     expect(event).toMatchObject({
       kind: "ai_reviewed",
       note: "Checked against ZZ Quotes/ZZ1 RSC 12x10x8.xlsx",
@@ -645,28 +618,26 @@ suite("item RPCs", (it) => {
     });
     yield* rpc.markSpecAiReviewed({ specNo }).pipe(refusedAs("InvalidState"));
 
-    const approved = yield* rpc.setSpecStatus({ specNo, status: "approved" });
-    expect(approved.status).toBe("approved");
+    expect(yield* setSpecStatus(specNo, "approved")).toMatchObject({ status: "approved" });
     const left = yield* rpc.pageSpecs({ customerCode, aiUnreviewed: true });
     expect(left.rows.map((r) => r.specNo)).toEqual([copy.specNo]);
     // A copy of a checked item copies clean.
-    expect((yield* rpc.cloneSpec({ specNo })).aiConversion).toBeNull();
+    expect((yield* cloneSpec(specNo)).aiConversion).toBeNull();
 
     // An item a person made has nothing to check.
     const made = yield* fixtures.spec(customerCode);
-    expect((yield* rpc.getSpec({ specNo: made.specNo })).aiConversion).toBeNull();
+    expect((yield* getSpec(made)).aiConversion).toBeNull();
     yield* rpc.markSpecAiReviewed({ specNo: made.specNo }).pipe(refusedAs("InvalidState"));
   });
 
   it("keeps a potential value on the item, across versions", function* () {
     const customerCode = yield* fixtures.customer();
     const spec = yield* fixtures.spec(customerCode, { status: "approved" });
-    expect((yield* rpc.getSpec({ specNo: spec.specNo })).potentialValue).toBeNull();
+    expect((yield* getSpec(spec)).potentialValue).toBeNull();
 
     const set = yield* rpc.setSpecPotentialValue({ specNo: spec.specNo, potentialValue: 48000 });
     expect(set.potentialValue).toBe(48000);
-    const raised = yield* rpc.raiseSpecVersion({ specNo: spec.specNo, versionReason: "ZZ" });
-    expect(raised.potentialValue).toBe(48000);
+    expect(yield* raiseVersion(spec, "ZZ")).toMatchObject({ potentialValue: 48000 });
     const [listed] = yield* rpc.listSpecs({ customerCode });
     expect(listed?.potentialValue).toBe(48000);
 
@@ -684,19 +655,13 @@ suite("item RPCs", (it) => {
     const customerCode = yield* fixtures.customer();
     const machine = yield* fixtures.machine();
     const spec = yield* fixtures.spec(customerCode, { machines: [machine], status: "pending" });
-    yield* rpc.setSpecCharges({
-      specNo: spec.specNo,
-      charges: [
-        { description: "Steel die", price: 450 },
-        { description: "Packing", unitCode: "EAC", price: 0.05 },
-      ],
-    });
-    yield* rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+    yield* setCharges(spec, [
+      { description: "Steel die", price: 450 },
+      { description: "Packing", unitCode: "EAC", price: 0.05 },
+    ]);
+    yield* setSpecStatus(spec, "approved");
 
-    const raised = yield* rpc.raiseSpecVersion({
-      specNo: spec.specNo,
-      versionReason: "Board change",
-    });
+    const raised = yield* raiseVersion(spec, "Board change");
     expect(raised).toMatchObject({
       versionNo: 2,
       latestVersion: 2,
@@ -719,26 +684,21 @@ suite("item RPCs", (it) => {
       [2, "pending"],
     ]);
 
-    const old = yield* rpc.getSpec({ specNo: spec.specNo, versionNo: 1 });
+    const old = yield* getSpec(spec, { versionNo: 1 });
     expect(old).toMatchObject({ versionNo: 1, latestVersion: 2, status: "approved" });
-    yield* rpc
-      .updateSpecVersion({ specNo: spec.specNo, versionNo: 1, description: "x" })
-      .pipe(asRoles(["sales"]), refusedAs("InvalidState"));
+    yield* updateSpec(spec, { versionNo: 1, description: "x" }).pipe(
+      asRoles(["sales"]),
+      refusedAs("InvalidState"),
+    );
 
-    const rerouted = yield* rpc.setSpecRoute({
-      specNo: spec.specNo,
-      route: [{ seq: 10, machineCode: machine, setupMinutes: 5 }],
-    });
+    const rerouted = yield* setRoute(spec, [{ seq: 10, machineCode: machine, setupMinutes: 5 }]);
     expect(rerouted.route.map((op) => [op.seq, op.setupMinutes, op.operators])).toEqual([
       [10, 5, 2],
     ]);
-    yield* rpc
-      .setSpecCharges({
-        specNo: spec.specNo,
-        charges: [{ description: "x", unitCode: "ZZQ", price: 1 }],
-      })
-      .pipe(refusedAs("UnknownReference"));
-    yield* rpc.getSpec({ specNo: spec.specNo, versionNo: 9 }).pipe(refusedAs("NotFound"));
+    yield* setCharges(spec, [{ description: "x", unitCode: "ZZQ", price: 1 }]).pipe(
+      refusedAs("UnknownReference"),
+    );
+    yield* getSpec(spec, { versionNo: 9 }).pipe(refusedAs("NotFound"));
   });
 
   it("freezes an approved or ordered version for staff who may not change prices", function* () {
@@ -746,32 +706,27 @@ suite("item RPCs", (it) => {
     const approved = yield* fixtures.spec(customerCode);
 
     // Approved but never ordered: back to unapproved, rework, approve again.
-    yield* rpc
-      .updateSpecVersion({ specNo: approved.specNo, description: "Changed" })
-      .pipe(asRoles(["sales"]), refusedAs("InvalidState"));
-    yield* rpc.setSpecStatus({ specNo: approved.specNo, status: "unapproved" });
-    const reworked = yield* rpc.updateSpecVersion({
-      specNo: approved.specNo,
-      description: "Changed",
-    });
+    yield* updateSpec(approved, { description: "Changed" }).pipe(
+      asRoles(["sales"]),
+      refusedAs("InvalidState"),
+    );
+    yield* setSpecStatus(approved, "unapproved");
+    const reworked = yield* updateSpec(approved, { description: "Changed" });
     expect(reworked.description).toBe("Changed");
 
     // Ordered: every design edit and every way back to editable is refused.
     const ordered = yield* fixtures.spec(customerCode, { status: "pending" });
     yield* fixtures.finishedPart(ordered.specVersionId, customerCode);
     const edits = [
-      rpc.updateSpecVersion({ specNo: ordered.specNo, description: "x" }),
-      rpc.setSpecRoute({ specNo: ordered.specNo, route: [] }),
-      rpc.setSpecStatus({ specNo: ordered.specNo, status: "unapproved" }),
+      updateSpec(ordered, { description: "x" }),
+      setRoute(ordered, []),
+      setSpecStatus(ordered, "unapproved"),
     ];
     for (const edit of edits) {
       yield* edit.pipe(asRoles(["sales"]), refusedAs("InvalidState"));
     }
-    const next = yield* rpc.raiseSpecVersion({
-      specNo: ordered.specNo,
-      versionReason: "New print",
-    });
-    const edited = yield* rpc.updateSpecVersion({ specNo: ordered.specNo, description: "y" });
+    const next = yield* raiseVersion(ordered, "New print");
+    const edited = yield* updateSpec(ordered, { description: "y" });
     expect([edited.versionNo, edited.description]).toEqual([next.versionNo, "y"]);
   });
 
@@ -787,20 +742,17 @@ suite("item RPCs", (it) => {
     const charges = [{ description: "ZZ plates", price: 80 }];
 
     // Sales edit items but not prices: an approved price is not theirs to change.
-    for (const edit of [
-      rpc.setSpecQtyBreaks({ specNo, breaks }),
-      rpc.setSpecCharges({ specNo, charges }),
-    ]) {
+    for (const edit of [setBreaks(specNo, breaks), setCharges(specNo, charges)]) {
       yield* edit.pipe(asRoles(["sales"]), refusedAs("InvalidState"));
     }
 
-    const priced = yield* rpc.setSpecQtyBreaks({ specNo, breaks }).pipe(asRoles(["estimating"]));
+    const priced = yield* setBreaks(specNo, breaks).pipe(asRoles(["estimating"]));
     expect(priced).toMatchObject({ versionNo: 1, status: "approved" });
     expect(priced.qtyBreaks.map((b) => [b.quantity, b.priceEach])).toEqual([
       [500, 2.25],
       [1000, 1.5],
     ]);
-    const charged = yield* rpc.setSpecCharges({ specNo, charges });
+    const charged = yield* setCharges(specNo, charges);
     expect(charged.charges.map((c) => [c.description, c.price])).toEqual([["ZZ plates", 80]]);
 
     // History has the old price beside the new.
@@ -812,30 +764,26 @@ suite("item RPCs", (it) => {
     expect(history.map((h) => h.price)).toEqual([[2, 2.25]]);
 
     // The version on sale can be repriced while a newer one is being worked on.
-    yield* rpc.raiseSpecVersion({ specNo, versionReason: "ZZ new print" });
-    yield* rpc.setSpecQtyBreaks({
-      specNo,
-      versionNo: 1,
-      breaks: [{ quantity: 500, priceEach: 3 }],
-    });
+    yield* raiseVersion(specNo, "ZZ new print");
+    yield* setBreaks(specNo, [{ quantity: 500, priceEach: 3 }], { versionNo: 1 });
     const price = (versionNo: number) =>
-      rpc
-        .getSpec({ specNo, versionNo })
-        .pipe(Effect.map((spec) => spec.qtyBreaks.map((b) => b.priceEach)));
+      getSpec(specNo, { versionNo }).pipe(
+        Effect.map((spec) => spec.qtyBreaks.map((b) => b.priceEach)),
+      );
     expect(yield* price(1)).toEqual([3]);
     expect(yield* price(2)).toEqual([2.25, 1.5]);
 
     const archived = yield* fixtures.spec(customerCode);
-    yield* rpc.archiveSpec({ specNo: archived.specNo, archived: true });
-    yield* rpc
-      .setSpecQtyBreaks({ specNo: archived.specNo, breaks })
-      .pipe(refusedAs("InvalidState", { message: "The item is archived" }));
+    yield* archiveSpec(archived);
+    yield* setBreaks(archived, breaks).pipe(
+      refusedAs("InvalidState", { message: "The item is archived" }),
+    );
   });
 
   it("refuses a save over a part someone else changed, and only that part", function* () {
     const { specNo } = yield* rpc.createSpec({ customerCode: yield* fixtures.customer() });
-    yield* rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 500, priceEach: 1 }] });
-    const opened = yield* rpc.getSpec({ specNo });
+    yield* setBreaks(specNo, [{ quantity: 500, priceEach: 1 }]);
+    const opened = yield* getSpec(specNo);
     const { machine } = yield* styleWithRoute;
 
     // A colleague saves each part, and this screen then saves what it had open.
@@ -845,46 +793,40 @@ suite("item RPCs", (it) => {
     ];
     const route = [{ seq: 10, machineCode: machine }];
     const charges = [{ description: "ZZ plates", price: 50 }];
-    yield* rpc.setSpecQtyBreaks({ specNo, seen: opened.revisions.breaks, breaks });
+    yield* setBreaks(specNo, breaks, { seen: opened.revisions.breaks });
     // The breaks changed, not the design: this one still saves.
-    yield* rpc.updateSpecVersion({ specNo, seen: opened.revisions.design, length16ths: 224 });
-    yield* rpc.setSpecRoute({ specNo, seen: opened.revisions.route, route });
-    yield* rpc.setSpecCharges({ specNo, seen: opened.revisions.charges, charges });
+    yield* updateSpec(specNo, { seen: opened.revisions.design, length16ths: 224 });
+    yield* setRoute(specNo, route, { seen: opened.revisions.route });
+    yield* setCharges(specNo, charges, { seen: opened.revisions.charges });
 
     const stale = [
-      yield* rpc
-        .setSpecQtyBreaks({ specNo, seen: opened.revisions.breaks, breaks: [] })
-        .pipe(Effect.flip),
-      yield* rpc
-        .updateSpecVersion({ specNo, seen: opened.revisions.design, length16ths: 192 })
-        .pipe(Effect.flip),
-      yield* rpc
-        .setSpecRoute({ specNo, seen: opened.revisions.route, route: [] })
-        .pipe(Effect.flip),
-      yield* rpc
-        .setSpecCharges({ specNo, seen: opened.revisions.charges, charges: [] })
-        .pipe(Effect.flip),
+      yield* setBreaks(specNo, [], { seen: opened.revisions.breaks }).pipe(Effect.flip),
+      yield* updateSpec(specNo, { seen: opened.revisions.design, length16ths: 192 }).pipe(
+        Effect.flip,
+      ),
+      yield* setRoute(specNo, [], { seen: opened.revisions.route }).pipe(Effect.flip),
+      yield* setCharges(specNo, [], { seen: opened.revisions.charges }).pipe(Effect.flip),
     ];
     expect(stale.map((e) => e._tag)).toEqual(Array(4).fill("InvalidState"));
     expect(String(stale[0]?.message)).toContain("Someone changed the price breaks");
-    const now = yield* rpc.getSpec({ specNo });
+    const now = yield* getSpec(specNo);
     expect(now).toMatchObject({ length16ths: 224 });
     expect(now.qtyBreaks.map((b) => b.quantity)).toEqual([500, 1000]);
     expect([now.route.length, now.charges.length]).toEqual([1, 1]);
 
     // Opened again, it saves.
-    const saved = yield* rpc.setSpecCharges({ specNo, seen: now.revisions.charges, charges: [] });
+    const saved = yield* setCharges(specNo, [], { seen: now.revisions.charges });
     expect(saved.charges).toEqual([]);
   });
 
   it("keeps a description once an item has one", function* () {
     const { specNo } = yield* rpc.createSpec({ customerCode: yield* fixtures.customer() });
     // An item from an old file may have none: its other fields still save.
-    yield* rpc.updateSpecVersion({ specNo, description: "", palletQty: 100 });
-    yield* rpc.updateSpecVersion({ specNo, description: "ZZ carton" });
-    yield* rpc
-      .updateSpecVersion({ specNo, description: " " })
-      .pipe(refusedAs("ValidationFailed", { message: "Describe the product" }));
+    yield* updateSpec(specNo, { description: "", palletQty: 100 });
+    yield* updateSpec(specNo, { description: "ZZ carton" });
+    yield* updateSpec(specNo, { description: " " }).pipe(
+      refusedAs("ValidationFailed", { message: "Describe the product" }),
+    );
   });
 
   it("searches for % and _ as typed", function* () {
@@ -913,9 +855,9 @@ suite("item RPCs", (it) => {
 
   it("asks for no sample of an archived item", function* () {
     const { specNo } = yield* rpc.createSpec({ customerCode: yield* fixtures.customer() });
-    yield* rpc.archiveSpec({ specNo, archived: true });
+    yield* archiveSpec(specNo);
     yield* rpc.createSpecSample({ specNo }).pipe(refusedAs("InvalidState", "archived"));
-    yield* rpc.archiveSpec({ specNo, archived: false });
+    yield* archiveSpec(specNo, false);
     expect((yield* rpc.createSpecSample({ specNo })).sampleNo).toBe(1);
   });
 
@@ -924,9 +866,9 @@ suite("item RPCs", (it) => {
     const otherCustomer = yield* fixtures.customer();
     const addressId = yield* deliveryAddress(customerCode);
     const spec = yield* fixtures.spec(customerCode, { status: "pending" });
-    yield* rpc.updateSpecVersion({ specNo: spec.specNo, deliveryAddressId: addressId });
+    yield* updateSpec(spec, { deliveryAddressId: addressId });
 
-    const sameCustomer = yield* rpc.cloneSpec({ specNo: spec.specNo });
+    const sameCustomer = yield* cloneSpec(spec);
     expect(sameCustomer).toMatchObject({
       customerCode,
       versionNo: 1,
@@ -935,7 +877,7 @@ suite("item RPCs", (it) => {
     });
     expect(sameCustomer.specNo).not.toBe(spec.specNo);
 
-    const cloned = yield* rpc.cloneSpec({ specNo: spec.specNo, customerCode: otherCustomer });
+    const cloned = yield* cloneSpec(spec, { customerCode: otherCustomer });
     expect(cloned).toMatchObject({
       customerCode: otherCustomer,
       deliveryAddressId: null,
@@ -977,11 +919,10 @@ suite("item RPCs", (it) => {
         palletQty: 400,
         straps: 4,
       };
-      yield* rpc.updateSpecVersion({ specNo: spec.specNo, ...theirs, ...kept });
-      yield* rpc.setSpecQtyBreaks({
-        specNo: spec.specNo,
-        breaks: [{ quantity: 500, priceEach: 2, priceFixed: true, minOrderValue: 300 }],
-      });
+      yield* updateSpec(spec, { ...theirs, ...kept });
+      yield* setBreaks(spec, [
+        { quantity: 500, priceEach: 2, priceFixed: true, minOrderValue: 300 },
+      ]);
       yield* sql`UPDATE spec_versions SET pallet_price = 99 WHERE id = ${spec.specVersionId}`;
       yield* sql`
         INSERT INTO spec_costings (spec_version_id, quote_type, inputs)
@@ -990,11 +931,11 @@ suite("item RPCs", (it) => {
       `;
 
       // For the same customer, all of it is still theirs.
-      const same = yield* rpc.cloneSpec({ specNo: spec.specNo });
+      const same = yield* cloneSpec(spec);
       expect(same).toMatchObject({ ...theirs, ...kept, palletPrice: 99 });
       expect(same.qtyBreaks[0]).toMatchObject({ priceFixed: true, minOrderValue: 300 });
 
-      const copy = yield* rpc.cloneSpec({ specNo: spec.specNo, customerCode: otherCustomer });
+      const copy = yield* cloneSpec(spec, { customerCode: otherCustomer });
       expect(copy).toMatchObject({
         ...kept,
         customerRef: "",
@@ -1023,7 +964,7 @@ suite("item RPCs", (it) => {
       expect(costing?.inputs).toEqual({});
 
       // Ordered, the other customer's acknowledgement names nothing of the first one's.
-      yield* rpc.setSpecStatus({ specNo: copy.specNo, status: "approved" });
+      yield* setSpecStatus(copy, "approved");
       const { order } = yield* rpc.createOrderFromSpec({
         specNo: copy.specNo,
         quantity: 500,
@@ -1041,20 +982,19 @@ suite("item RPCs", (it) => {
     const spec = yield* fixtures.spec(customerCode, { status: "live" });
     yield* stockOf(yield* fixtures.finishedPart(spec.specVersionId, customerCode), 100);
 
-    const copy = yield* rpc.cloneSpec({ specNo: spec.specNo, customerCode: otherCustomer });
+    const copy = yield* cloneSpec(spec, { customerCode: otherCustomer });
     expect(copy).toMatchObject({ customerCode: otherCustomer, status: "pending" });
-    const [from] = yield* rpc.listSpecEvents({ specNo: copy.specNo });
+    const [from] = yield* specEvents(copy);
     expect(from).toMatchObject({
       kind: "copied_from",
       otherSpecNo: spec.specNo,
       note: `From ${spec.specNo}`,
       byName: testUser.name,
     });
-    const [to] = yield* rpc.listSpecEvents({ specNo: spec.specNo });
+    const [to] = yield* specEvents(spec);
     expect(to).toMatchObject({ kind: "copied_to", otherSpecNo: copy.specNo });
     // Stock and prices stay with the original: the copy has never been ordered.
-    const holds = yield* rpc.archiveSpec({ specNo: copy.specNo, archived: true });
-    expect(holds.archived).toBe(true);
+    expect(yield* archiveSpec(copy)).toMatchObject({ archived: true });
   });
 
   it("moves an item to another customer with its parts", function* () {
@@ -1088,7 +1028,7 @@ suite("item RPCs", (it) => {
       SELECT live FROM customer_prices WHERE id = ${price!.id}
     `;
     expect(list!.live).toBe(false);
-    const [event] = yield* rpc.listSpecEvents({ specNo: spec.specNo });
+    const [event] = yield* specEvents(spec);
     expect(event).toMatchObject({
       kind: "moved",
       fromCustomerCode: customerCode,
@@ -1145,7 +1085,7 @@ suite("item RPCs", (it) => {
               WHERE record_kind = 'spec' AND record_key = ${newNo}) AS watches
     `;
     expect(keys).toEqual({ comments: 1, watches: 1 });
-    const [event] = yield* rpc.listSpecEvents({ specNo: newNo });
+    const [event] = yield* specEvents(newNo);
     expect(event).toMatchObject({
       kind: "renumbered",
       fromItemNo: spec.specNo,
@@ -1155,7 +1095,7 @@ suite("item RPCs", (it) => {
     });
 
     // The old number still opens the item, and search finds it by either.
-    expect((yield* rpc.getSpec({ specNo: spec.specNo })).specNo).toBe(newNo);
+    expect((yield* getSpec(spec)).specNo).toBe(newNo);
     const [doc] = yield* sql<{ subtitle: string; findsOld: boolean }>`
       SELECT subtitle, haystack LIKE search_text(${`%${spec.specNo}%`}) AS "findsOld"
       FROM search_documents WHERE kind = 'spec' AND key = ${newNo}
@@ -1168,7 +1108,7 @@ suite("item RPCs", (it) => {
     // Sent again after a lost answer: nothing more happens.
     const again = yield* rpc.renumberSpec({ specNo: spec.specNo, newSpecNo: newNo });
     expect(again.specNo).toBe(newNo);
-    expect(yield* rpc.listSpecEvents({ specNo: newNo })).toHaveLength(1);
+    expect(yield* specEvents(newNo)).toHaveLength(1);
 
     // A number another item has, or had, is not free; nor are another customer's letters.
     const other = yield* fixtures.spec(customerCode);
@@ -1207,7 +1147,7 @@ suite("item RPCs", (it) => {
     yield* rpc
       .moveSpec({ specNo: spec.specNo, customerCode: otherCustomer })
       .pipe(refusedAs("InvalidState", "1 open order line"));
-    yield* rpc.archiveSpec({ specNo: spec.specNo, archived: true }).pipe(refusedAs("InvalidState"));
+    yield* archiveSpec(spec).pipe(refusedAs("InvalidState"));
 
     yield* sql`UPDATE sales_order_lines SET status = 'complete' WHERE order_no = ${orderNo}`;
     yield* stockOf(partId, 250);
@@ -1215,8 +1155,8 @@ suite("item RPCs", (it) => {
       .moveSpec({ specNo: spec.specNo, customerCode: otherCustomer })
       .pipe(Effect.flip);
     expect(stocked.message).toContain("250 in stock");
-    expect((yield* rpc.getSpec({ specNo: spec.specNo })).customerCode).toBe(customerCode);
-    expect(yield* rpc.listSpecEvents({ specNo: spec.specNo })).toHaveLength(0);
+    expect((yield* getSpec(spec)).customerCode).toBe(customerCode);
+    expect(yield* specEvents(spec)).toHaveLength(0);
   });
 
   it("archives items not ordered since a date, after a preview", function* () {
@@ -1255,12 +1195,12 @@ suite("item RPCs", (it) => {
       [orderedLately.specNo, inStock.specNo, brandNew.specNo].sort(),
     );
     expect(yield* rpc.listSpecs({ customerCode, archived: true })).toHaveLength(2);
-    const [event] = yield* rpc.listSpecEvents({ specNo: neverOrdered.specNo });
+    const [event] = yield* specEvents(neverOrdered);
     expect(event).toMatchObject({ kind: "archived", note: "Not ordered since 2023-01-01" });
     expect((yield* rpc.previewSpecArchive(cutOff)).candidates).toHaveLength(0);
 
-    yield* rpc.archiveSpec({ specNo: neverOrdered.specNo, archived: false });
-    const history = yield* rpc.listSpecEvents({ specNo: neverOrdered.specNo });
+    yield* archiveSpec(neverOrdered, false);
+    const history = yield* specEvents(neverOrdered);
     expect(history.map((e) => e.kind)).toEqual(["restored", "archived"]);
   });
 
@@ -1334,13 +1274,9 @@ suite("item RPCs", (it) => {
 
   it("archives and restores an item", function* () {
     const spec = yield* fixtures.spec(yield* fixtures.customer());
-    const archived = yield* rpc.archiveSpec({ specNo: spec.specNo, archived: true });
-    expect(archived.archived).toBe(true);
-    yield* rpc
-      .updateSpecVersion({ specNo: spec.specNo, description: "x" })
-      .pipe(refusedAs("InvalidState"));
-    const restored = yield* rpc.archiveSpec({ specNo: spec.specNo, archived: false });
-    expect(restored.archived).toBe(false);
+    expect(yield* archiveSpec(spec)).toMatchObject({ archived: true });
+    yield* updateSpec(spec, { description: "x" }).pipe(refusedAs("InvalidState"));
+    expect(yield* archiveSpec(spec, false)).toMatchObject({ archived: false });
   });
 
   it("keeps where each die and plate is, for every item using it, on any status", function* () {
@@ -1358,28 +1294,28 @@ suite("item RPCs", (it) => {
       UPDATE spec_versions SET printed = true, print_ref = ${plate}
       WHERE id = ${first.specVersionId}
     `;
-    const before = yield* rpc.getSpec({ specNo: first.specNo });
+    const before = yield* getSpec(first);
     expect([before.dieLocation, before.plateLocation]).toEqual([null, null]);
 
     const saved = yield* rpc.setToolLocation({ kind: "die", ref: ` ${die} `, location: " B-12 " });
     expect(saved).toMatchObject({ kind: "die", ref: die, location: "B-12" });
     yield* rpc.setToolLocation({ kind: "plate", ref: plate, location: "Cabinet 3" });
-    const both = yield* rpc.getSpec({ specNo: first.specNo });
+    const both = yield* getSpec(first);
     expect([both.status, both.dieLocation, both.plateLocation]).toEqual([
       "approved",
       "B-12",
       "Cabinet 3",
     ]);
-    expect((yield* rpc.getSpec({ specNo: second.specNo })).dieLocation).toBe("B-12");
+    expect((yield* getSpec(second)).dieLocation).toBe("B-12");
 
     // Moving the die is one change; an empty location forgets it.
     yield* rpc.setToolLocation({ kind: "die", ref: die, location: "C-1" });
-    expect((yield* rpc.getSpec({ specNo: second.specNo })).dieLocation).toBe("C-1");
+    expect((yield* getSpec(second)).dieLocation).toBe("C-1");
     const cleared = yield* rpc.setToolLocation({ kind: "die", ref: die, location: "" });
     expect(cleared.location).toBeNull();
-    expect((yield* rpc.getSpec({ specNo: second.specNo })).dieLocation).toBeNull();
+    expect((yield* getSpec(second)).dieLocation).toBeNull();
     // A die and a plate with the same reference are different tools.
-    expect((yield* rpc.getSpec({ specNo: first.specNo })).plateLocation).toBe("Cabinet 3");
+    expect((yield* getSpec(first)).plateLocation).toBe("Cabinet 3");
   });
 
   it("tracks sample requests and replies", function* () {
@@ -1530,7 +1466,7 @@ suite("item RPCs", (it) => {
     });
     // Someone else's: made outside the RPC, with no creator.
     const theirs = yield* fixtures.spec(customerCode, { status: "unapproved" });
-    yield* rpc.setSpecStatus({ specNo: mine.specNo, status: "unapproved" });
+    yield* setSpecStatus(mine, "unapproved");
 
     const listed = yield* rpc.listSpecs({
       customerCode,
@@ -1562,7 +1498,7 @@ suite("item RPCs", (it) => {
       ],
       sheets: [],
     };
-    const saved = yield* rpc.updateSpecVersion({ specNo, partitionPieces });
+    const saved = yield* updateSpec(specNo, { partitionPieces });
     expect(saved).toMatchObject({
       numberOutDeckle: 3,
       numberOutChop: 2,
@@ -1575,19 +1511,17 @@ suite("item RPCs", (it) => {
     expect(saved.partitionPieces?.sheets).toMatchObject([{ key: "set", up: 6 }]);
 
     // A bigger sheet gives more; more than can be cut from it is refused.
-    const bigger = yield* rpc.updateSpecVersion({
-      specNo,
+    const bigger = yield* updateSpec(specNo, {
       sheetDeckle16ths: 32 * 16,
       sheetChop16ths: 70 * 16,
     });
     expect(bigger.numberOutDeckle * bigger.numberOutChop).toBe(8);
-    yield* rpc
-      .updateSpecVersion({ specNo, numberOutDeckle: 5, numberOutChop: 3 })
-      .pipe(refusedAs("ValidationFailed"));
+    yield* updateSpec(specNo, { numberOutDeckle: 5, numberOutChop: 3 }).pipe(
+      refusedAs("ValidationFailed"),
+    );
 
     // Cut apart from the same sheet, the short pieces are the second component's sheets.
-    const apart = yield* rpc.updateSpecVersion({
-      specNo,
+    const apart = yield* updateSpec(specNo, {
       partitionPieces: { ...partitionPieces, together: false },
     });
     expect(apart.numberOutDeckle * apart.numberOutChop).toBe(16);

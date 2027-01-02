@@ -7,6 +7,7 @@ import {
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { cloneSpec, getSpec, raiseVersion, updateSpec } from "./quoting-records.ts";
 import { firstId, fixtures, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -68,7 +69,7 @@ const setup = (combination: BoardCombination | null, own?: BoardCombination) =>
       WHERE id = ${specVersionId}
     `;
     if (own !== undefined) {
-      yield* rpc.updateSpecVersion({ specNo, boardCombination: own });
+      yield* updateSpec(specNo, { boardCombination: own });
       yield* sql`UPDATE spec_versions SET status = 'approved' WHERE id = ${specVersionId}`;
     }
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
@@ -121,25 +122,16 @@ suite("linerboard combinations", (it) => {
 
   it("shows an item the grade's combination, and carries its own to new versions and copies", function* () {
     const s = yield* setup(gradeCombination);
-    const before = yield* rpc.getSpec({ specNo: s.specNo });
+    const before = yield* getSpec(s);
     expect(before.boardCombination).toBeNull();
     expect(before.gradeBoardCombination?.plies[0]?.weightLbs).toBe(42);
-    const raised = yield* rpc.raiseSpecVersion({
-      specNo: s.specNo,
-      versionReason: "Customer change",
-    });
+    const raised = yield* raiseVersion(s, "Customer change");
     expect(raised).toMatchObject({ versionNo: 2, boardCombination: null });
-    const own = yield* rpc.updateSpecVersion({
-      specNo: s.specNo,
-      boardCombination: itemCombination,
-    });
+    const own = yield* updateSpec(s, { boardCombination: itemCombination });
     expect(own.boardCombination).toEqual(itemCombination);
-    const third = yield* rpc.raiseSpecVersion({
-      specNo: s.specNo,
-      versionReason: "Reprint",
-    });
+    const third = yield* raiseVersion(s, "Reprint");
     expect(third.boardCombination).toEqual(itemCombination);
-    const copy = yield* rpc.cloneSpec({ specNo: s.specNo });
+    const copy = yield* cloneSpec(s);
     expect(copy.boardCombination).toEqual(itemCombination);
   });
 

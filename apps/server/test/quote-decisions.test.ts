@@ -8,6 +8,7 @@ import {
   convertQuote,
   decideQuote,
   getQuote,
+  getSpec,
   markQuote,
   newQuote,
   requoteQuote,
@@ -72,7 +73,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, SupplierRequestNotices.layer)), { ti
       expect(yield* waiting).toEqual([]);
       const linked = yield* rpc.listSpecSamples({ specNo });
       expect(linked.map((s) => [s.id, s.quoteNo, s.versionNo])).toEqual([[sample.id, quoteNo, 1]]);
-      const spec = yield* rpc.getSpec({ specNo });
+      const spec = yield* getSpec(specNo);
       expect(spec.ordering).toEqual({ minQty: 250, reorderFrequency: "Monthly", leadTimeDays: 10 });
     });
 

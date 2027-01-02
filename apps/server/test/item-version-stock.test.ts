@@ -1,5 +1,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import { getSpec, raiseVersion, setSpecStatus } from "./quoting-records.ts";
 import { fixtures, refusedAs, rpc, sql, suite } from "./support.ts";
 
 /** An item on its first version with 500 free in stock on two pallets and 100 held for a job. */
@@ -26,11 +27,11 @@ suite("an item's stock by version", (it) => {
     const stock = (detail: { versions: ReadonlyArray<{ stock: number; freeStock: number }> }) =>
       detail.versions.map((v) => [v.stock, v.freeStock]);
 
-    const first = yield* rpc.getSpec({ specNo: item.specNo });
+    const first = yield* getSpec(item);
     expect(first.versions).toMatchObject([{ partId: item.partId, stock: 600, freeStock: 500 }]);
 
     // A new version starts with none, and takes none while it can still be changed.
-    const raised = yield* rpc.raiseSpecVersion({ specNo: item.specNo, versionReason: "ZZ lid" });
+    const raised = yield* raiseVersion(item, "ZZ lid");
     expect(raised.versions).toMatchObject([
       { versionNo: 1, stock: 600, freeStock: 500 },
       { versionNo: 2, partId: null, stock: 0, freeStock: 0 },
@@ -38,16 +39,12 @@ suite("an item's stock by version", (it) => {
     yield* rpc
       .moveSpecVersionStock({ specNo: item.specNo, fromVersionNo: 1, toVersionNo: 2 })
       .pipe(refusedAs("InvalidState", "approve it before stock is moved to it"));
-    yield* rpc
-      .setSpecStatus({ specNo: item.specNo, status: "unapproved", transferStock: true })
-      .pipe(refusedAs("ValidationFailed"));
+    yield* setSpecStatus(item, "unapproved", { transferStock: true }).pipe(
+      refusedAs("ValidationFailed"),
+    );
 
     // Approving it with the tick moves the free pallets; the one held for a job stays.
-    const approved = yield* rpc.setSpecStatus({
-      specNo: item.specNo,
-      status: "approved",
-      transferStock: true,
-    });
+    const approved = yield* setSpecStatus(item, "approved", { transferStock: true });
     expect(stock(approved)).toEqual([
       [100, 0],
       [500, 500],
@@ -136,8 +133,8 @@ suite("an item's stock by version", (it) => {
 
   it("leaves stock where it is unless asked, and moves it later from the item", function* () {
     const item = yield* stockedItem;
-    yield* rpc.raiseSpecVersion({ specNo: item.specNo, versionReason: "ZZ print" });
-    const approved = yield* rpc.setSpecStatus({ specNo: item.specNo, status: "approved" });
+    yield* raiseVersion(item, "ZZ print");
+    const approved = yield* setSpecStatus(item, "approved");
     expect(approved.versions).toMatchObject([
       { stock: 600, freeStock: 500 },
       { partId: null, stock: 0 },
@@ -159,7 +156,7 @@ suite("an item's stock by version", (it) => {
 
   it("freezes a version that takes stock after only a sample of it was made", function* () {
     const item = yield* stockedItem;
-    yield* rpc.raiseSpecVersion({ specNo: item.specNo, versionReason: "ZZ flap" });
+    yield* raiseVersion(item, "ZZ flap");
     // The new version's part as a sample job leaves it: used by that job and nothing else.
     const sample = yield* rpc.createSpecSample({ specNo: item.specNo, quantity: 5 });
     yield* sql`
@@ -176,28 +173,22 @@ suite("an item's stock by version", (it) => {
     `;
 
     // Samples alone leave it open to change.
-    yield* rpc.setSpecStatus({ specNo: item.specNo, status: "approved" });
-    yield* rpc.setSpecStatus({ specNo: item.specNo, status: "unapproved" });
+    yield* setSpecStatus(item, "approved");
+    yield* setSpecStatus(item, "unapproved");
 
     // Once it holds the old version's stock it is in use, like a version with an order.
-    const approved = yield* rpc.setSpecStatus({
-      specNo: item.specNo,
-      status: "approved",
-      transferStock: true,
-    });
+    const approved = yield* setSpecStatus(item, "approved", { transferStock: true });
     expect(approved.versions).toMatchObject([
       { stock: 100, freeStock: 0 },
       { stock: 500, freeStock: 500 },
     ]);
-    yield* rpc
-      .setSpecStatus({ specNo: item.specNo, status: "unapproved" })
-      .pipe(refusedAs("InvalidState"));
+    yield* setSpecStatus(item, "unapproved").pipe(refusedAs("InvalidState"));
   });
 
   it("moves no stock on an archived item", function* () {
     const item = yield* stockedItem;
-    yield* rpc.raiseSpecVersion({ specNo: item.specNo, versionReason: "ZZ glue" });
-    yield* rpc.setSpecStatus({ specNo: item.specNo, status: "approved" });
+    yield* raiseVersion(item, "ZZ glue");
+    yield* setSpecStatus(item, "approved");
     yield* sql`UPDATE specs SET archived = true WHERE item_no = ${item.specNo}`;
     yield* rpc
       .moveSpecVersionStock({ specNo: item.specNo, fromVersionNo: 1, toVersionNo: 2 })

@@ -1,8 +1,9 @@
 import { rpc } from "./support.ts";
 
 /**
- * A quote, and what staff do with it. Each call about a quote takes the quote itself, or its
- * number, then what the call says: `saveQuote(quote, { title: "ZZ tray" })`.
+ * A quote or an item, and what staff do with it. Each call takes the quote or item itself, or its
+ * number, then what the call says: `saveQuote(quote, { title: "ZZ tray" })`,
+ * `setSpecStatus(spec, "approved")`. An item is made by `newSpec` in records.ts.
  */
 
 type Which = number | { readonly quoteNo: number };
@@ -12,7 +13,7 @@ type Payload<Call extends (payload: never, ...more: never) => unknown> = Paramet
 type More<
   Call extends (payload: never, ...more: never) => unknown,
   Said extends string = never,
-> = Omit<Payload<Call>, "quoteNo" | Said>;
+> = Omit<Payload<Call>, "quoteNo" | "specNo" | Said>;
 
 /** A new quote of this kind, for no customer and at its engine's defaults unless `more` says so. */
 export const newQuote = (
@@ -57,3 +58,54 @@ export const duplicateQuote = (quote: Which, more: More<typeof rpc.duplicateQuot
 /** Makes it an item, and an order of it if `more` has one. */
 export const convertQuote = (quote: Which, more: More<typeof rpc.convertQuote> = {}) =>
   rpc.convertQuote({ ...on(quote), ...more });
+
+/** What converting it would make, as the dialog shows it. */
+export const previewConversion = (quote: Which) => rpc.previewQuoteConversion(on(quote));
+
+type Item = string | { readonly specNo: string };
+const of = (spec: Item) => ({ specNo: typeof spec === "string" ? spec : spec.specNo });
+
+export const getSpec = (spec: Item, more: More<typeof rpc.getSpec> = {}) =>
+  rpc.getSpec({ ...of(spec), ...more });
+
+export const updateSpec = (spec: Item, changes: More<typeof rpc.updateSpecVersion>) =>
+  rpc.updateSpecVersion({ ...of(spec), ...changes });
+
+export const setSpecStatus = (
+  spec: Item,
+  status: Payload<typeof rpc.setSpecStatus>["status"],
+  more: More<typeof rpc.setSpecStatus, "status"> = {},
+) => rpc.setSpecStatus({ ...of(spec), status, ...more });
+
+export const setBreaks = (
+  spec: Item,
+  breaks: Payload<typeof rpc.setSpecQtyBreaks>["breaks"],
+  more: More<typeof rpc.setSpecQtyBreaks, "breaks"> = {},
+) => rpc.setSpecQtyBreaks({ ...of(spec), breaks, ...more });
+
+export const setCharges = (
+  spec: Item,
+  charges: Payload<typeof rpc.setSpecCharges>["charges"],
+  more: More<typeof rpc.setSpecCharges, "charges"> = {},
+) => rpc.setSpecCharges({ ...of(spec), charges, ...more });
+
+export const setRoute = (
+  spec: Item,
+  route: Payload<typeof rpc.setSpecRoute>["route"],
+  more: More<typeof rpc.setSpecRoute, "route"> = {},
+) => rpc.setSpecRoute({ ...of(spec), route, ...more });
+
+/** Raises its next version, for this reason. */
+export const raiseVersion = (
+  spec: Item,
+  versionReason: string,
+  more: More<typeof rpc.raiseSpecVersion, "versionReason"> = {},
+) => rpc.raiseSpecVersion({ ...of(spec), versionReason, ...more });
+
+export const cloneSpec = (spec: Item, more: More<typeof rpc.cloneSpec> = {}) =>
+  rpc.cloneSpec({ ...of(spec), ...more });
+
+export const archiveSpec = (spec: Item, archived = true) =>
+  rpc.archiveSpec({ ...of(spec), archived });
+
+export const specEvents = (spec: Item) => rpc.listSpecEvents(of(spec));

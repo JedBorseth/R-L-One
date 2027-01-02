@@ -1,6 +1,7 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import { getSpec } from "./quoting-records.ts";
 import { asRoles, fixtures, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -44,7 +45,7 @@ suite("an item's US$ prices", (it) => {
     // C$2.00 and C$1.50 ÷ 1.32 = 1.51515 and 1.13636, to 3 decimals.
     yield* setUsdSell(1.32);
     const { customerCode, specNo } = yield* itemIn("USD");
-    const spec = yield* rpc.getSpec({ specNo });
+    const spec = yield* getSpec(specNo);
     expect(spec.currencyCode).toBe("USD");
     // The item's own prices stay as they are held, in Canadian dollars.
     expect(spec.qtyBreaks.map((b) => b.priceEach)).toEqual([2, 1.5]);
@@ -73,7 +74,7 @@ suite("an item's US$ prices", (it) => {
       bands: [{ fromQty: 0, priceEach: 1.515 }],
       reason: "ZZ agreed in US$",
     });
-    const listed = yield* rpc.getSpec({ specNo });
+    const listed = yield* getSpec(specNo);
     const orders = yield* proposed(specNo, [500, 1000]);
     expect(listed.usdPrices?.rate).toBe(1.5);
     expect(listed.usdPrices?.breaks.map((b) => b.priceEach)).toEqual(orders);
@@ -84,17 +85,17 @@ suite("an item's US$ prices", (it) => {
     yield* setUsdSell(1.32);
     const { specNo, specVersionId } = yield* itemIn("USD");
     yield* sql`UPDATE spec_versions SET price_unit_code = 'THO' WHERE id = ${specVersionId}`;
-    const spec = yield* rpc.getSpec({ specNo });
+    const spec = yield* getSpec(specNo);
     const perThousand = spec.usdPrices!.breaks.map((b) => b.priceEach! * 1000);
     expect(perThousand).toEqual([1515, 1136]);
     expect(yield* proposed(specNo, [500, 1000])).toEqual(perThousand);
   });
 
   test("are left out for a C$ customer, and for staff who don't see prices", function* () {
-    const cad = yield* rpc.getSpec({ specNo: (yield* itemIn("CAD")).specNo });
+    const cad = yield* getSpec(yield* itemIn("CAD"));
     expect(cad).toMatchObject({ currencyCode: "CAD", usdPrices: null });
     const { specNo } = yield* itemIn("USD");
-    const hidden = yield* rpc.getSpec({ specNo }).pipe(asRoles(["readonly"]));
+    const hidden = yield* getSpec(specNo).pipe(asRoles(["readonly"]));
     expect(hidden).toMatchObject({ currencyCode: "USD", usdPrices: null });
     expect(hidden.qtyBreaks.map((b) => b.priceEach)).toEqual([null, null]);
   });
