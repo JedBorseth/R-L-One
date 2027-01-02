@@ -1,19 +1,23 @@
-import type { Locator, Page } from "@playwright/test";
-import { businessToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { chooseCustomer } from "./pickers.ts";
 import { stubPrint } from "./print-helpers.ts";
 import {
   acquireQuotingSettingsLock,
+  boardOnFile,
+  converted,
+  fact,
+  markSent,
+  openConvert,
   priceOf,
   priceRow,
-  sendButton,
+  quoteHeader,
+  referenceOf,
   testCode,
   typeIn,
 } from "./quotes-helpers.ts";
 import { addCode, closeWith, newTaxCode } from "./records.ts";
-import { contains, fillIn, openDialog, openPage, press, rowWith, says } from "./screen.ts";
+import { choose, contains, fillIn, openDialog, openPage, press, rowWith, says } from "./screen.ts";
 
 /** The once-only setup: machines, board on file, a tax code and an operator. */
 async function companySetup(rpc: Rpc) {
@@ -25,57 +29,18 @@ async function companySetup(rpc: Rpc) {
   await rpc.createMachine({ code: gluer, description: `ZZ gluer ${tag}` });
 
   // A board grade only this test quotes, a mill that sells it and the mill's price book.
-  const grade = `ECT${100000 + Math.floor(Math.random() * 899999)}`;
-  const millCode = testCode(10);
-  const millName = `ZZ Mill ${millCode}`;
-  await rpc.createSupplier({ code: millCode, name: millName });
-  const material = await rpc.createMaterial({ grade: `${grade} C`, description: "ZZ chain board" });
-  await rpc.upsertSupplierMaterial({
-    materialId: material.id,
-    supplierCode: millCode,
-    bands: [{ fromFt2: 0, toFt2: 999999, pricePerMsf: 120 }],
-  });
-  const bookCode = testCode(10);
-  const bookName = `ZZ Chain ${bookCode}`;
-  await rpc.upsertPriceBook({
-    code: bookCode,
-    name: bookName,
-    supplierCode: millCode,
-    currency: "CAD",
-    effectiveDate: businessToday(),
-    active: true,
-    body: {
-      tiers: [{ key: "t1", label: "Any", minMsf: 0 }],
-      grades: [
-        {
-          id: "g1",
-          key: grade,
-          label: `ZZ ${grade}`,
-          wall: "SW",
-          flutes: ["C", "B"],
-          liner: "kraft",
-          mediums: 1,
-          prices: [150],
-        },
-      ],
-      adders: [],
-      surcharges: [],
-      sizeAdders: [],
-      setup: [],
-    },
-  });
+  const { grade, mill, option } = await boardOnFile(rpc);
 
   // GST-like 5%, so the invoice's tax is easy to check.
   const tax = await newTaxCode(rpc, 5);
-  const operatorCode = `ZZOP${tag}`;
   const operatorName = `ZZ Operator ${tag}`;
-  await addCode(rpc, "operator", operatorCode, operatorName);
+  await addCode(rpc, "operator", `ZZOP${tag}`, operatorName);
   return {
     printer,
     gluer,
     grade,
-    mill: { code: millCode, name: millName },
-    book: { code: bookCode, option: `${bookName} (CAD)` },
+    mill: `ZZ Mill ${mill}`,
+    book: option,
     tax,
     operatorName,
   };
@@ -109,21 +74,6 @@ async function routeRates(rpc: Rpc, printer: string, gluer: string) {
   return () => rpc.setQuotingRates({ ratesKey: "boxes", value: before });
 }
 
-/** Picks `option` in the shadcn select labelled `label` within `scope`. */
-async function choose(page: Page, scope: Locator, label: string, option: string | RegExp) {
-  await scope.getByRole("combobox", { name: label }).click();
-  await page
-    .getByRole(
-      "option",
-      typeof option === "string" ? { name: option, exact: true } : { name: option },
-    )
-    .click();
-}
-
-/** The value next to a label in a spec page's facts list. */
-const fact = (page: Page, label: string) =>
-  page.locator("dt", { hasText: new RegExp(`^${label}$`) }).locator("xpath=..");
-
 test("takes a new job from quote to issued invoice on screen", async ({ page, rpc }) => {
   test.setTimeout(600_000);
   await stubPrint(page);
@@ -138,7 +88,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
     await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
     const dialog = await openDialog(page, "New customer", "New customer");
     await fillIn(dialog, { Code: code, Name: customerName }, { exact: true });
-    await choose(page, dialog, "Tax code", setup.tax.label);
+    await choose(dialog, "Tax code", setup.tax.label, { exact: true });
     await press(dialog, "Add customer");
     await expect(page).toHaveURL(new RegExp(`/customers/${code}$`));
     await page.getByRole("tab", { name: "Details" }).click();
@@ -175,9 +125,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
     await chooseCustomer(page, code);
     await press(page, /^Slotted boxes/);
     await expect(page).toHaveURL(/\/quotes\/\d+$/);
-    const heading = page.getByRole("heading", { level: 1, name: /^Quote [A-Z]{2,5}\d{4,}$/ });
-    await expect(heading).toBeVisible();
-    reference = ((await heading.textContent()) ?? "").replace(/^Quote/, "").trim();
+    reference = await referenceOf(page);
 
     await typeIn(page, {
       "Title: what is it?": "ZZ chain carton",
@@ -185,9 +133,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
       Width: "12",
       Depth: "10",
     });
-    await page
-      .getByRole("combobox", { name: "Supplier" })
-      .selectOption({ label: setup.book.option });
+    await page.getByRole("combobox", { name: "Supplier" }).selectOption({ label: setup.book });
     await press(page.getByRole("group", { name: "Flute" }), "C", { exact: true });
     await page.getByLabel("Grade", { exact: true }).selectOption({ value: setup.grade });
     await expect(page.getByRole("status").filter({ hasText: "$150.00/MSF" })).toBeVisible();
@@ -203,15 +149,11 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
     await expect(page.getByText(`Quote ${reference} saved`)).toBeVisible();
 
     // An approver's own quote needs no approval (quotes-workflow.spec.ts covers one that does).
-    await sendButton(page).click();
-    const send = page.getByRole("dialog", { name: `Send quote ${reference}` });
-    await send.getByRole("textbox", { name: "Sent to" }).fill("zz.buyer@example.com");
-    await press(send, "Mark sent");
+    await markSent(page, { reference }, "zz.buyer@example.com");
     await expect(page.getByText(`Quote ${reference} sent`)).toBeVisible();
   });
 
   // 3. Won: converted with its order. The spec carries the board and the route.
-  let specNo = "";
   let orderNo = 0;
   let woNo = 0;
   await test.step("convert to item and order", async () => {
@@ -221,11 +163,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
     try {
       restore = await routeRates(rpc, setup.printer, setup.gluer);
       await page.reload();
-      const dialog = await openDialog(
-        page,
-        "Convert to order",
-        `Convert quote ${reference} to an order`,
-      );
+      const dialog = await openConvert(page, { reference });
       await press(dialog, "Change", { exact: true });
       await says(dialog.getByRole("combobox", { name: "Board" }), `${setup.grade} C`);
       await expect(dialog.getByRole("alert")).toHaveCount(0);
@@ -236,28 +174,18 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
       await dialog.getByRole("textbox", { name: "Pallet quantity" }).fill("250");
       await press(dialog, /^1,000 @/);
       await dialog.getByRole("textbox", { name: "Customer PO / reference" }).fill(po);
-      await press(dialog, "Create order");
-      await expect(dialog).toHaveCount(0);
+      await closeWith(dialog, "Create order");
     } finally {
       await restore?.();
       release();
     }
 
-    const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
-    await expect(banner).toBeVisible();
-    const match = /item ([A-Z]{2,5}\d+) with order (\d+)/.exec((await banner.textContent()) ?? "");
-    specNo = match?.[1] ?? "";
-    orderNo = Number(match?.[2]);
-    await says(
-      page
-        .getByRole("heading", { level: 1, name: `Quote ${reference}` })
-        .locator("..")
-        .locator(".."),
-      "Won",
-    );
+    const made = await converted(page);
+    orderNo = made.orderNo;
+    await expect(quoteHeader(page, { reference })).toContainText("Won");
 
-    await banner.getByRole("link", { name: specNo }).click();
-    await expect(page).toHaveURL(new RegExp(`/specs/${specNo}$`));
+    await made.banner.getByRole("link", { name: made.specNo }).click();
+    await expect(page).toHaveURL(new RegExp(`/specs/${made.specNo}$`));
     await expect(fact(page, "Board")).toContainText(setup.grade);
     await expect(fact(page, "Pallet")).toContainText("250");
     await expect(page.getByText(setup.printer).first()).toBeVisible();
@@ -301,7 +229,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
     // The PO is a PDF: Print prints the PDF's frame, not the page (pdf-frame.tsx).
     const { text: poText } = await downloadPdf(page);
     // A board PO prints with its load-tag suffix: "Please quote PO 70048-Z1000T on …".
-    contains(poText, `Please quote PO ${poNo}`, setup.mill.name);
+    contains(poText, `Please quote PO ${poNo}`, setup.mill);
     await expect(page.getByRole("button", { name: "Print", exact: true })).toBeEnabled();
     const sent = await openDialog(page, "Mark as sent", `Mark PO ${poNo} as sent`);
     await sent.getByLabel("To").fill("orders@zz.example");
@@ -338,8 +266,8 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
     for (const machine of [setup.printer, setup.gluer]) {
       await page.getByRole("button", { name: "Book production" }).first().click();
       const book = page.getByRole("dialog", { name: "Book production" });
-      await choose(page, book, "Operation", new RegExp(`· ${machine} `));
-      await choose(page, book, "Operator", setup.operatorName);
+      await choose(book, "Operation", new RegExp(`· ${machine} `));
+      await choose(book, "Operator", setup.operatorName, { exact: true });
       await book.getByRole("spinbutton", { name: "Good" }).fill("1000");
       if (machine === setup.gluer) {
         // The last booking finishes the job and asks for its stock in the same dialog; 0

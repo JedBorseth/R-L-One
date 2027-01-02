@@ -1,17 +1,26 @@
 import type { Locator } from "@playwright/test";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
-import { expect, type Rpc, test } from "./fixtures.ts";
+import { expect, type Rpc } from "./fixtures.ts";
 import { loseFirstAnswer } from "./lost-answer.ts";
-import { downloadPdf } from "./pdf-text.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import {
+  type BoardOnFile,
   boardOnFile,
+  type Customer,
+  converted,
+  customerQuote,
+  fact,
   isPressed,
   newCustomer,
-  newQuote,
+  openConvert,
   openQuote,
   pricePanel,
+  quantities,
+  quoteCopy,
+  saveInputs,
   saveQuote,
+  sellsAt,
+  test,
   testCode,
   typeIn,
 } from "./quotes-helpers.ts";
@@ -27,41 +36,35 @@ import { choose, openDialog, openPage, press, rowWith, says } from "./screen.ts"
  */
 
 /** A slotted box quote on that board, 250 to a pallet, with a step on no machine ("to be decided"). */
-async function slottedQuote(rpc: Rpc, customerCode: string, book: string, grade: string) {
-  const quote = await newQuote(rpc, {
-    quoteType: "slotted",
-    customerCode,
+async function slottedQuote(
+  rpc: Rpc,
+  { on, customer }: { on?: BoardOnFile; customer?: Customer } = {},
+) {
+  const board = on ?? (await boardOnFile(rpc));
+  const made = await customerQuote(rpc, "slotted", {
+    customer,
     title: "ZZ convert to a job",
-  });
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
     inputs: {
       L: 16,
       W: 12,
       D: 10,
       flaps: "RSC",
-      board: { wall: "SW", flute: "C", grade, liner: "kraft", upgrades: {}, supplier: book },
+      board: board.board,
       machines: { gluing: true, tbd: true },
       freight: { truck: 0, perPallet: 250, orderQty: null },
-      columns: { mode: "qty", values: [1000, 2500] },
+      columns: quantities(1000, 2500),
     },
   });
-  return quote;
+  return { ...made, grade: board.grade };
 }
 
 test("a quote converted again after a lost connection is one order", async ({ page, rpc }) => {
   test.setTimeout(90_000);
-  const { grade, book } = await boardOnFile(rpc);
-  const customer = await newCustomer(rpc);
-  const quote = await slottedQuote(rpc, customer.code, book, grade);
+  const { customer, quote } = await slottedQuote(rpc);
   const calls = await loseFirstAnswer(page, "convertQuote");
 
   await openQuote(page, quote);
-  const dialog = await openDialog(
-    page,
-    "Convert to order",
-    `Convert quote ${quote.reference} to an order`,
-  );
+  const dialog = await openConvert(page, quote);
   const create = dialog.getByRole("button", { name: "Create order" });
   await create.click({ timeout: 15_000 });
   // It may have gone through (here it did), so nobody is told that it wasn't converted.
@@ -69,7 +72,7 @@ test("a quote converted again after a lost connection is one order", async ({ pa
   await expect(dialog.getByText(/was not converted/)).toHaveCount(0);
   await create.click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/)).toBeVisible();
+  await converted(page);
   expect(calls()).toBe(2);
   const orders = await rpc.listSalesOrders({ customerCode: customer.code });
   expect(orders).toHaveLength(1);
@@ -80,16 +83,10 @@ test("Tab from the quantity goes to the PO, past the quoted quantities, and keep
   rpc,
 }) => {
   test.setTimeout(90_000);
-  const { grade, book } = await boardOnFile(rpc);
-  const customer = await newCustomer(rpc);
-  const quote = await slottedQuote(rpc, customer.code, book, grade);
+  const { quote } = await slottedQuote(rpc);
 
   await openQuote(page, quote);
-  const dialog = await openDialog(
-    page,
-    "Convert to order",
-    `Convert quote ${quote.reference} to an order`,
-  );
+  const dialog = await openConvert(page, quote);
   const quantity = dialog.getByRole("textbox", { name: "Quantity", exact: true });
   const po = dialog.getByRole("textbox", { name: "Customer PO / reference" });
   await expect(quantity).toHaveValue("1000");
@@ -114,7 +111,6 @@ test("a converted slotted quote's job shows on Board to order, with its board, s
   rpc,
 }) => {
   test.setTimeout(120_000);
-  const { grade, book } = await boardOnFile(rpc);
   const customer = await newCustomer(rpc);
   const machine = await createTestMachine(rpc, { description: "ZZ hand bench" });
   await rpc.createDeliveryAddress({
@@ -122,14 +118,10 @@ test("a converted slotted quote's job shows on Board to order, with its board, s
     name: "ZZ Dock",
     isDefault: true,
   });
-  const quote = await slottedQuote(rpc, customer.code, book, grade);
+  const { quote, grade } = await slottedQuote(rpc, { customer });
 
   await openQuote(page, quote);
-  const dialog = await openDialog(
-    page,
-    "Convert to order",
-    `Convert quote ${quote.reference} to an order`,
-  );
+  const dialog = await openConvert(page, quote);
 
   // What the quote holds comes across, on one line that opens to be changed; the board is the
   // grade on file that matches it.
@@ -166,13 +158,7 @@ test("a converted slotted quote's job shows on Board to order, with its board, s
   await create.click();
   await expect(dialog).toHaveCount(0);
 
-  const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
-  await expect(banner).toBeVisible();
-  const match = /item ([A-Z]{2,5}\d+) with order (\d+)/.exec((await banner.textContent()) ?? "");
-  const specNo = match?.[1] ?? "";
-  const orderNo = Number(match?.[2]);
-  expect(specNo).not.toBe("");
-
+  const { banner, specNo, orderNo } = await converted(page);
   const order = await rpc.getSalesOrder({ orderNo });
   expect(order.deliveryAddressId).not.toBeNull();
   const woNo = order.lines[0]?.worksOrderNo;
@@ -181,11 +167,9 @@ test("a converted slotted quote's job shows on Board to order, with its board, s
   // The spec has the board, style, blank and pallet, and leads back to the quote.
   await banner.getByRole("link", { name: specNo }).click();
   await expect(page).toHaveURL(new RegExp(`/specs/${specNo}$`));
-  const fact = (label: string) =>
-    page.locator("dt", { hasText: new RegExp(`^${label}$`) }).locator("xpath=..");
-  await expect(fact("Board")).toContainText(grade);
-  await expect(fact("Pallet")).toContainText("250");
-  await expect(fact("Closure")).toContainText(/glue/i);
+  await expect(fact(page, "Board")).toContainText(grade);
+  await expect(fact(page, "Pallet")).toContainText("250");
+  await expect(fact(page, "Closure")).toContainText(/glue/i);
   await expect(page.getByText(/^Blank \d/)).toBeVisible();
   await expect(page.getByRole("link", { name: `From quote ${quote.reference}` })).toBeVisible();
 
@@ -210,11 +194,11 @@ test("a converted slotted quote's job shows on Board to order, with its board, s
   // Orders by date can be limited to lines placed by converted quotes (PCKe005).
   await page.goto(`/order-lines?customer=${customer.code}&outstanding=false`);
   // The box follows the URL, so it shows ticked once the search has changed, not at the click.
-  const converted = page.getByLabel("Converted quotes only");
+  const onlyConverted = page.getByLabel("Converted quotes only");
   await expect(page.getByRole("link", { name: /ZZ-PO-JOB/ })).toBeVisible();
-  await converted.click();
+  await onlyConverted.click();
   await expect(page).toHaveURL(/converted=true/);
-  await expect(converted).toBeChecked();
+  await expect(onlyConverted).toBeChecked();
   await expect(page.getByRole("link", { name: /ZZ-PO-JOB/ })).toBeVisible();
 });
 
@@ -223,39 +207,32 @@ test("outside work on a quote is the job's first step, ordered at the quote's pr
   rpc,
 }) => {
   test.setTimeout(120_000);
-  const { grade, book } = await boardOnFile(rpc);
-  const customer = await newCustomer(rpc);
   const printer = { code: testCode(10), name: `ZZ Printer ${testCode(6)}` };
   await rpc.createSupplier(printer);
-  const quote = await slottedQuote(rpc, customer.code, book, grade);
-  const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
-    inputs: {
-      ...inputs,
-      priceExtras: [
-        {
-          kind: "outside",
-          label: "ZZ litho print",
-          cost: 0.36,
-          per: "piece",
-          markup: true,
-          supplier: printer.name,
-          currency: "CAD",
-          shipping: 150,
-        },
-      ],
-    },
+  const { quote } = await slottedQuote(rpc);
+  await saveInputs(rpc, quote, {
+    priceExtras: [
+      {
+        kind: "outside",
+        label: "ZZ litho print",
+        cost: 0.36,
+        per: "piece",
+        markup: true,
+        supplier: printer.name,
+        currency: "CAD",
+        shipping: 150,
+      },
+    ],
   });
 
   // The quote says which step it becomes.
   await openQuote(page, quote);
   await expect(page.getByRole("combobox", { name: "ZZ litho print step" })).toHaveValue("PRINT");
-  const converted = await rpc.convertQuote({
+  const { salesOrderNo } = await rpc.convertQuote({
     quoteNo: quote.quoteNo,
     order: { breakSeq: 1, requiredDate: businessDaysFromToday(40) },
   });
-  const order = await rpc.getSalesOrder({ orderNo: converted.salesOrderNo });
+  const order = await rpc.getSalesOrder({ orderNo: salesOrderNo });
   const woNo = order.lines[0]?.worksOrderNo;
 
   await page.goto(`/production/${woNo}`);
@@ -294,9 +271,7 @@ test("estimating converts without an order: the item is marked as waiting for ap
   pageAs,
 }) => {
   test.setTimeout(90_000);
-  const { grade, book } = await boardOnFile(rpc);
-  const customer = await newCustomer(rpc);
-  const quote = await slottedQuote(rpc, customer.code, book, grade);
+  const { quote } = await slottedQuote(rpc);
 
   const page = await pageAs(["estimating"]);
 
@@ -332,22 +307,14 @@ test("a kitted quote converts to a kit of the components the dialog names (1.4)"
   await priceAndApprove(rpc, componentNo, [
     { quantity: 1000, totalCostPer1000: 400, priceEach: 0.6 },
   ]);
-  const quote = await newQuote(rpc, {
-    quoteType: "kitting",
-    customerCode: customer.code,
+  const { quote } = await customerQuote(rpc, "kitting", {
+    customer,
     title: "ZZ kit to convert",
-  });
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
-    inputs: { desc: "ZZ box with two inserts", columns: { mode: "qty", values: [500, 1000] } },
+    inputs: { desc: "ZZ box with two inserts", columns: quantities(500, 1000) },
   });
 
   await openQuote(page, quote);
-  const dialog = await openDialog(
-    page,
-    "Convert to order",
-    `Convert quote ${quote.reference} to an order`,
-  );
+  const dialog = await openConvert(page, quote);
   const components = dialog.getByRole("group", { name: "Kit components" });
   await expect(components).toBeVisible();
   // The order waits for the components.
@@ -358,14 +325,9 @@ test("a kitted quote converts to a kit of the components the dialog names (1.4)"
   await press(components.getByRole("list", { name: "Component 1 item matches" }), componentNo);
   await expect(item).toHaveValue(componentNo);
   await components.getByRole("spinbutton", { name: "Component 1 per kit" }).fill("2");
-  await press(dialog, "Create order");
-  await expect(dialog).toHaveCount(0);
+  await closeWith(dialog, "Create order");
 
-  const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
-  await expect(banner).toBeVisible();
-  const match = /item ([A-Z]{2,5}\d+) with order (\d+)/.exec((await banner.textContent()) ?? "");
-  const specNo = match?.[1] ?? "";
-  const orderNo = Number(match?.[2]);
+  const { banner, specNo, orderNo } = await converted(page);
 
   // The order's line is the kit's job, with a job to make the insert for 2 a kit.
   const kits = await rpc.listOrderKits({ orderNo });
@@ -385,37 +347,28 @@ test("a partition cut separately converts to one item, its pieces underneath (ca
   rpc,
 }) => {
   test.setTimeout(120_000);
-  const { grade, book } = await boardOnFile(rpc);
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: customer.code,
-    title: "ZZ partition to convert",
-  });
+  const { board } = await boardOnFile(rpc);
+  const { quote } = await customerQuote(rpc, "partition", { title: "ZZ partition to convert" });
   const stored = (await rpc.getQuote({ quoteNo: quote.quoteNo })) as {
     inputs: { sheet: Record<string, unknown>; cutting: Record<string, unknown> };
   };
   // Trello card 121's example: 12 × 10 × 10, 12 cell, die cut separately on custom sheets, the
   // long pieces 6 out and the short pieces 8 out.
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
-    inputs: {
-      ...stored.inputs,
-      cellType: "12 cell - 3 x 4",
-      L: 12,
-      W: 10,
-      H: 10,
-      material: "board",
-      board: { wall: "SW", flute: "C", grade, liner: "kraft", upgrades: {}, supplier: book },
-      sheet: { ...stored.inputs.sheet, mode: "custom" },
-      cutting: {
-        ...stored.inputs.cutting,
-        method: "diecut",
-        together: false,
-        dies: { long: { out: 6, w: 0, l: 0 }, short: { out: 8, w: 0, l: 0 } },
-      },
-      columns: { mode: "qty", values: [1000] },
+  await saveInputs(rpc, quote, {
+    cellType: "12 cell - 3 x 4",
+    L: 12,
+    W: 10,
+    H: 10,
+    material: "board",
+    board,
+    sheet: { ...stored.inputs.sheet, mode: "custom" },
+    cutting: {
+      ...stored.inputs.cutting,
+      method: "diecut",
+      together: false,
+      dies: { long: { out: 6, w: 0, l: 0 }, short: { out: 8, w: 0, l: 0 } },
     },
+    columns: quantities(1000),
   });
 
   await openQuote(page, quote);
@@ -427,18 +380,11 @@ test("a partition cut separately converts to one item, its pieces underneath (ca
   await expect(page.getByRole("textbox", { name: "New die, short pieces" })).toBeVisible();
 
   // One item, not a kit: the dialog asks for no pieces.
-  const dialog = await openDialog(
-    page,
-    "Convert to order",
-    `Convert quote ${quote.reference} to an order`,
-  );
+  const dialog = await openConvert(page, quote);
   await expect(dialog.getByTestId("convert-pieces")).toHaveCount(0);
-  await press(dialog, "Create order");
-  await expect(dialog).toHaveCount(0);
+  await closeWith(dialog, "Create order");
 
-  const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
-  await expect(banner).toBeVisible();
-  const specNo = /item ([A-Z]{2,5}\d+)/.exec((await banner.textContent()) ?? "")?.[1] ?? "";
+  const { banner, specNo } = await converted(page);
   await banner.getByRole("link", { name: specNo }).click();
   await expect(page).toHaveURL(new RegExp(`/specs/${specNo}$`));
 
@@ -455,26 +401,10 @@ test("a new die that has its number is billed, on the item, and on Tooling to or
   rpc,
 }) => {
   test.setTimeout(120_000);
-  const { grade, book } = await boardOnFile(rpc);
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, {
-    quoteType: "diecut",
-    customerCode: customer.code,
+  const { board } = await boardOnFile(rpc);
+  const { quote } = await customerQuote(rpc, "diecut", {
     title: "ZZ new die with a number",
-  });
-  const { inputs } = await rpc.getQuote({
-    quoteNo: quote.quoteNo,
-  });
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
-    inputs: {
-      ...inputs,
-      L: 10,
-      W: 8,
-      D: 3,
-      board: { wall: "SW", flute: "C", grade, liner: "kraft", upgrades: {}, supplier: book },
-      columns: { mode: "qty", values: [1000] },
-    },
+    inputs: { L: 10, W: 8, D: 3, board, columns: quantities(1000) },
   });
 
   await openQuote(page, quote);
@@ -487,34 +417,21 @@ test("a new die that has its number is billed, on the item, and on Tooling to or
     expect.arrayContaining([expect.objectContaining({ kind: "die", amount: 350 })]),
   );
 
-  const dialog = await openDialog(
-    page,
-    "Convert to order",
-    `Convert quote ${quote.reference} to an order`,
-  );
+  const dialog = await openConvert(page, quote);
   await press(dialog, "Change", { exact: true });
   await expect(dialog.getByRole("textbox", { name: "Die number" })).toHaveValue(number);
   await expect(dialog.getByRole("checkbox", { name: "New die", exact: true })).toBeChecked();
-  await press(dialog, "Create order");
-  await expect(dialog).toHaveCount(0);
-  const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
-  await expect(banner).toBeVisible();
-  const specNo = /item ([A-Z]{2,5}\d+)/.exec((await banner.textContent()) ?? "")?.[1] ?? "";
+  await closeWith(dialog, "Create order");
+  const { specNo } = await converted(page);
 
   await page.goto("/tooling/to-order");
   await says(rowWith(page, specNo), `New cutting die ${number}`);
 });
 
-const increasesToUndo: Array<number> = [];
-test.afterAll(async ({ rpc }) => {
-  for (const id of increasesToUndo) {
-    await rpc.undoPriceIncrease({ id }).catch(() => undefined);
-  }
-});
-
 test("an old quote converts with the increase since, to its own Ship to, at the break chosen", async ({
   page,
   rpc,
+  raisePrices,
 }) => {
   test.setTimeout(120_000);
   const customer = await newCustomer(rpc);
@@ -527,11 +444,7 @@ test("an old quote converts with the increase since, to its own Ship to, at the 
     customerCode: customer.code,
     name: "ZZ Second dock",
   });
-  const quote = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: customer.code,
-    title: "ZZ old quote",
-  });
+  const { quote } = await customerQuote(rpc, "partition", { customer, title: "ZZ old quote" });
   const { inputs } = await rpc.getQuote({
     quoteNo: quote.quoteNo,
   });
@@ -539,29 +452,17 @@ test("an old quote converts with the increase since, to its own Ship to, at the 
     quoteNo: quote.quoteNo,
     quoteDate: businessDaysFromToday(-60),
     validDays: 30,
-    inputs: { ...inputs, columns: { mode: "qty", values: [1000, 5000] } },
+    inputs: { ...inputs, columns: quantities(1000, 5000) },
     copy: { shipToAddressId: other.id },
   });
   const sent = await rpc.sendQuote({
     quoteNo: quote.quoteNo,
     recipients: ["zz.buyer@example.com"],
   });
-  const increase = await rpc.savePriceIncrease({
-    kind: "customer",
-    name: `ZZ convert increase ${customer.code}`,
-    effectiveDate: businessToday(),
-    defaultPct: 10,
-    customers: [{ customerCode: customer.code, pct: 10, reason: "" }],
-  });
-  increasesToUndo.push(increase.id);
-  await rpc.applyPriceIncrease({ id: increase.id });
+  await raisePrices(customer.code, 10);
 
   await openQuote(page, quote);
-  const dialog = await openDialog(
-    page,
-    "Convert to order",
-    `Convert quote ${quote.reference} to an order`,
-  );
+  const dialog = await openConvert(page, quote);
   // It says the quote is out of date, and what the prices are missing.
   await says(
     dialog.getByRole("note", { name: `Quote ${quote.reference} has expired` }),
@@ -578,8 +479,7 @@ test("an old quote converts with the increase since, to its own Ship to, at the 
   ).toBeVisible();
   await press(dialog, /^Use quoted break of 1,000/);
   await expect(dialog.getByText(/the 1,000 break's price/)).toBeVisible();
-  await press(dialog, "Create order");
-  await expect(dialog).toHaveCount(0);
+  await closeWith(dialog, "Create order");
 
   const won = await rpc.getQuote({ quoteNo: quote.quoteNo });
   const order = await rpc.getSalesOrder({ orderNo: won.salesOrderNo });
@@ -595,28 +495,21 @@ test("says when it opens what a quote is missing, asks where it ships, and bills
   rpc,
 }) => {
   test.setTimeout(90_000);
-  const { grade, book } = await boardOnFile(rpc);
   const customer = await newCustomer(rpc);
   for (const name of ["ZZ North dock", "ZZ South dock"]) {
     await rpc.createDeliveryAddress({ customerCode: customer.code, name, isDefault: false });
   }
-  const quote = await slottedQuote(rpc, customer.code, book, grade);
+  const { quote, grade } = await slottedQuote(rpc, { customer });
   const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
-  // A grade no book sells, so its material has no price.
-  const unlisted = {
-    ...inputs,
+  await saveInputs(rpc, quote, {
+    // A grade no book sells, so its material has no price.
     board: { ...inputs.board, grade: testCode(8), supplier: "auto" },
     freight: { truck: 400, perPallet: 250, orderQty: null },
     machines: { gluing: true },
-  };
-  await rpc.saveQuote({ quoteNo: quote.quoteNo, inputs: unlisted });
+  });
 
   await openQuote(page, quote);
-  const dialog = await openDialog(
-    page,
-    "Convert to order",
-    `Convert quote ${quote.reference} to an order`,
-  );
+  const dialog = await openConvert(page, quote);
   const missing = dialog.getByRole("note", { name: "What the quote is missing" });
   await expect(missing).toContainText("The material has no price");
   await expect(dialog.getByRole("button", { name: "Create order" })).toBeDisabled();
@@ -639,8 +532,7 @@ test("says when it opens what a quote is missing, asks where it ships, and bills
   await expect(
     dialog.getByRole("checkbox", { name: /^Charge the quote's truck freight/ }),
   ).toBeChecked();
-  await press(dialog, "Create order");
-  await expect(dialog).toHaveCount(0);
+  await closeWith(dialog, "Create order");
 
   const { salesOrderNo } = await rpc.getQuote({ quoteNo: quote.quoteNo });
   await page.goto(`/orders/${salesOrderNo}`);
@@ -648,9 +540,7 @@ test("says when it opens what a quote is missing, asks where it ships, and bills
   await expect(page.getByText(/^Freight for /).first()).toBeVisible();
 
   // And the customer's copy says it.
-  await page.goto(`/quotes/${quote.quoteNo}/print`);
-  const { text } = await downloadPdf(page);
-  expect(text).toMatch(/Freight, not in the prices: \$400\.00 at 1,000/);
+  expect(await quoteCopy(page, quote)).toMatch(/Freight, not in the prices: \$400\.00 at 1,000/);
 });
 
 test("converting says when the board is another supplier's than the one priced, and lets one be picked", async ({
@@ -661,9 +551,9 @@ test("converting says when the board is another supplier's than the one priced, 
   const priced = testCode(10);
   await rpc.createSupplier({ code: priced, name: `ZZ Mill ${priced}` });
   // The only board on the list comes from a mill that is not the one whose prices were used.
-  const { grade, book, mill, materialId, supplierMaterialId } = await boardOnFile(rpc, priced);
-  const customer = await newCustomer(rpc);
-  const quote = await slottedQuote(rpc, customer.code, book, grade);
+  const on = await boardOnFile(rpc, priced);
+  const { mill } = on;
+  const { quote } = await slottedQuote(rpc, { on });
 
   const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
   const warning = dialog.getByRole("note", { name: "Not the board priced" });
@@ -675,11 +565,7 @@ test("converting says when the board is another supplier's than the one priced, 
   await expect(picker).toContainText(`ZZ Mill ${mill}`);
 
   // Once the mill that was priced sells it too, the item takes that one, and the line says so.
-  await rpc.upsertSupplierMaterial({
-    materialId,
-    supplierCode: priced,
-    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 120 }],
-  });
+  await sellsAt(rpc, priced, on.materialId);
   await openQuote(page, quote);
   await press(page, "Convert to order");
   await expect(dialog.getByTestId("convert-board")).toHaveText(
@@ -694,11 +580,10 @@ test("converting says when the board is another supplier's than the one priced, 
   await page.getByRole("option", { name: new RegExp(`ZZ Mill ${mill}`) }).click();
   await expect(warning).toContainText(`this buys from ZZ Mill ${mill}`);
   await dialog.getByRole("checkbox", { name: "Also raise a sales order" }).uncheck();
-  await press(dialog, "Create item");
-  await expect(dialog).toHaveCount(0);
+  await closeWith(dialog, "Create item");
   const { specNo } = await rpc.getQuote({ quoteNo: quote.quoteNo });
   const spec = await rpc.getSpec({ specNo });
-  expect(spec.supplierMaterialId).toBe(supplierMaterialId);
+  expect(spec.supplierMaterialId).toBe(on.supplierMaterialId);
 });
 
 test("the board typed and taken with Enter is the order's, not the quote's own with the same letters in it", async ({
@@ -707,24 +592,16 @@ test("the board typed and taken with Enter is the order's, not the quote's own w
 }) => {
   test.setTimeout(90_000);
   // The quote's board is "… C · ZZ Mill … Board": the grade typed below, "… B", is scattered in it.
-  const { grade, book } = await boardOnFile(rpc, undefined, " Board");
+  const on = await boardOnFile(rpc, undefined, " Board");
+  const { grade } = on;
   const other = testCode(10);
   await rpc.createSupplier({ code: other, name: `ZZ Other ${other}` });
   const material = await rpc.createMaterial({ grade: `${grade} B`, description: "ZZ e2e board" });
-  const wanted = await rpc.upsertSupplierMaterial({
-    materialId: material.id,
-    supplierCode: other,
-    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 120 }],
-  });
-  const customer = await newCustomer(rpc);
-  const quote = await slottedQuote(rpc, customer.code, book, grade);
+  const wanted = await sellsAt(rpc, other, material.id);
+  const { quote } = await slottedQuote(rpc, { on });
 
   await openQuote(page, quote);
-  const dialog = await openDialog(
-    page,
-    "Convert to order",
-    `Convert quote ${quote.reference} to an order`,
-  );
+  const dialog = await openConvert(page, quote);
   await press(dialog, "Change", { exact: true });
   const picker = dialog.getByRole("combobox", { name: "Board" });
   await expect(picker).toContainText(`${grade} C`);
@@ -744,9 +621,8 @@ test("the board typed and taken with Enter is the order's, not the quote's own w
   await page.keyboard.press("Enter");
   await expect(picker).toContainText(`${grade} B · ZZ Other ${other}`);
 
-  await press(dialog, "Create order");
-  await expect(dialog).toHaveCount(0);
-  await expect(page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/)).toBeVisible();
+  await closeWith(dialog, "Create order");
+  await converted(page);
   const { specNo } = await rpc.getQuote({ quoteNo: quote.quoteNo });
   const spec = await rpc.getSpec({ specNo });
   expect(spec.supplierMaterialId).toBe(wanted.id);
@@ -759,19 +635,14 @@ test("the convert dialog keeps its width when it asks for the board, however lon
   const priced = testCode(10);
   const long = " Corrugated Board and Packaging Products of the Western Division";
   await rpc.createSupplier({ code: priced, name: `ZZ Mill ${priced}${long}` });
-  const { grade, book, mill } = await boardOnFile(rpc, priced, long);
-  const customer = await newCustomer(rpc);
-  const quote = await slottedQuote(rpc, customer.code, book, grade);
+  const on = await boardOnFile(rpc, priced, long);
+  const { quote } = await slottedQuote(rpc, { on });
 
   await openQuote(page, quote);
-  const dialog = await openDialog(
-    page,
-    "Convert to order",
-    `Convert quote ${quote.reference} to an order`,
-  );
+  const dialog = await openConvert(page, quote);
   const picker = dialog.getByRole("combobox", { name: "Board" });
-  await expect(picker).toContainText(mill);
-  await expect(dialog.getByRole("note", { name: "Not the board priced" })).toContainText(mill);
+  await expect(picker).toContainText(on.mill);
+  await expect(dialog.getByRole("note", { name: "Not the board priced" })).toContainText(on.mill);
   const box = async (at: Locator) => (await at.boundingBox())!;
   for (const width of [1280, 1366, 1440, 390]) {
     await page.setViewportSize({ width, height: 800 });
@@ -789,27 +660,15 @@ test("the convert dialog keeps its width when it asks for the board, however lon
 });
 
 test("a sheet quote converts to an item of the sheet's own size", async ({ page, rpc }) => {
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, {
-    quoteType: "sheeter",
-    customerCode: customer.code,
+  const { quote } = await customerQuote(rpc, "sheeter", {
     title: "ZZ chipboard sheet",
-  });
-  const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
-    inputs: { ...inputs, sheetW: 38, sheetL: 46.5, costPerTon: 1000, weightPerMSF: 110 },
+    inputs: { sheetW: 38, sheetL: 46.5, costPerTon: 1000, weightPerMSF: 110 },
   });
   await openQuote(page, quote);
-  const dialog = await openDialog(
-    page,
-    "Convert to order",
-    `Convert quote ${quote.reference} to an order`,
-  );
+  const dialog = await openConvert(page, quote);
   await press(dialog, "Change", { exact: true });
   await dialog.getByRole("checkbox", { name: "Also raise a sales order" }).uncheck();
-  await press(dialog, "Create item");
-  await expect(dialog).toHaveCount(0);
+  await closeWith(dialog, "Create item");
 
   const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+\./);
   await banner.getByRole("link").first().click();
@@ -818,12 +677,7 @@ test("a sheet quote converts to an item of the sheet's own size", async ({ page,
 });
 
 test("an expired draft is dated today before it is sent", async ({ page, rpc }) => {
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: customer.code,
-    title: "ZZ expired draft",
-  });
+  const { quote } = await customerQuote(rpc, "partition", { title: "ZZ expired draft" });
   await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     quoteDate: businessDaysFromToday(-60),
@@ -849,24 +703,18 @@ test("a custom quote's print, pallet and tooling go on its item, and its job to 
   rpc,
 }) => {
   test.setTimeout(120_000);
-  const { grade, book } = await boardOnFile(rpc);
-  const customer = await newCustomer(rpc);
+  const { board } = await boardOnFile(rpc);
   const palletType = testCode(8);
   await addCode(rpc, "pallet_type", palletType, `ZZ pallet ${palletType}`, {});
-  const quote = await newQuote(rpc, {
-    quoteType: "custom",
-    customerCode: customer.code,
+  const { quote } = await customerQuote(rpc, "custom", {
     title: "ZZ printed insert",
-  });
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
     inputs: {
       style: "Pad",
       blank: { w: 20, l: 30 },
       board: [
         {
           desc: "ZZ sheet",
-          board: { wall: "SW", flute: "C", grade, liner: "kraft", upgrades: {}, supplier: book },
+          board,
           sheetW: 22,
           sheetL: 32,
           outs: 1,
@@ -877,7 +725,7 @@ test("a custom quote's print, pallet and tooling go on its item, and its job to 
       ],
       ops: [],
       tooling: [{ desc: "Printing plates", cost: 120, billing: "separate" }],
-      columns: { mode: "qty", values: [1000] },
+      columns: quantities(1000),
     },
   });
 
@@ -887,26 +735,19 @@ test("a custom quote's print, pallet and tooling go on its item, and its job to 
   await typeIn(page, { "Colour 1": "Black", "Colour 2": "ZZ Blue" });
   await saveQuote(page);
 
-  const dialog = await openDialog(
-    page,
-    "Convert to order",
-    `Convert quote ${quote.reference} to an order`,
-  );
+  const dialog = await openConvert(page, quote);
   await press(dialog, "Change", { exact: true });
   // Charged for, so it is on its way to Tooling to order though nobody ticked it.
   await expect(dialog.getByRole("checkbox", { name: "New print plates" })).toBeChecked();
   await choose(dialog, "Pallet type", `ZZ pallet ${palletType}`);
   await dialog.getByRole("checkbox", { name: /^Send for a board decision/ }).check();
-  await press(dialog, "Create order");
-  await expect(dialog).toHaveCount(0);
+  await closeWith(dialog, "Create order");
 
-  const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
-  await expect(banner).toBeVisible();
-  const match = /item ([A-Z]{2,5}\d+) with order (\d+)/.exec((await banner.textContent()) ?? "");
-  const order = await rpc.getSalesOrder({ orderNo: Number(match?.[2]) });
+  const { specNo, orderNo } = await converted(page);
+  const order = await rpc.getSalesOrder({ orderNo });
 
   // The item keeps the quote's costing, to recost.
-  await page.goto(`/specs/${match?.[1]}`);
+  await page.goto(`/specs/${specNo}`);
   await expect(page.getByText(/^Costed as custom/)).toBeVisible();
   await expect(page.getByText(/ZZ Blue/).first()).toBeVisible();
 

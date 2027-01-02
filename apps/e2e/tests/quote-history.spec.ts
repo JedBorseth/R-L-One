@@ -1,44 +1,25 @@
-import { businessDaysFromToday, businessToday } from "./dates.ts";
-import { expect, test } from "./fixtures.ts";
-import { newCustomer, newQuote, openQuote, openQuoteTab } from "./quotes-helpers.ts";
+import { businessDaysFromToday } from "./dates.ts";
+import { expect } from "./fixtures.ts";
+import { customerQuote, openQuote, openQuoteTab, test } from "./quotes-helpers.ts";
 import { openDialog, press, says } from "./screen.ts";
 
 /** A price each: 3 decimals. */
 const roundUnit = (v: number) => Math.round((v + Number.EPSILON) * 1000) / 1000;
 
-const increasesToUndo: Array<number> = [];
-test.afterAll(async ({ rpc }) => {
-  for (const id of increasesToUndo) {
-    await rpc.undoPriceIncrease({ id }).catch(() => undefined);
-  }
-});
-
 test("requotes a sent quote with the customer's price increase, and tags the version approved", async ({
   page,
   rpc,
+  raisePrices,
 }) => {
   test.slow();
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: customer.code,
-    title: "ZZ history",
-  });
+  const { customer, quote } = await customerQuote(rpc, "partition", { title: "ZZ history" });
   // Quoted a month ago and sent; an increase for this customer took effect today.
   await rpc.saveQuote({ quoteNo: quote.quoteNo, quoteDate: businessDaysFromToday(-30) });
   const sent = await rpc.sendQuote({
     quoteNo: quote.quoteNo,
     recipients: ["zz.buyer@example.com"],
   });
-  const increase = await rpc.savePriceIncrease({
-    kind: "customer",
-    name: `ZZ requote increase ${customer.code}`,
-    effectiveDate: businessToday(),
-    defaultPct: 10,
-    customers: [{ customerCode: customer.code, pct: 10, reason: "" }],
-  });
-  increasesToUndo.push(increase.id);
-  await rpc.applyPriceIncrease({ id: increase.id });
+  await raisePrices(customer.code, 10);
 
   await openQuote(page, quote);
   const banner = page.getByRole("note", { name: "Price increase since this quote" });

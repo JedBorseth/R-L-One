@@ -1,100 +1,42 @@
 import type { Page } from "@playwright/test";
-import { businessToday } from "./dates.ts";
-import { expect, type Rpc, test } from "./fixtures.ts";
+import { expect, type Rpc } from "./fixtures.ts";
 import {
+  boardOf,
+  customerQuote,
   isPressed,
-  newCustomer,
   newQuote,
   openQuote,
   openQuoteTab,
-  retirePriceBook,
+  quantities,
+  saveInputs,
   saveQuote,
+  test,
   testCode,
 } from "./quotes-helpers.ts";
 import { press, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
-const booksToRetire: Array<string> = [];
+const board = (ect: number, supplier?: string) => boardOf(`ECT${ect}`, supplier);
 
-test.afterEach(async ({ rpc }) => {
-  while (booksToRetire.length > 0) {
-    const code = booksToRetire.pop();
-    if (code) await retirePriceBook(rpc, code);
-  }
+/** A grade in a price book, at these prices a tier. */
+const grade = (ect: number, ...prices: ReadonlyArray<number>) => ({
+  key: `ECT${ect}`,
+  label: `ZZ ${ect}`,
+  prices,
 });
 
-const board = (ect: number) => ({
-  wall: "SW",
-  flute: "C",
-  grade: `ECT${ect}`,
-  liner: "kraft",
-  upgrades: {},
-  supplier: "auto",
-});
-
-type Tier = { key: string; label: string; minMsf: number };
-type Adder = {
-  id: string;
-  label: string;
-  on: string;
-  perMSF: number;
-  from?: string;
-  to?: string;
-  pos?: "any";
-};
-
-/** A made-up book for one grade: `prices` per tier, in `currency`; returns its code and name. */
-async function book(
+/** A slotted quote for 1,000 boxes of this board. */
+const slotted = (
   rpc: Rpc,
-  ect: number,
-  currency: "CAD" | "USD",
-  tiers: ReadonlyArray<Tier>,
-  prices: ReadonlyArray<number>,
-  wall: "SW" | "DW" = "SW",
-  adders: ReadonlyArray<Adder> = [],
-  insertCharge?: { pct: number; min: number },
-  combo?: string,
-) {
-  const code = testCode(10);
-  const name = `ZZ Board ${code}`;
-  await rpc.upsertPriceBook({
-    code,
-    name,
-    currency,
-    effectiveDate: businessToday(),
-    active: true,
-    body: {
-      tiers,
-      grades: [
-        {
-          id: "g1",
-          key: `ECT${ect}`,
-          label: `ZZ ${ect}`,
-          wall,
-          flutes: wall === "SW" ? ["C"] : ["BC"],
-          liner: "kraft",
-          mediums: wall === "SW" ? 1 : 2,
-          prices,
-          ...(combo ? { combo } : {}),
-        },
-      ],
-      adders,
-      surcharges: [],
-      sizeAdders: [],
-      setup: [],
-      ...(insertCharge ? { insertCharge } : {}),
-    },
+  title: string,
+  on: ReturnType<typeof board> & { extras?: ReadonlyArray<string> },
+) =>
+  newQuote(rpc, {
+    quoteType: "slotted",
+    title: `${title} ${testCode()}`,
+    inputs: { board: on, columns: quantities(1000) },
   });
-  booksToRetire.push(code);
-  return { code, name };
-}
-
-/** A quote's stored inputs (the engine's defaults for a new quote). */
-async function quoteInputs(rpc: Rpc, quoteNo: number) {
-  const q = await rpc.getQuote({ quoteNo });
-  return q.inputs;
-}
 
 /** The sheets the quote's first column orders, as the server priced it. */
 async function firstOrder(rpc: Rpc, quoteNo: number) {
@@ -114,19 +56,9 @@ const supplier = (page: Page, name: string) =>
 test("shows every supplier's tiers and the break worth ordering, and Use picks a supplier", async ({
   page,
   rpc,
+  newBook,
 }) => {
-  const quote = await newQuote(rpc, {
-    quoteType: "slotted",
-    title: `ZZ board prices ${testCode()}`,
-  });
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
-    inputs: {
-      ...(await quoteInputs(rpc, quote.quoteNo)),
-      board: board(73),
-      columns: { mode: "qty", values: [1000] },
-    },
-  });
+  const quote = await slotted(rpc, "ZZ board prices", board(73));
   // The board the 1,000 column orders, and a break 2% above it.
   const order = await firstOrder(rpc, quote.quoteNo);
   const breakMsf = Math.ceil(order.msf * 1.02 * 1000) / 1000;
@@ -135,21 +67,24 @@ test("shows every supplier's tiers and the break worth ordering, and Use picks a
   expect(extra).toBeGreaterThan(0);
 
   // $200/MSF below the break, $150 from it (so the extra board pays for itself), $140 far off.
-  const cheap = await book(
-    rpc,
-    73,
-    "CAD",
-    [
+  const cheap = await newBook({
+    tiers: [
       { key: "t1", label: "Below break", minMsf: 0 },
       { key: "t2", label: "From break", minMsf: breakMsf },
       { key: "t3", label: "Truckload", minMsf: Math.ceil(order.msf * 10) },
     ],
-    [200, 150, 140],
-  );
+    grades: [grade(73, 200, 150, 140)],
+  });
   // US$250/MSF: dearer than $200 at any exchange rate over 1.
-  const usd = await book(rpc, 73, "USD", [{ key: "u1", label: "Any quantity", minMsf: 0 }], [250]);
+  const usd = await newBook({
+    currency: "USD",
+    tiers: [{ key: "u1", label: "Any quantity", minMsf: 0 }],
+    grades: [grade(73, 250)],
+  });
   // Lists the grade in double wall only.
-  const dw = await book(rpc, 73, "CAD", [{ key: "d1", label: "All", minMsf: 0 }], [90], "DW");
+  const dw = await newBook({
+    grades: [{ ...grade(73, 90), wall: "DW", flutes: ["BC"], mediums: 2 }],
+  });
 
   await openQuote(page, quote);
   // Board and costing replaces the board picker's own comparison; the facts link to it.
@@ -200,22 +135,16 @@ test("shows every supplier's tiers and the break worth ordering, and Use picks a
 test("a sent quote shows the prices without Use, and staff without costs see no panel", async ({
   page,
   rpc,
+  newBook,
   pageAs,
 }) => {
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, {
-    quoteType: "slotted",
-    customerCode: customer.code,
-    title: `ZZ board prices sent ${testCode()}`,
+  const only = await newBook({
+    tiers: [{ key: "t1", label: "Every order", minMsf: 0 }],
+    grades: [grade(74, 180)],
   });
-  const only = await book(rpc, 74, "CAD", [{ key: "t1", label: "Every order", minMsf: 0 }], [180]);
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
-    inputs: {
-      ...(await quoteInputs(rpc, quote.quoteNo)),
-      board: { ...board(74), supplier: only.code },
-      columns: { mode: "qty", values: [500] },
-    },
+  const { quote } = await customerQuote(rpc, "slotted", {
+    title: `ZZ board prices sent ${testCode()}`,
+    inputs: { board: board(74, only.code), columns: quantities(500) },
   });
   await rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: [] });
 
@@ -242,17 +171,17 @@ test("a sent quote shows the prices without Use, and staff without costs see no 
 test("a laminated quote has a panel for each piece, and Use changes that piece's supplier only", async ({
   page,
   rpc,
+  newBook,
 }) => {
   const quote = await newQuote(rpc, {
     quoteType: "lamination",
     title: `ZZ laminated board prices ${testCode()}`,
   });
-  const only = await book(rpc, 76, "CAD", [{ key: "t1", label: "Every order", minMsf: 0 }], [180]);
-  const inputs = await quoteInputs(rpc, quote.quoteNo);
-  const piece = (key: "outer" | "inner") => ({ ...(inputs[key] as object), board: board(76) });
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
-    inputs: { ...inputs, outer: piece("outer"), inner: piece("inner") },
+  const only = await newBook({ grades: [grade(76, 180)] });
+  const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
+  await saveInputs(rpc, quote, {
+    outer: { ...inputs.outer, board: board(76) },
+    inner: { ...inputs.inner, board: board(76) },
   });
 
   await openQuote(page, quote);
@@ -268,30 +197,14 @@ test("a laminated quote has a panel for each piece, and Use changes that piece's
 test("the supplier's insert charge is added when ticked, and stays on the saved quote", async ({
   page,
   rpc,
+  newBook,
 }) => {
-  const quote = await newQuote(rpc, {
-    quoteType: "slotted",
-    title: `ZZ insert charge ${testCode()}`,
-  });
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
-    inputs: {
-      ...(await quoteInputs(rpc, quote.quoteNo)),
-      board: board(77),
-      columns: { mode: "qty", values: [1000] },
-    },
-  });
+  const quote = await slotted(rpc, "ZZ insert charge", board(77));
   // A minimum far over 5% of the board, so the charge is $500 an order: $0.50 a box.
-  const only = await book(
-    rpc,
-    77,
-    "CAD",
-    [{ key: "t1", label: "Every order", minMsf: 0 }],
-    [180],
-    "SW",
-    [],
-    { pct: 5, min: 500 },
-  );
+  const only = await newBook({
+    grades: [grade(77, 180)],
+    insertCharge: { pct: 5, min: 500 },
+  });
 
   await openQuote(page, quote);
   await openQuoteTab(page, "Board and costing");
@@ -314,29 +227,23 @@ test("the supplier's insert charge is added when ticked, and stays on the saved 
 test("lists every supplier's upgrade options, and Add puts one on the quote", async ({
   page,
   rpc,
+  newBook,
 }) => {
-  const quote = await newQuote(rpc, {
-    quoteType: "slotted",
-    title: `ZZ board upgrades ${testCode()}`,
-  });
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
-    inputs: {
-      ...(await quoteInputs(rpc, quote.quoteNo)),
-      board: board(75),
-      columns: { mode: "qty", values: [1000] },
-    },
-  });
-  const all = [{ key: "t1", label: "Every order", minMsf: 0 }];
+  const quote = await slotted(rpc, "ZZ board upgrades", board(75));
   // $200/MSF: white top +$10, WRA +$4.
-  const a = await book(rpc, 75, "CAD", all, [200], "SW", [
-    { id: "zz-white", label: "ZZ white top", on: "white", perMSF: 10 },
-    { id: "zz-wra", label: "ZZ WRA", on: "wra", perMSF: 4 },
-  ]);
+  const a = await newBook({
+    grades: [grade(75, 200)],
+    adders: [
+      { id: "zz-white", label: "ZZ white top", on: "white", perMSF: 10 },
+      { id: "zz-wra", label: "ZZ WRA", on: "wra", perMSF: 4 },
+    ],
+  });
   // US$250/MSF: white top +US$8, no WRA.
-  const b = await book(rpc, 75, "USD", all, [250], "SW", [
-    { id: "zz-white", label: "ZZ white", on: "white", perMSF: 8 },
-  ]);
+  const b = await newBook({
+    currency: "USD",
+    grades: [grade(75, 250)],
+    adders: [{ id: "zz-white", label: "ZZ white", on: "white", perMSF: 8 }],
+  });
 
   await openQuote(page, quote);
   await openQuoteTab(page, "Board and costing");
@@ -367,29 +274,28 @@ test("lists every supplier's upgrade options, and Add puts one on the quote", as
 test("the board picker's upgrade list starts with the common upgrades, in bold", async ({
   page,
   rpc,
+  newBook,
 }) => {
-  const quote = await newQuote(rpc, {
-    quoteType: "slotted",
-    title: `ZZ common upgrades ${testCode()}`,
-  });
-  const all = [{ key: "t1", label: "Every order", minMsf: 0 }];
   // WRA, 33# medium and a 35# white top, plus wax medium (not common). The 56# white top is
   // for a 52K outside liner, which this grade doesn't have, so it isn't offered.
-  const a = await book(rpc, 76, "CAD", all, [200], "SW", [
-    { id: "zz-wax", label: "ZZ wax medium", on: "waxMedium", perMSF: 6 },
-    { id: "zz-wra", label: "ZZ WRA", on: "wra", perMSF: 4 },
-    { id: "zz-m33", label: "ZZ 33# medium", on: "medium33", perMSF: 5 },
-    { id: "zz-w35", label: "ZZ white top #35", on: "white", perMSF: 10 },
-    { id: "zz-w56", label: "ZZ white 52K to 56W", on: "white", perMSF: 16, from: "52K", to: "56W" },
-  ]);
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
-    inputs: {
-      ...(await quoteInputs(rpc, quote.quoteNo)),
-      board: { ...board(76), supplier: a.code },
-      columns: { mode: "qty", values: [1000] },
-    },
+  const a = await newBook({
+    grades: [grade(76, 200)],
+    adders: [
+      { id: "zz-wax", label: "ZZ wax medium", on: "waxMedium", perMSF: 6 },
+      { id: "zz-wra", label: "ZZ WRA", on: "wra", perMSF: 4 },
+      { id: "zz-m33", label: "ZZ 33# medium", on: "medium33", perMSF: 5 },
+      { id: "zz-w35", label: "ZZ white top #35", on: "white", perMSF: 10 },
+      {
+        id: "zz-w56",
+        label: "ZZ white 52K to 56W",
+        on: "white",
+        perMSF: 16,
+        from: "52K",
+        to: "56W",
+      },
+    ],
   });
+  const quote = await slotted(rpc, "ZZ common upgrades", board(76, a.code));
 
   await openQuote(page, quote);
   const upgrades = page.getByRole("combobox", { name: "Upgrades" });
@@ -429,23 +335,13 @@ test("the board picker's upgrade list starts with the common upgrades, in bold",
 test("Enter on the way through a quote passes the upgrades by, and Space opens them", async ({
   page,
   rpc,
+  newBook,
 }) => {
-  const quote = await newQuote(rpc, {
-    quoteType: "slotted",
-    title: `ZZ passed upgrades ${testCode()}`,
+  const a = await newBook({
+    grades: [grade(76, 200)],
+    adders: [{ id: "zz-wra", label: "ZZ WRA", on: "wra", perMSF: 4 }],
   });
-  const all = [{ key: "t1", label: "Every order", minMsf: 0 }];
-  const a = await book(rpc, 76, "CAD", all, [200], "SW", [
-    { id: "zz-wra", label: "ZZ WRA", on: "wra", perMSF: 4 },
-  ]);
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
-    inputs: {
-      ...(await quoteInputs(rpc, quote.quoteNo)),
-      board: { ...board(76), supplier: a.code },
-      columns: { mode: "qty", values: [1000] },
-    },
-  });
+  const quote = await slotted(rpc, "ZZ passed upgrades", board(76, a.code));
   await openQuote(page, quote);
   const upgrades = page.getByRole("combobox", { name: "Upgrades" });
   await expect(upgrades).toBeEnabled();
@@ -461,34 +357,20 @@ test("Enter on the way through a quote passes the upgrades by, and Space opens t
 test("an upgrade priced per liner goes on one liner or both, and a white top leaves it the inside one", async ({
   page,
   rpc,
+  newBook,
 }) => {
-  const quote = await newQuote(rpc, {
-    quoteType: "slotted",
-    title: `ZZ liner upgrades ${testCode()}`,
-  });
   const label = "ZZ kraft 35K → 42K (per liner)";
-  const a = await book(
-    rpc,
-    78,
-    "CAD",
-    [{ key: "t1", label: "Every order", minMsf: 0 }],
-    [200],
-    "SW",
-    [
+  const a = await newBook({
+    grades: [{ ...grade(78, 200), combo: "35K-23M-35K" }],
+    adders: [
       { id: "zz-white", label: "ZZ white top", on: "white", perMSF: 10 },
       { id: "zz-k42", label, on: "extra", perMSF: 3, from: "35K", to: "42K", pos: "any" },
     ],
-    undefined,
-    "35K-23M-35K",
-  );
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
-    inputs: {
-      ...(await quoteInputs(rpc, quote.quoteNo)),
-      // Picked before the liners were asked: one liner, at one liner's price.
-      board: { ...board(78), supplier: a.code, extras: ["zz-k42"] },
-      columns: { mode: "qty", values: [1000] },
-    },
+  });
+  const quote = await slotted(rpc, "ZZ liner upgrades", {
+    ...board(78, a.code),
+    // Picked before the liners were asked: one liner, at one liner's price.
+    extras: ["zz-k42"],
   });
 
   await openQuote(page, quote);
@@ -520,19 +402,14 @@ test("an upgrade priced per liner goes on one liner or both, and a white top lea
 test("the price line opens the price book at the grade that priced the board", async ({
   page,
   rpc,
+  newBook,
 }) => {
-  const quote = await newQuote(rpc, { quoteType: "slotted", title: `ZZ book ${testCode()}` });
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
-    inputs: { ...(await quoteInputs(rpc, quote.quoteNo)), board: board(79) },
+  const quote = await newQuote(rpc, {
+    quoteType: "slotted",
+    title: `ZZ book ${testCode()}`,
+    inputs: { board: board(79) },
   });
-  const { code, name } = await book(
-    rpc,
-    79,
-    "CAD",
-    [{ key: "t1", label: "Any quantity", minMsf: 0 }],
-    [180],
-  );
+  const { code, name } = await newBook({ grades: [grade(79, 180)] });
   await openQuote(page, quote);
   const opened = page.waitForEvent("popup");
   await page.getByRole("status").getByRole("link", { name, exact: true }).click();

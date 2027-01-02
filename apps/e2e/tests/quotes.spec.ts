@@ -1,7 +1,8 @@
-import { expect, test } from "./fixtures.ts";
+import { expect } from "./fixtures.ts";
 import { chooseCustomer } from "./pickers.ts";
 import {
   breakQuantities,
+  customerQuote,
   holds,
   isPressed,
   marginOf,
@@ -15,25 +16,16 @@ import {
   priceRow,
   quoteNoOf,
   referenceOf,
-  retirePriceBook,
   saveQuote,
+  startQuote,
+  test,
   testCode,
 } from "./quotes-helpers.ts";
 import { openDialog, openPage, pickAction, press, rowWith, says } from "./screen.ts";
 
-const booksToRetire: Array<string> = [];
-
-test.afterEach(async ({ rpc }) => {
-  while (booksToRetire.length > 0) {
-    const code = booksToRetire.pop();
-    if (code) await retirePriceBook(rpc, code);
-  }
-});
-
 test("lists quotes by tab and search", async ({ page, rpc }) => {
-  const customer = await newCustomer(rpc);
   const title = `ZZ list ${testCode()}`;
-  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code, title });
+  const { customer, quote } = await customerQuote(rpc, "partition", { title });
 
   await openPage(page, "/quotes", "Quotes");
   await page.getByRole("textbox", { name: "Search" }).fill(title);
@@ -51,11 +43,15 @@ test("lists quotes by tab and search", async ({ page, rpc }) => {
   await expect(row).toBeVisible();
 });
 
-test("prices a slotted box live as it is edited, and saves it", async ({ page, rpc }) => {
+test("prices a slotted box live as it is edited, and saves it", async ({
+  page,
+  rpc,
+  retireLater,
+}) => {
   test.setTimeout(60_000);
   const customer = await newCustomer(rpc);
   const book = await newPriceBook(rpc);
-  booksToRetire.push(book.code);
+  retireLater(book.code);
 
   await page.goto("/quotes/new");
   await chooseCustomer(page, customer.code);
@@ -162,12 +158,11 @@ test("prices a slotted box live as it is edited, and saves it", async ({ page, r
 test("a pad quote starts on a custom sheet, and switches to its custom sheet alternative", async ({
   page,
   rpc,
+  retireLater,
 }) => {
   const book = await newPriceBook(rpc);
-  booksToRetire.push(book.code);
-  await page.goto("/quotes/new");
-  await press(page, /^Pads/);
-  await expect(page).toHaveURL(/\/quotes\/\d+$/);
+  retireLater(book.code);
+  await startQuote(page, /^Pads/);
   await page.getByRole("combobox", { name: "Supplier" }).selectOption({ label: book.option });
 
   // New pads start on a custom sheet; picking Stock sheet offers the stock sheets on hand.
@@ -192,12 +187,11 @@ test("a pad quote starts on a custom sheet, and switches to its custom sheet alt
 test("a die cut quote says its finished size, trim and sheet size, several out", async ({
   page,
   rpc,
+  retireLater,
 }) => {
   const book = await newPriceBook(rpc);
-  booksToRetire.push(book.code);
-  await page.goto("/quotes/new");
-  await press(page, /^Die cut/);
-  await expect(page).toHaveURL(/\/quotes\/\d+$/);
+  retireLater(book.code);
+  await startQuote(page, /^Die cut/);
   await page.getByRole("combobox", { name: "Supplier" }).selectOption({ label: book.option });
 
   const size = (name: string) => page.getByRole("textbox", { name, exact: true });
@@ -242,18 +236,14 @@ test("a die cut quote says its finished size, trim and sheet size, several out",
 });
 
 test("prices a partition and a custom quote", async ({ page }) => {
-  await page.goto("/quotes/new");
-  await press(page, /^Partitions/);
-  await expect(page).toHaveURL(/\/quotes\/\d+$/);
+  await startQuote(page, /^Partitions/);
   const selling = priceOf(page, "1,000");
   await expect(selling).toHaveValue(/^\$\d/);
   const partition = await selling.inputValue();
   await page.getByRole("textbox", { name: "Partition height" }).fill("20");
   await expect(selling).not.toHaveValue(partition);
 
-  await page.goto("/quotes/new");
-  await press(page, /^Custom \(free-form\)/);
-  await expect(page).toHaveURL(/\/quotes\/\d+$/);
+  await startQuote(page, /^Custom \(free-form\)/);
   const total = priceOf(page, "1,000");
   await expect(page.getByText("enter the sheet size, or type a $/sheet")).toBeVisible();
   const minimum = await total.inputValue();
@@ -263,9 +253,8 @@ test("prices a partition and a custom quote", async ({ page }) => {
 });
 
 test("duplicates a quote", async ({ page, rpc }) => {
-  const customer = await newCustomer(rpc);
   const title = `ZZ copy ${testCode()}`;
-  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code, title });
+  const { customer, quote } = await customerQuote(rpc, "partition", { title });
   await openQuote(page, quote);
   await press(page, "More actions");
   await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
@@ -287,15 +276,9 @@ test("a duplicate for another customer keeps the box and leaves the first one's 
   page,
   rpc,
 }) => {
-  const customer = await newCustomer(rpc);
   const other = await newCustomer(rpc);
   const title = `ZZ copy ${testCode()}`;
-  const quote = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: customer.code,
-    title,
-    yourRef: "ZZ-THEIR-REF",
-  });
+  const { quote } = await customerQuote(rpc, "partition", { title, yourRef: "ZZ-THEIR-REF" });
   await openQuote(page, quote);
   const yourRef = page.getByRole("textbox", { name: "Customer's name for it" });
   await expect(yourRef).toHaveValue("ZZ-THEIR-REF");

@@ -1,80 +1,63 @@
-import type { Page } from "@playwright/test";
-import { expect, type Rpc, test } from "./fixtures.ts";
+import type { Locator, Page } from "@playwright/test";
+import { expect, type Rpc } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { retirePriceBook, testCode } from "./quotes-helpers.ts";
-import { closeWith, priceAndApprove } from "./records.ts";
+import { newCustomer, test } from "./quotes-helpers.ts";
+import { approvedItem, closeWith } from "./records.ts";
 import { contains, openDialog, openPage, panelNamed, press, rowWith, says } from "./screen.ts";
 
-const booksToRetire: Array<string> = [];
-const increasesToUndo: Array<number> = [];
+/** A $10/MSF adder; the books have one tier besides. */
+const ADDERS = {
+  tiers: [{ key: "t1", label: "All orders", minMsf: 0 }],
+  adders: [{ id: "a1", label: "ZZ coating", on: "extra", perMSF: 10 }],
+};
 
-test.afterEach(async ({ rpc }) => {
-  while (increasesToUndo.length > 0) {
-    const id = increasesToUndo.pop();
-    if (id !== undefined) {
-      await rpc.undoPriceIncrease({ id }).catch(() => {});
-    }
-  }
-  while (booksToRetire.length > 0) {
-    const code = booksToRetire.pop();
-    if (code) await retirePriceBook(rpc, code);
-  }
-});
-
-/** A made-up price book: one tier, one grade at $100/MSF, a $10/MSF adder, a $50 set-up. */
-async function newBook(rpc: Rpc) {
-  const code = testCode();
-  const name = `ZZ Board ${code}`;
-  await rpc.upsertPriceBook({
-    code,
-    name,
-    currency: "CAD",
-    effectiveDate: "2026-01-01",
-    body: {
-      tiers: [{ key: "t1", label: "All orders", minMsf: 0 }],
-      grades: [
-        {
-          id: "g1",
-          key: "ECT32",
-          label: "ZZ 32 ECT",
-          wall: "SW",
-          flutes: null,
-          liner: "kraft",
-          prices: [100],
-        },
-      ],
-      adders: [{ id: "a1", label: "ZZ coating", on: "extra", perMSF: 10 }],
-      surcharges: [],
-      sizeAdders: [],
-      setup: [{ label: "ZZ set-up", amount: 50 }],
-    },
-  });
-  booksToRetire.push(code);
-  return { code, name };
-}
+/** One grade at $100/MSF, the adder and a $50 set-up. */
+const BOARD_BOOK = {
+  name: "ZZ Board",
+  grades: [{ key: "ECT32", label: "ZZ 32 ECT", flutes: null, prices: [100] }],
+  setup: [{ label: "ZZ set-up", amount: 50 }],
+  ...ADDERS,
+};
 
 /** A customer (or prospect) with one approved spec: 500+ at $2.00, 2,000+ at $1.50. */
 async function newCustomerWithSpec(rpc: Rpc, accountType: "customer" | "prospect" = "customer") {
-  const code = testCode();
-  const name = `ZZ Increase ${code}`;
-  await rpc.createCustomer({ code, name, accountType });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: `ZZ item ${code}`,
-    length16ths: 160,
-    width16ths: 160,
-    depth16ths: 160,
+  const customer = await newCustomer(rpc, "ZZ Increase", { accountType });
+  const specNo = await approvedItem(rpc, customer.code, `ZZ item ${customer.code}`, {
+    breaks: [
+      { quantity: 500, priceEach: 2 },
+      { quantity: 2000, priceEach: 1.5 },
+    ],
   });
-  await priceAndApprove(rpc, spec.specNo, [
-    { quantity: 500, priceEach: 2 },
-    { quantity: 2000, priceEach: 1.5 },
-  ]);
-  return { code, name, specNo: spec.specNo };
+  return { ...customer, specNo };
 }
 
 async function openIncreases(page: Page) {
   await openPage(page, "/price-increases", "Price increases");
   await expect(page.getByPlaceholder("Search increases…")).toBeVisible();
+}
+
+/** Creates the increase the dialog holds, as a draft to undo when the test ends; its page. */
+async function createDraft(page: Page, dialog: Locator, undoLater: (id: number) => void) {
+  await press(dialog, "Create draft");
+  await expect(page).toHaveURL(/\/price-increases\/\d+$/);
+  undoLater(Number(page.url().split("/").pop()));
+  return page.url();
+}
+
+/** Adds a customer to the increase on screen. */
+async function addCustomer(page: Page, code: string) {
+  await press(page, "Add customer");
+  await page.getByPlaceholder("Search customer name or code…").fill(code);
+  await page.getByRole("option", { name: new RegExp(code) }).click();
+  await page.keyboard.press("Escape");
+}
+
+/** Line 1 of a new order for the customer's item. */
+async function newLine(page: Page, customer: { code: string; specNo: string }, quantity: string) {
+  await page.goto(`/orders/new?customer=${customer.code}&spec=${customer.specNo}`);
+  const line = page.getByRole("region", { name: "Line 1", exact: true });
+  await line.getByLabel("Quantity", { exact: true }).fill(quantity);
+  return line;
 }
 
 /** Opens the book on Setup › Board prices and checks the grid and adder prices. */
@@ -85,10 +68,14 @@ async function expectBookPrices(page: Page, code: string, grade: string, adder: 
   await expect(page.getByRole("textbox", { name: "ZZ coating per MSF" })).toHaveValue(adder);
 }
 
-test("a supplier increase raises a price book and undo puts it back", async ({ page, rpc }) => {
+test("a supplier increase raises a price book and undo puts it back", async ({
+  page,
+  newBook,
+  undoLater,
+}) => {
   // A long flow over several screens: give a cold dev server time.
   test.slow();
-  const book = await newBook(rpc);
+  const book = await newBook(BOARD_BOOK);
   await openIncreases(page);
 
   const dialog = await openDialog(page, "Supplier increase", "New supplier increase");
@@ -98,10 +85,7 @@ test("a supplier increase raises a price book and undo puts it back", async ({ p
     "placeholder",
     `${book.name} 8%`,
   );
-  await press(dialog, "Create draft");
-  await expect(page).toHaveURL(/\/price-increases\/\d+$/);
-  const url = page.url();
-  increasesToUndo.push(Number(url.split("/").pop()));
+  const url = await createDraft(page, dialog, undoLater);
   await expect(page.getByRole("heading", { name: `${book.name} 8%`, level: 1 })).toBeVisible();
   await expect(page.getByText("Draft", { exact: true }).first()).toBeVisible();
 
@@ -130,10 +114,12 @@ test("a supplier increase raises a price book and undo puts it back", async ({ p
 test("board prices shows a supplier increase applied after navigating in the app", async ({
   page,
   rpc,
+  newBook,
+  undoLater,
 }) => {
   // A long flow over several screens: give a cold dev server time.
   test.slow();
-  const book = await newBook(rpc);
+  const book = await newBook(BOARD_BOOK);
   const increase = await rpc.savePriceIncrease({
     kind: "supplier",
     name: `ZZ ${book.code} 5%`,
@@ -141,7 +127,7 @@ test("board prices shows a supplier increase applied after navigating in the app
     defaultPct: 5,
     bookCode: book.code,
   });
-  increasesToUndo.push(increase.id);
+  undoLater(increase.id);
   // Open the book's history, then go to the increase inside the app (no reload).
   await page.goto(`/setup/board-prices?book=${book.code}`);
   await page.getByRole("tab", { name: "History", exact: true }).click({ timeout: 30_000 });
@@ -168,6 +154,7 @@ test("board prices shows a supplier increase applied after navigating in the app
 test("a customer increase raises a customer's item prices, prints letters, and undoes", async ({
   page,
   rpc,
+  undoLater,
 }) => {
   // A long flow over several screens: give a cold dev server time.
   test.slow();
@@ -179,17 +166,11 @@ test("a customer increase raises a customer's item prices, prints letters, and u
   const dialog = page.getByRole("dialog", { name: "New customer increase" });
   await dialog.getByLabel("Name", { exact: true }).fill(name);
   await dialog.getByRole("textbox", { name: "Default increase" }).fill("10");
-  await press(dialog, "Create draft");
-  await expect(page).toHaveURL(/\/price-increases\/\d+$/);
-  const url = page.url();
-  increasesToUndo.push(Number(url.split("/").pop()));
+  const url = await createDraft(page, dialog, undoLater);
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
 
   // Add the customer, then give them a different % — a reason is required.
-  await press(page, "Add customer");
-  await page.getByPlaceholder("Search customer name or code…").fill(customer.code);
-  await page.getByRole("option", { name: new RegExp(customer.code) }).click();
-  await page.keyboard.press("Escape");
+  await addCustomer(page, customer.code);
   const row = rowWith(page, customer.code);
   await expect(row).toBeVisible();
   await row.getByRole("textbox", { name: `Increase for ${customer.name}` }).fill("12");
@@ -252,9 +233,7 @@ test("a customer increase raises a customer's item prices, prints letters, and u
   await says(rowWith(breaks, "2,000+"), /\$1\.50\d*\s*\$1\.68\d* from/);
 
   // An order line due after that says what it will bill.
-  await page.goto(`/orders/new?customer=${customer.code}&spec=${customer.specNo}`);
-  const line = page.getByRole("region", { name: "Line 1", exact: true });
-  await line.getByLabel("Quantity", { exact: true }).fill("2000");
+  const line = await newLine(page, customer, "2000");
   await expect(line.getByLabel("Price each")).toHaveValue("1.5");
   const toCome = line.getByRole("note", { name: "Price increase to come" });
   await expect(toCome).toHaveCount(0);
@@ -271,20 +250,12 @@ test("a customer increase raises a customer's item prices, prints letters, and u
 test("an approved increase prices new orders, and a line can be rolled back to the old price", async ({
   page,
   rpc,
+  raisePrices,
 }) => {
   test.slow();
   const customer = await newCustomerWithSpec(rpc);
   // In effect from today, so an order entered now takes the new prices.
-  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Vancouver" });
-  const increase = await rpc.savePriceIncrease({
-    kind: "customer",
-    name: `ZZ in effect ${customer.code}`,
-    effectiveDate: today,
-    defaultPct: 10,
-    customers: [{ customerCode: customer.code, pct: 10, reason: "" }],
-  });
-  increasesToUndo.push(increase.id);
-  await rpc.applyPriceIncrease({ id: increase.id });
+  const increase = await raisePrices(customer.code, 10);
   const { order, line } = await rpc.createOrderFromSpec({
     specNo: customer.specNo,
     quantity: 500,
@@ -322,20 +293,13 @@ test("an approved increase prices new orders, and a line can be rolled back to t
 test("Customer prices keeps today's price until an approved increase starts", async ({
   page,
   rpc,
+  raisePrices,
 }) => {
   test.slow();
   const customer = await newCustomerWithSpec(rpc);
   // The first order starts the customer's price list, at what it paid.
   await rpc.createOrderFromSpec({ specNo: customer.specNo, quantity: 500, dueOn: "2034-01-15" });
-  const increase = await rpc.savePriceIncrease({
-    kind: "customer",
-    name: `ZZ to come ${customer.code}`,
-    effectiveDate: "2098-06-01",
-    defaultPct: 10,
-    customers: [{ customerCode: customer.code, pct: 10, reason: "" }],
-  });
-  increasesToUndo.push(increase.id);
-  await rpc.applyPriceIncrease({ id: increase.id });
+  await raisePrices(customer.code, 10, { effectiveDate: "2098-06-01" });
 
   await page.goto(`/prices?customer=${customer.code}`);
   const row = page
@@ -347,6 +311,7 @@ test("Customer prices keeps today's price until an approved increase starts", as
 test("open orders entered before an increase are raised from its list, or kept as an exception", async ({
   page,
   rpc,
+  raisePrices,
 }) => {
   test.slow();
   const customer = await newCustomerWithSpec(rpc);
@@ -361,16 +326,7 @@ test("open orders entered before an increase are raised from its list, or kept a
       })
       .then((r) => r.order.orderNo);
   const [raised, kept, typed] = [await enter(), await enter(), await enter(2.1)];
-  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Vancouver" });
-  const increase = await rpc.savePriceIncrease({
-    kind: "customer",
-    name: `ZZ open orders ${customer.code}`,
-    effectiveDate: today,
-    defaultPct: 10,
-    customers: [{ customerCode: customer.code, pct: 10, reason: "" }],
-  });
-  increasesToUndo.push(increase.id);
-  await rpc.applyPriceIncrease({ id: increase.id });
+  const increase = await raisePrices(customer.code, 10);
 
   // The list of increases says which one has orders to go through.
   await openIncreases(page);
@@ -409,6 +365,7 @@ test("open orders entered before an increase are raised from its list, or kept a
 test("a past increase recorded only shows on a reorder with the last order's price", async ({
   page,
   rpc,
+  undoLater,
 }) => {
   test.slow();
   const customer = await newCustomerWithSpec(rpc);
@@ -430,13 +387,8 @@ test("a past increase recorded only shows on a reorder with the last order's pri
   await dialog.getByRole("textbox", { name: "Default increase" }).fill("5");
   await dialog.getByRole("checkbox", { name: "Already in the prices (record only)" }).click();
   await expect(dialog).toContainText("no price changes and no letters");
-  await press(dialog, "Create draft");
-  await expect(page).toHaveURL(/\/price-increases\/\d+$/);
-  increasesToUndo.push(Number(page.url().split("/").pop()));
-  await press(page, "Add customer");
-  await page.getByPlaceholder("Search customer name or code…").fill(customer.code);
-  await page.getByRole("option", { name: new RegExp(customer.code) }).click();
-  await page.keyboard.press("Escape");
+  await createDraft(page, dialog, undoLater);
+  await addCustomer(page, customer.code);
   await press(page, "Save draft");
   await expect(page.getByText("Draft saved")).toBeVisible();
   await expect(page.getByRole("link", { name: "Letters" })).toBeHidden();
@@ -457,9 +409,7 @@ test("a past increase recorded only shows on a reorder with the last order's pri
   await says(last, `${name} +5%`, "$2.10");
 
   // A reorder shows the same, and takes the last price plus the increase in one click.
-  await page.goto(`/orders/new?customer=${customer.code}&spec=${customer.specNo}`);
-  const line = page.getByRole("region", { name: "Line 1", exact: true });
-  await line.getByLabel("Quantity", { exact: true }).fill("2000");
+  const line = await newLine(page, customer, "2000");
   await expect(line.getByLabel("Price each")).toHaveValue("1.5");
   const note = line.getByRole("note", { name: "Last order" });
   await says(note, `on order ${order.orderNo}`, `${name} +5%`);
@@ -480,45 +430,18 @@ test("an item's breaks carry a minimum order value", async ({ page, rpc }) => {
 
 test("a supplier increase raises only the grades picked, rounded up to the dollar", async ({
   page,
-  rpc,
+  newBook,
+  undoLater,
 }) => {
   test.slow();
-  const code = testCode();
-  const name = `ZZ Board ${code}`;
-  await rpc.upsertPriceBook({
-    code,
-    name,
-    currency: "CAD",
-    effectiveDate: "2026-01-01",
-    body: {
-      tiers: [{ key: "t1", label: "All orders", minMsf: 0 }],
-      grades: [
-        {
-          id: "g1",
-          key: "ECT32",
-          label: "ZZ 32 ECT",
-          wall: "SW",
-          flutes: null,
-          liner: "kraft",
-          prices: [100.2],
-        },
-        {
-          id: "g2",
-          key: "ECT44",
-          label: "ZZ 44 ECT",
-          wall: "SW",
-          flutes: null,
-          liner: "kraft",
-          prices: [120],
-        },
-      ],
-      adders: [{ id: "a1", label: "ZZ coating", on: "extra", perMSF: 10 }],
-      surcharges: [],
-      sizeAdders: [],
-      setup: [],
-    },
+  const { code, name } = await newBook({
+    name: "ZZ Board",
+    grades: [
+      { key: "ECT32", label: "ZZ 32 ECT", flutes: null, prices: [100.2] },
+      { key: "ECT44", label: "ZZ 44 ECT", flutes: null, prices: [120] },
+    ],
+    ...ADDERS,
   });
-  booksToRetire.push(code);
   await openIncreases(page);
 
   const dialog = await openDialog(page, "Supplier increase", "New supplier increase");
@@ -528,10 +451,7 @@ test("a supplier increase raises only the grades picked, rounded up to the dolla
   await dialog.getByRole("checkbox", { name: "ZZ 32 ECT" }).check();
   await expect(dialog.getByText("1 of 2")).toBeVisible();
   await expect(dialog.getByRole("checkbox", { name: "Also raise set-up charges" })).toBeDisabled();
-  await press(dialog, "Create draft");
-  await expect(page).toHaveURL(/\/price-increases\/\d+$/);
-  const url = page.url();
-  increasesToUndo.push(Number(url.split("/").pop()));
+  await createDraft(page, dialog, undoLater);
 
   // The page names the grade and the rounding, and previews the new price: 100.20 × 1.05
   // = 105.21, up to 106.
@@ -554,6 +474,7 @@ test("a supplier increase raises only the grades picked, rounded up to the dolla
 test("a customer increase can include prospects and be limited to live items", async ({
   page,
   rpc,
+  undoLater,
 }) => {
   test.slow();
   const prospect = await newCustomerWithSpec(rpc, "prospect");
@@ -565,7 +486,7 @@ test("a customer increase can include prospects and be limited to live items", a
     defaultPct: 10,
     customers: [],
   });
-  increasesToUndo.push(increase.id);
+  undoLater(increase.id);
   await openPage(page, `/price-increases/${increase.id}`, name);
 
   // Prospects are left out of the picker until the increase includes them.
@@ -574,10 +495,7 @@ test("a customer increase can include prospects and be limited to live items", a
   await expect(page.getByText("No customers match.")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("checkbox", { name: "Include prospects" }).check();
-  await press(page, "Add customer");
-  await page.getByPlaceholder("Search customer name or code…").fill(prospect.code);
-  await page.getByRole("option", { name: new RegExp(prospect.code) }).click();
-  await page.keyboard.press("Escape");
+  await addCustomer(page, prospect.code);
   const row = rowWith(page, prospect.code);
   await expect(row).toContainText("Prospect");
 

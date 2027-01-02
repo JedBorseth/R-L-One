@@ -1,67 +1,55 @@
 import { businessDaysFromToday } from "./dates.ts";
-import { expect, type Rpc, test } from "./fixtures.ts";
+import { expect, type Rpc } from "./fixtures.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
 import {
-  acquireQuotingSettingsLock,
-  newCustomer,
+  customerQuote,
+  fact,
   newQuote,
+  openConvert,
   openMore,
   openQuote,
   pricePanel,
+  quantities,
+  quoteCopy,
+  saveInputs,
   saveQuote,
+  test,
   testCode,
   typeIn,
 } from "./quotes-helpers.ts";
-import { closeWith, newTaxCode } from "./records.ts";
+import { closeWith, taxedCustomer } from "./records.ts";
 import { choose, contains, fillIn, openDialog, press, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ mode: "serial", timeout: 180_000 });
 
-// The settings are shared: hold their lock for the whole file and put them back afterwards.
-let release: (() => void) | undefined;
-let before: Record<string, unknown> | undefined;
+// Every test here changes the settings, or prints by them: one at a time.
+test.beforeEach(({ quotingSetup: _ }) => {});
 
-test.beforeEach(async ({ rpc }) => {
-  release = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-  const { settings } = await rpc.getQuotingSetup();
-  before = {
-    palletPrices: settings.palletPrices,
-    printApprovalLine: settings.printApprovalLine,
-    printValidUntil: settings.printValidUntil,
-    terms: settings.terms,
-  };
-});
+/** What pallets come in, none with a price yet. */
+const UNPRICED = {
+  palletPrices: [
+    { name: "Standard", price: null, isDefault: true },
+    { name: "Oversize", price: null, isDefault: false },
+  ],
+};
 
-test.afterEach(async ({ rpc }) => {
-  try {
-    if (before) await rpc.updateQuotingSettings({ settings: before });
-  } finally {
-    before = undefined;
-    release?.();
-    release = undefined;
-  }
-});
-
-const PALLET_PRICES = [
-  { name: "Standard", price: 11, isDefault: true },
-  { name: "Oversize", price: 30, isDefault: false },
-];
+/** The standard pallet and what it costs. */
+const STANDARD_AT_12 = {
+  palletPrices: [
+    { name: "Standard", size: "40 × 48", price: 12, isDefault: true },
+    { name: "Oversize", price: null, isDefault: false },
+  ],
+};
 
 /** A taxed customer's slotted quote: 1,000 and 2,000 at 300 a pallet, board at a typed price. */
 async function slottedQuote(rpc: Rpc, title: string) {
-  const customer = await newCustomer(rpc);
-  const tax = await newTaxCode(rpc, 0);
-  await rpc.updateCustomer({ code: customer.code, taxCode: tax.code });
-  const quote = await newQuote(rpc, { quoteType: "slotted", customerCode: customer.code, title });
+  const customer = await taxedCustomer(rpc, "ZZ Quotes");
+  const { quote } = await customerQuote(rpc, "slotted", { customer, title });
   const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
-    inputs: {
-      ...inputs,
-      msfOverride: 100,
-      freight: { ...(inputs.freight as object), perPallet: 300 },
-      columns: { mode: "qty", values: [1000, 2000] },
-    },
+  await saveInputs(rpc, quote, {
+    msfOverride: 100,
+    freight: { ...inputs.freight, perPallet: 300 },
+    columns: quantities(1000, 2000),
   });
   return { customer, quote };
 }
@@ -71,9 +59,7 @@ test("a pallet price goes from the quote to the copy, the item, the order and th
   rpc,
 }) => {
   // Staff type what a pallet costs; it ships with none.
-  await rpc.updateQuotingSettings({
-    settings: { palletPrices: PALLET_PRICES.map((p) => ({ ...p, price: null })) },
-  });
+  await rpc.updateQuotingSettings({ settings: UNPRICED });
   await page.goto("/setup/quoting-rates");
   const prices = page.getByRole("list", { name: "Pallet prices" });
   await prices.getByRole("textbox", { name: "Price of Standard" }).fill("11", { timeout: 60_000 });
@@ -116,12 +102,12 @@ test("a pallet price goes from the quote to the copy, the item, the order and th
 
   // The item has it; a change there is for later orders.
   await page.goto(`/specs/${won.specNo}`);
-  const fact = page.locator("dt", { hasText: /^Price per pallet$/ }).locator("xpath=..");
-  await expect(fact).toContainText("$30.00 a pallet");
-  const dialog = await openDialog(fact, "Edit price per pallet", "Price per pallet");
+  const perPallet = fact(page, "Price per pallet");
+  await expect(perPallet).toContainText("$30.00 a pallet");
+  const dialog = await openDialog(perPallet, "Edit price per pallet", "Price per pallet");
   await dialog.getByRole("textbox", { name: "Price per pallet ($)" }).fill("35");
   await closeWith(dialog, "Save");
-  await expect(fact).toContainText("$35.00 a pallet");
+  await expect(perPallet).toContainText("$35.00 a pallet");
 
   // The order keeps the price it was entered at, as an estimate.
   await page.goto(`/orders/${won.salesOrderNo}`);
@@ -154,14 +140,7 @@ test("a new quote charges the standard 40 × 48 pallet at $12, and staff take it
   page,
   rpc,
 }) => {
-  await rpc.updateQuotingSettings({
-    settings: {
-      palletPrices: [
-        { name: "Standard", size: "40 × 48", price: 12, isDefault: true },
-        { name: "Oversize", price: null, isDefault: false },
-      ],
-    },
-  });
+  await rpc.updateQuotingSettings({ settings: STANDARD_AT_12 });
   // The standard is a setting on Quoting rates.
   await page.goto("/setup/quoting-rates");
   const prices = page.getByRole("list", { name: "Pallet prices" });
@@ -177,8 +156,7 @@ test("a new quote charges the standard 40 × 48 pallet at $12, and staff take it
   const price = panel.getByRole("combobox", { name: "Price per pallet" });
   await expect(price.locator("option:checked")).toHaveText("Standard 40 × 48 $12.00");
   await expect(panel).toContainText("40 × 48 pallet · 1,000: 4 pallets $48.00");
-  await page.goto(`/quotes/${quote.quoteNo}/print`);
-  const standard = (await downloadPdf(page)).text;
+  const standard = await quoteCopy(page, quote);
   contains(standard, "40 × 48 pallets (extra) $12.00 per pallet", "1,000: 4 pallets, $48.00");
 
   // Taken off: nothing about pallets prints.
@@ -186,8 +164,7 @@ test("a new quote charges the standard 40 × 48 pallet at $12, and staff take it
   await price.selectOption({ label: "No pallet charge" });
   await expect(panel).not.toContainText("40 × 48 pallet");
   await saveQuote(page);
-  await page.goto(`/quotes/${quote.quoteNo}/print`);
-  const none = (await downloadPdf(page)).text;
+  const none = await quoteCopy(page, quote);
   expect(none).toContain("ZZ standard charge");
   expect(none).not.toContain("allet");
 
@@ -200,8 +177,7 @@ test("a new quote charges the standard 40 × 48 pallet at $12, and staff take it
   await page.reload();
   await expect(price.locator("option:checked")).toHaveText("Custom pallet");
   await expect(panel.getByRole("textbox", { name: "Custom pallet size" })).toHaveValue("48 × 48");
-  await page.goto(`/quotes/${quote.quoteNo}/print`);
-  const custom = (await downloadPdf(page)).text;
+  const custom = await quoteCopy(page, quote);
   contains(custom, "48 × 48 pallets (extra) $35.00 per pallet", "2,000: 7 pallets, $245.00");
 });
 
@@ -209,14 +185,7 @@ test("Apply to items says how many items each choice changes before it changes a
   page,
   rpc,
 }) => {
-  await rpc.updateQuotingSettings({
-    settings: {
-      palletPrices: [
-        { name: "Standard", size: "40 × 48", price: 12, isDefault: true },
-        { name: "Oversize", price: null, isDefault: false },
-      ],
-    },
-  });
+  await rpc.updateQuotingSettings({ settings: STANDARD_AT_12 });
   await page.goto("/setup/quoting-rates");
   const prices = page.getByRole("list", { name: "Pallet prices" });
   const priceOfStandard = prices.getByRole("textbox", { name: "Price of Standard" });
@@ -248,9 +217,7 @@ test("free pallets read as included, and a quote with no default price starts wi
   page,
   rpc,
 }) => {
-  await rpc.updateQuotingSettings({
-    settings: { palletPrices: PALLET_PRICES.map((p) => ({ ...p, price: null })) },
-  });
+  await rpc.updateQuotingSettings({ settings: UNPRICED });
   const { quote } = await slottedQuote(rpc, "ZZ charge unsaid");
   await openQuote(page, quote);
   const price = pricePanel(page).getByRole("combobox", { name: "Price per pallet" });
@@ -258,8 +225,7 @@ test("free pallets read as included, and a quote with no default price starts wi
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
   await price.selectOption({ label: "Free" });
   await saveQuote(page);
-  await page.goto(`/quotes/${quote.quoteNo}/print`);
-  expect((await downloadPdf(page)).text).toContain("Pallets included");
+  expect(await quoteCopy(page, quote)).toContain("Pallets included");
 });
 
 test("plates and a die can be quoted to be confirmed, and converting asks for the amount", async ({
@@ -277,8 +243,7 @@ test("plates and a die can be quoted to be confirmed, and converting asks for th
   await says(pricePanel(page), "Printing plates to be confirmed", "Cutting die $250.00");
   await saveQuote(page);
 
-  await page.goto(`/quotes/${quote.quoteNo}/print`);
-  const { text } = await downloadPdf(page);
+  const text = await quoteCopy(page, quote);
   // No amount for the plates, only that it is to come.
   contains(
     text,
@@ -287,11 +252,7 @@ test("plates and a die can be quoted to be confirmed, and converting asks for th
   );
 
   await openQuote(page, quote);
-  const convert = await openDialog(
-    page,
-    "Convert to order",
-    `Convert quote ${quote.reference} to an order`,
-  );
+  const convert = await openConvert(page, quote);
   const charges = convert.getByRole("group", { name: "Charges to be confirmed" });
   await expect(charges.getByRole("textbox")).toHaveCount(1);
   await charges.getByRole("textbox", { name: "Printing plates ($)" }).fill("410");
@@ -345,8 +306,7 @@ test("the copy says who to ask, and prints the approval line and validity only w
   ].join("\n");
   await rpc.updateQuotingSettings({ settings: { terms } });
 
-  await page.goto(`/quotes/${quote.quoteNo}/print`);
-  const copy = (await downloadPdf(page)).text;
+  const copy = await quoteCopy(page, quote);
   const contact = between(copy, "YOUR CONTACT", "Our ref");
   contains(contact, "ZZ Robin Rep", "555-0142", "zz.robin@example.com");
   // Apart from the customer's own.
@@ -365,8 +325,7 @@ test("the copy says who to ask, and prints the approval line and validity only w
   await page.getByRole("switch", { name: /^Print “Prices are valid until/ }).click();
   await press(page, "Save settings");
   await expect(page.getByText("Quoting settings saved")).toBeVisible();
-  await page.goto(`/quotes/${quote.quoteNo}/print`);
-  const signed = (await downloadPdf(page)).text;
+  const signed = await quoteCopy(page, quote);
   contains(signed, "Approved by:", "ZZ Signer");
   expect(signed).not.toContain("Prices are valid until");
 });

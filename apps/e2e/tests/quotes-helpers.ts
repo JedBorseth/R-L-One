@@ -2,17 +2,21 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { businessToday } from "./dates.ts";
-import type { Rpc } from "./fixtures.ts";
-import { customerNamed } from "./records.ts";
-import { press } from "./screen.ts";
+import { test as base, type Rpc } from "./fixtures.ts";
+import { downloadPdf } from "./pdf-text.ts";
+import { closeWith, customerNamed } from "./records.ts";
+import { openDialog, press } from "./screen.ts";
 import { testCode as newCode } from "./test-codes.ts";
 
 /** Helpers for the quoting browser tests (quotes*.spec.ts). Made-up ZZ data only. */
 
 /** A made-up code (tests only use codes starting with ZZ), `ZZ` + `length - 2` characters. */
 export const testCode = (length = 8) => newCode("", length);
+
+export type Customer = { readonly code: string; readonly name: string };
 
 /** A made-up customer called `label` and its code; returns its code and name. */
 export async function newCustomer(
@@ -24,90 +28,127 @@ export async function newCustomer(
   return { code, name: `${label} ${code}` };
 }
 
+type Inputs = Readonly<Record<string, unknown>>;
+type Book = Parameters<Rpc["upsertPriceBook"]>[0];
+type Grade = { readonly key: string; readonly prices: ReadonlyArray<number> } & Inputs;
+
+/** A grade no real board has: "ECT" and six random digits. */
+export const randomGrade = () => `ECT${100000 + Math.floor(Math.random() * 899999)}`;
+
+/** The board of a quote's costing: single-wall kraft of `grade` in C flute, from `supplier`'s price book. */
+export const boardOf = (grade: string, supplier = "auto") => ({
+  wall: "SW",
+  flute: "C",
+  grade,
+  liner: "kraft",
+  upgrades: {},
+  supplier,
+});
+
+/** The quantities a quote prices. */
+export const quantities = (...values: ReadonlyArray<number>) => ({ mode: "qty", values });
+
 /**
- * A made-up supplier price book for single-wall C and B flute 32 ECT kraft: $200/MSF under
- * 10 MSF, $150/MSF from 10 MSF. Returns the option label the board picker shows for it.
+ * A made-up supplier's price book, called `name` and its code. Each grade is single-wall kraft in C
+ * flute and each order pays the same price, unless it says otherwise; `body` is the rest of the book
+ * (adders, set-up charges). Returns its code, its name and the option the board picker shows for it.
  */
-export async function newPriceBook(rpc: Rpc) {
+export async function priceBook(
+  rpc: Rpc,
+  {
+    name: label = "ZZ Quotes",
+    supplierCode,
+    currency = "CAD",
+    effectiveDate = businessToday(),
+    tiers = [{ key: "t1", label: "Any", minMsf: 0 }],
+    grades,
+    ...body
+  }: {
+    name?: string;
+    supplierCode?: string;
+    currency?: string;
+    effectiveDate?: string;
+    tiers?: NonNullable<NonNullable<Book["body"]>["tiers"]>;
+    grades: ReadonlyArray<Grade>;
+  } & Inputs,
+) {
   const code = testCode(10);
-  const name = `ZZ Quotes ${code}`;
+  const name = `${label} ${code}`;
   await rpc.upsertPriceBook({
     code,
     name,
-    currency: "CAD",
-    effectiveDate: businessToday(),
+    supplierCode,
+    currency,
+    effectiveDate,
     active: true,
     body: {
-      tiers: [
-        { key: "t1", label: "0-10 MSF", minMsf: 0 },
-        { key: "t2", label: "10+ MSF", minMsf: 10 },
-      ],
-      grades: [
-        {
-          id: "g1",
-          key: "ECT32",
-          label: "ZZ 32",
-          wall: "SW",
-          flutes: ["C", "B"],
-          liner: "kraft",
-          mediums: 1,
-          prices: [200, 150],
-        },
-      ],
+      tiers,
+      grades: grades.map((grade, i) => ({
+        id: `g${i + 1}`,
+        label: `ZZ ${grade.key}`,
+        wall: "SW",
+        flutes: ["C"],
+        liner: "kraft",
+        mediums: 1,
+        ...grade,
+      })),
       adders: [],
       surcharges: [],
       sizeAdders: [],
       setup: [],
+      ...body,
     },
   });
-  return { code, option: `${name} (CAD)` };
+  return { code, name, option: `${name} (${currency})` };
 }
 
+/** A price book for single-wall C and B flute 32 ECT kraft: $200/MSF under 10 MSF, $150/MSF from 10 MSF. */
+export const newPriceBook = (rpc: Rpc) =>
+  priceBook(rpc, {
+    tiers: [
+      { key: "t1", label: "0-10 MSF", minMsf: 0 },
+      { key: "t2", label: "10+ MSF", minMsf: 10 },
+    ],
+    grades: [{ key: "ECT32", label: "ZZ 32", flutes: ["C", "B"], prices: [200, 150] }],
+  });
+
+/** What a mill sells a board grade for: `pricePerMsf`, whatever the size of the sheet. */
+export const sellsAt = (rpc: Rpc, supplierCode: string, materialId: number, pricePerMsf = 120) =>
+  rpc.upsertSupplierMaterial({
+    materialId,
+    supplierCode,
+    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf }],
+  });
+
 /**
- * A board grade only this test quotes ("ECT" + six random digits, C flute), a mill that sells
- * it, and a price book for it from that mill, or from the supplier `pricedBy`. The mill's name ends
- * in `nameEnd`. Returns the grade key and the book's code.
+ * A board grade only this test quotes (C flute), a mill that sells it, and a price book for it from
+ * that mill, or from the supplier `pricedBy`. The mill's name ends in `nameEnd`. Returns the grade,
+ * the mill's and the book's code, the `option` the board picker shows for the book, and `board`: a
+ * quote's board, of that grade from that book.
  */
 export async function boardOnFile(rpc: Rpc, pricedBy?: string, nameEnd = "") {
-  const grade = `ECT${100000 + Math.floor(Math.random() * 899999)}`;
+  const grade = randomGrade();
   const mill = testCode(10);
   await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill}${nameEnd}` });
   const material = await rpc.createMaterial({ grade: `${grade} C`, description: "ZZ e2e board" });
-  const price = await rpc.upsertSupplierMaterial({
-    materialId: material.id,
-    supplierCode: mill,
-    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 120 }],
-  });
-  const book = testCode(10);
-  await rpc.upsertPriceBook({
-    code: book,
-    name: `ZZ Convert ${book}`,
+  const price = await sellsAt(rpc, mill, material.id);
+  const { code: book, option } = await priceBook(rpc, {
+    name: "ZZ Convert",
     supplierCode: pricedBy ?? mill,
-    currency: "CAD",
-    effectiveDate: businessToday(),
-    active: true,
-    body: {
-      tiers: [{ key: "t1", label: "Any", minMsf: 0 }],
-      grades: [
-        {
-          id: "g1",
-          key: grade,
-          label: `ZZ ${grade}`,
-          wall: "SW",
-          flutes: ["C", "B"],
-          liner: "kraft",
-          mediums: 1,
-          prices: [150],
-        },
-      ],
-      adders: [],
-      surcharges: [],
-      sizeAdders: [],
-      setup: [],
-    },
+    grades: [{ key: grade, flutes: ["C", "B"], prices: [150] }],
   });
-  return { grade, book, mill, materialId: material.id, supplierMaterialId: price.id };
+  return {
+    grade,
+    book,
+    option,
+    mill,
+    board: boardOf(grade, book),
+    materialId: material.id,
+    supplierMaterialId: price.id,
+  };
 }
+
+export type BoardOnFile = Awaited<ReturnType<typeof boardOnFile>>;
 
 export interface QuoteRef {
   readonly quoteNo: number;
@@ -115,12 +156,43 @@ export interface QuoteRef {
   readonly reference: string;
 }
 
-/** A quote made through the RPC (a partition prices without a board price book). */
+/** A quote made through the RPC, with these `inputs` on top of what a new quote of its type starts with. */
 export async function newQuote(
   rpc: Rpc,
-  input: { quoteType: string; customerCode?: string; title?: string; yourRef?: string },
+  {
+    inputs,
+    ...quote
+  }: {
+    quoteType: string;
+    customerCode?: string;
+    title?: string;
+    yourRef?: string;
+    inputs?: Inputs | undefined;
+  },
 ) {
-  return rpc.createQuote(input);
+  const made = await rpc.createQuote(quote);
+  if (inputs) await saveInputs(rpc, made, inputs);
+  return made;
+}
+
+/** Changes these of a quote's costing inputs and leaves the rest; returns the quote, priced again. */
+export async function saveInputs(rpc: Rpc, { quoteNo }: { quoteNo: number }, inputs: Inputs) {
+  const stored = await rpc.getQuote({ quoteNo });
+  return rpc.saveQuote({ quoteNo, inputs: { ...stored.inputs, ...inputs } });
+}
+
+/** A quote for a customer of its own. */
+export async function customerQuote(
+  rpc: Rpc,
+  quoteType: string,
+  {
+    customer: given,
+    ...more
+  }: { customer?: Customer | undefined; title?: string; yourRef?: string; inputs?: Inputs } = {},
+) {
+  const customer = given ?? (await newCustomer(rpc));
+  const quote = await newQuote(rpc, { quoteType, customerCode: customer.code, ...more });
+  return { customer, quote };
 }
 
 /** Opens a quote's editor and waits for it to load. */
@@ -156,6 +228,90 @@ export async function retirePriceBook(rpc: Rpc, code: string) {
     reason: "ZZ test done",
   });
 }
+
+type QuotingSetup = Awaited<ReturnType<Rpc["getQuotingSetup"]>>;
+
+/** What of `before` is not so `now`, each with what it was. */
+const changed = (before: object, now: object) => {
+  const was = new Map(Object.entries(before));
+  return Object.entries(now)
+    .filter(([key, value]) => !isDeepStrictEqual(value, was.get(key)))
+    .map(([key]) => [key, was.get(key)] as const);
+};
+
+type Increase = Partial<Parameters<Rpc["savePriceIncrease"]>[0]>;
+
+/** The tests' own `test`, which can also ask for what has to be put back when the test ends. */
+export const test = base.extend<{
+  /** A price book of the test's own (see `priceBook`), out of the board picker again when it ends. */
+  newBook: (book: Parameters<typeof priceBook>[1]) => ReturnType<typeof priceBook>;
+  /** Takes a price book made on screen, or by another helper, out of the picker when the test ends. */
+  retireLater: (code: string) => void;
+  /** Raises a customer's prices by `pct` from today, until the test ends. */
+  raisePrices: (
+    customerCode: string,
+    pct: number,
+    more?: Increase,
+  ) => ReturnType<Rpc["savePriceIncrease"]>;
+  /** Undoes a price increase made on screen when the test ends. */
+  undoLater: (increaseId: number) => void;
+  /**
+   * The quoting settings and rate tables as they are when the test starts. No other test that asks
+   * for them runs meanwhile, and what this one changes is put back when it ends.
+   */
+  quotingSetup: QuotingSetup;
+}>({
+  retireLater: async ({ rpc }, use) => {
+    const codes: Array<string> = [];
+    await use((code) => codes.push(code));
+    for (const code of codes) await retirePriceBook(rpc, code);
+  },
+  newBook: async ({ rpc, retireLater }, use) =>
+    use(async (book) => {
+      const made = await priceBook(rpc, book);
+      retireLater(made.code);
+      return made;
+    }),
+  undoLater: async ({ rpc }, use) => {
+    const ids: Array<number> = [];
+    await use((id) => ids.push(id));
+    for (const id of ids) await rpc.undoPriceIncrease({ id }).catch(() => undefined);
+  },
+  raisePrices: async ({ rpc, undoLater }, use) =>
+    use(async (customerCode, pct, more = {}) => {
+      const increase = await rpc.savePriceIncrease({
+        kind: "customer",
+        name: `ZZ increase ${customerCode}`,
+        effectiveDate: businessToday(),
+        defaultPct: pct,
+        customers: [{ customerCode, pct, reason: "" }],
+        ...more,
+      });
+      undoLater(increase.id);
+      await rpc.applyPriceIncrease({ id: increase.id });
+      return increase;
+    }),
+  quotingSetup: [
+    async ({ rpc, baseURL }, use) => {
+      const release = await acquireQuotingSettingsLock(baseURL);
+      try {
+        const before = await rpc.getQuotingSetup();
+        await use(before);
+        const now = await rpc.getQuotingSetup();
+        const settings = changed(before.settings, now.settings);
+        if (settings.length) {
+          await rpc.updateQuotingSettings({ settings: Object.fromEntries(settings) });
+        }
+        for (const [ratesKey, value] of changed(before.rates, now.rates)) {
+          await rpc.setQuotingRates({ ratesKey, value: value ?? {} });
+        }
+      } finally {
+        release();
+      }
+    },
+    { timeout: 120_000 },
+  ],
+});
 
 const isProcessAlive = (pid: number): boolean => {
   try {
@@ -290,6 +446,55 @@ export async function pickStatus(page: Page, reference: string, change: string) 
 
 /** The header's button that records a send ("Send 4 prices"). */
 export const sendButton = (page: Page) => page.getByRole("button", { name: /^Send \d+ prices?$/ });
+
+/** Starts a new quote on /quotes/new by pressing its type. */
+export async function startQuote(page: Page, type: string | RegExp) {
+  await page.goto("/quotes/new");
+  await press(page, type);
+  await expect(page).toHaveURL(/\/quotes\/\d+$/);
+}
+
+/** Presses "Convert to order" on an open quote; returns the dialog. */
+export const openConvert = (page: Page, quote: { readonly reference: string }) =>
+  openDialog(page, "Convert to order", `Convert quote ${quote.reference} to an order`);
+
+/** Presses the button that records a send on an open quote; returns the dialog. */
+export const openSend = (page: Page, quote: { readonly reference: string }) =>
+  openDialog(page, /^Send \d+ prices?$/, `Send quote ${quote.reference}`);
+
+/** Records on screen that an open quote was sent to `to`. */
+export async function markSent(page: Page, quote: { readonly reference: string }, to: string) {
+  const send = await openSend(page, quote);
+  await send.getByRole("textbox", { name: "Sent to" }).fill(to);
+  await closeWith(send, "Mark sent");
+}
+
+/** The top of a quote's page: its number, its customer and its status. */
+export const quoteHeader = (page: Page, quote: { readonly reference: string }) =>
+  page
+    .getByRole("heading", { level: 1, name: `Quote ${quote.reference}` })
+    .locator("..")
+    .locator("..");
+
+/** What the quote's page says once it is converted to an order: that line, the item and the order. */
+export async function converted(page: Page) {
+  const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
+  await expect(banner).toBeVisible();
+  const [, specNo = "", orderNo] =
+    /item ([A-Z]{2,5}\d+) with order (\d+)/.exec((await banner.textContent()) ?? "") ?? [];
+  expect(specNo).not.toBe("");
+  return { banner, specNo, orderNo: Number(orderNo) };
+}
+
+/** The value next to a label in a page's list of facts. */
+export const fact = (page: Page, label: string) =>
+  page.locator("dt", { hasText: new RegExp(`^${label}$`) }).locator("xpath=..");
+
+/** The customer's copy of a quote, as it prints: the PDF's text. */
+export async function quoteCopy(page: Page, { quoteNo }: { quoteNo: number }) {
+  await page.goto(`/quotes/${quoteNo}/print`);
+  return (await downloadPdf(page)).text;
+}
 
 /** Saves the quote on screen, and waits until nothing is left to save. */
 export async function saveQuote(page: Page) {
