@@ -1,9 +1,30 @@
 import { expect } from "@effect/vitest";
-import { businessDate, CustomerRequest, MAX_OPEN_PORTAL_REQUESTS, StaffUser } from "@rl-one/domain";
+import {
+  businessDate,
+  CustomerRequest,
+  MAX_OPEN_PORTAL_REQUESTS,
+  type Role,
+  StaffUser,
+} from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
-import { as, asRoles, day, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
+import { newOrder, orderItem } from "./records.ts";
+import {
+  as,
+  asRoles,
+  day,
+  fixtures,
+  insert,
+  refusedAs,
+  rpc,
+  sql,
+  staffNamed,
+  suite,
+  testUser,
+  update,
+  zz,
+} from "./support.ts";
 
 const WANTED = day("2034-05-02");
 
@@ -12,10 +33,7 @@ const WANTED = day("2034-05-02");
  * requests.
  */
 const customerWithLink = Effect.gen(function* () {
-  const customerCode = yield* fixtures.customer();
-  const machine = yield* fixtures.machine();
-  const { specNo } = yield* fixtures.spec(customerCode, { machines: [machine] });
-  yield* rpc.createOrderFromSpec({ specNo, quantity: 1000, dueOn: day("2034-01-10") });
+  const { customerCode, specNo } = yield* newOrder();
   const { token, link } = yield* rpc.createStatusLink({ customerCode, allowRequests: true });
   return { customerCode, specNo, token, linkId: link.id };
 });
@@ -52,13 +70,9 @@ suite("customer portal requests", (it) => {
     const plain = yield* rpc.createStatusLink({ customerCode });
     expect((yield* rpc.getOrderStatus({ token: plain.token })).requests).toBe(false);
     yield* rpc.getPortalRequests({ token: plain.token }).pipe(refusedAs("StatusLinkInvalid"));
-    const { order } = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 500,
-      dueOn: day("2034-02-01"),
-    });
+    const { orderNo } = yield* orderItem(specNo);
     yield* rpc
-      .createStatusLink({ orderNo: order.orderNo, allowRequests: true })
+      .createStatusLink({ orderNo, allowRequests: true })
       .pipe(refusedAs("ValidationFailed"));
 
     // Revoked: refused like an unknown token.
@@ -81,10 +95,8 @@ suite("customer portal requests", (it) => {
 
     const pageA = yield* rpc.getPortalRequests({ token: a.token });
     const pageB = yield* rpc.getPortalRequests({ token: b.token });
-    expect(pageA.requests).toHaveLength(1);
-    expect(pageB.requests).toHaveLength(0);
-    expect(pageA.items.map((i) => i.specNo)).toEqual([a.specNo]);
-    expect(pageB.items.map((i) => i.specNo)).toEqual([b.specNo]);
+    expect(pageA).toMatchObject({ requests: [{}], items: [{ specNo: a.specNo }] });
+    expect(pageB).toMatchObject({ requests: [], items: [{ specNo: b.specNo }] });
 
     expect(yield* rpc.listCustomerRequests({ customerCode: b.customerCode })).toHaveLength(0);
   });
@@ -137,18 +149,16 @@ suite("customer portal requests", (it) => {
     expect(accepted.status).toBe("accepted");
     expect(accepted.quoteNo).not.toBeNull();
     // Priced at what they asked for, not at the type's usual size and quantities.
-    const [quote] = yield* sql<{
-      inputs: { L: number; W: number; D: number; columns: { values: ReadonlyArray<number> } };
-      quantities: ReadonlyArray<number>;
-    }>`
+    const [quote] = yield* sql`
       SELECT q.inputs,
              (SELECT array_agg(b.quantity::float8 ORDER BY b.quantity) FROM quote_breaks b
               WHERE b.quote_id = q.id) AS quantities
       FROM quotes q WHERE q.quote_no = ${accepted.quoteNo}
     `;
-    expect(quote!.inputs).toMatchObject({ L: 12, W: 8, D: 10 });
-    expect(quote!.inputs.columns.values).toEqual([500, 1000]);
-    expect(quote!.quantities).toEqual([500, 1000]);
+    expect(quote).toMatchObject({
+      inputs: { L: 12, W: 8, D: 10, columns: { values: [500, 1000] } },
+      quantities: [500, 1000],
+    });
 
     yield* rpc.declineCustomerRequest({ id: sent.id, reply: "No" }).pipe(refusedAs("InvalidState"));
 
@@ -163,25 +173,17 @@ suite("customer portal requests", (it) => {
 
   it("tells the account's rep and the order desk of a request, until it is decided", function* () {
     const { customerCode, token } = yield* customerWithLink;
-    const person = (name: string, role: string, rep: string | null, orderDesk = false) =>
+    const person = (name: string, role: Role, repCode: string | null, orderDesk = false) =>
       Effect.gen(function* () {
-        const id = `zz-${zz("Q").toLowerCase()}`;
-        yield* sql`
-            INSERT INTO auth_user (id, name, email, email_verified)
-            VALUES (${id}, ${name}, ${`${id}@rlpackaging.ca`}, true)
-          `;
-        yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, ${role})`;
-        if (rep !== null || orderDesk) {
-          yield* sql`
-            INSERT INTO staff_preferences (user_id, rep_code, order_desk)
-            VALUES (${id}, ${rep}, ${orderDesk})
-          `;
+        const { id: userId } = yield* staffNamed(name, [role]);
+        if (repCode !== null || orderDesk) {
+          yield* insert("staff_preferences", { userId, repCode, orderDesk });
         }
-        return id;
+        return userId;
       });
     const rep = yield* fixtures.referenceCode("rep", zz("R"));
     const otherRep = yield* fixtures.referenceCode("rep", zz("R"));
-    yield* sql`UPDATE customers SET rep_code = ${rep} WHERE code = ${customerCode}`;
+    yield* update("customers", { code: customerCode }, { repCode: rep });
     const theirs = yield* person("ZZ Their rep", "sales", rep);
     const another = yield* person("ZZ Other rep", "sales", otherRep);
     const desk = yield* person("ZZ Order desk", "sales", null);
@@ -230,10 +232,10 @@ suite("customer portal requests", (it) => {
     expect(sent.quantities).toEqual([1000]);
 
     // An account on stop can't take the order, and the request stays new.
-    yield* sql`UPDATE customers SET credit_status = 'on_stop' WHERE code = ${customerCode}`;
+    yield* update("customers", { code: customerCode }, { creditStatus: "on_stop" });
     yield* rpc.acceptOrderRequest({ id: sent.id }).pipe(refusedAs("InvalidState"));
     expect((yield* rpc.getCustomerRequest({ id: sent.id })).status).toBe("new");
-    yield* sql`UPDATE customers SET credit_status = 'clear' WHERE code = ${customerCode}`;
+    yield* update("customers", { code: customerCode }, { creditStatus: "clear" });
 
     // Someone who can't enter orders can't accept or decline it.
     yield* rpc
@@ -243,8 +245,11 @@ suite("customer portal requests", (it) => {
     const accepted = yield* rpc.acceptOrderRequest({ id: sent.id, quantity: 1200 });
     expect(accepted.orderNo).not.toBeNull();
     const order = yield* rpc.getSalesOrder({ orderNo: accepted.orderNo! });
-    expect(order).toMatchObject({ customerCode, customerPo: "ZZ-PO-REQ" });
-    expect(order.lines[0]).toMatchObject({ quantity: 1200, dueOn: WANTED });
+    expect(order).toMatchObject({
+      customerCode,
+      customerPo: "ZZ-PO-REQ",
+      lines: [{ quantity: 1200, dueOn: WANTED }],
+    });
 
     const page = yield* rpc.getPortalRequests({ token });
     expect(page.requests[0]).toMatchObject({ status: "accepted", orderNo: accepted.orderNo });
@@ -253,16 +258,11 @@ suite("customer portal requests", (it) => {
   it("staff decline a request with a reply the customer reads", function* () {
     const { token } = yield* customerWithLink;
     const sent = yield* rpc.requestQuote(quoteRequest(token));
-    const declined = yield* rpc.declineCustomerRequest({
-      id: sent.id,
-      reply: "We don't make this size.",
-    });
+    const reply = "We don't make this size.";
+    const declined = yield* rpc.declineCustomerRequest({ id: sent.id, reply });
     expect(declined.status).toBe("declined");
     expect(declined.decidedBy).not.toBeNull();
     const page = yield* rpc.getPortalRequests({ token });
-    expect(page.requests[0]).toMatchObject({
-      status: "declined",
-      reply: "We don't make this size.",
-    });
+    expect(page.requests[0]).toMatchObject({ status: "declined", reply });
   });
 });

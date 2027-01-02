@@ -2,8 +2,8 @@ import { expect } from "@effect/vitest";
 import { type InvoiceDetail, roundLinePrice } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { decodeIds, fixtures, rpc, sql, suite, zz } from "./support.ts";
+import { creditLines, readyToShip } from "./records.ts";
+import { fixtures, rpc, suite, zz } from "./support.ts";
 
 /**
  * What holds of the money on every invoice, for any lines, prices, price units, tax codes, part
@@ -127,24 +127,19 @@ const expectNetsToNothing = (invoice: InvoiceDetail, credits: typeof Credits.Typ
       const lines = left.flatMap((l) => {
         if (by === "quantity") {
           const quantity = Math.ceil((l.quantity * percent) / 100);
-          return quantity > 0 ? [{ invoiceLineId: l.id, quantity }] : [];
+          return quantity > 0 ? [[l.id, quantity] as const] : [];
         }
         const goods = Math.ceil((l.goods * percent) / 100);
         // One, at the price that makes it `goods`.
         const price = (goods / 100) * (PER[l.unit] || 1);
-        return goods > 0 ? [{ invoiceLineId: l.id, quantity: 1, price }] : [];
+        return goods > 0 ? [[l.id, 1, price] as const] : [];
       });
       if (lines.length === 0) continue;
-      const note = yield* rpc.createCreditNote({
-        invoiceNo: invoice.invoiceNo,
-        narrative: "ZZ credit",
-        goodsBack: "not_returned",
-        lines,
-      });
-      for (const [i, credited] of lines.entries()) {
-        const line = left.find((l) => l.id === credited.invoiceLineId)!;
+      const note = yield* creditLines(invoice.invoiceNo, lines);
+      for (const [i, [invoiceLineId, quantity]] of lines.entries()) {
+        const line = left.find((l) => l.id === invoiceLineId)!;
         line.goods -= cents(note.lines[i]!.goodsValue!);
-        if (by === "quantity") line.quantity -= credited.quantity;
+        if (by === "quantity") line.quantity -= quantity;
       }
       expect(cents(note.total!)).toBe(cents(note.goodsTotal!) + cents(note.taxTotal!));
       expect(sum(note.taxes.map((t) => cents(t.taxValue!)))).toBe(cents(note.taxTotal!));
@@ -190,33 +185,21 @@ suite("the sums on invoices", (it) => {
     },
     ({ lines, percents, tax, credits }) =>
       Effect.gen(function* () {
-        const customerCode = yield* fixtures.customer(zz("C"), {
-          taxCode: yield* taxCode(TAXES[tax]!),
-        });
-        const { specVersionId } = yield* fixtures.spec(customerCode);
-        const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-        const orderNo = yield* (yield* Sequences).next("sales_order");
-        yield* sql`
-          INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customerCode})
-        `;
-        const order: Array<{ id: number; left: number; billed: number }> = [];
-        for (const [i, l] of lines.entries()) {
-          const [row] = yield* sql`
-            INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                           price_unit_code, due_on)
-            VALUES (${orderNo}, ${i + 1}, ${partId}, 'sales_only', ${l.quantity},
-                    ${l.tenThousandths / 10_000}, ${l.unit}, '2026-12-01')
-            RETURNING id
-          `.pipe(Effect.flatMap(decodeIds));
-          order.push({ id: row!.id, left: l.quantity, billed: 0 });
-        }
-        yield* (yield* StockLedger).receive({
-          type: "production_receipt",
-          partId,
-          quantity: sum(lines.map((l) => l.quantity)),
-          unitCost: 0.4,
-          reference: "test stock",
-        });
+        const made = yield* readyToShip(
+          lines.map((l) => ({
+            quantity: l.quantity,
+            price: l.tenThousandths / 10_000,
+            priceUnitCode: l.unit,
+            orderType: "sales_only",
+          })),
+          { customer: { taxCode: yield* taxCode(TAXES[tax]!) } },
+        );
+        const { customerCode } = made;
+        const order = made.lines.map(({ lineId }, i) => ({
+          id: lineId,
+          left: lines[i]!.quantity,
+          billed: 0,
+        }));
         const shipments = [...percents, 100];
         const billed: Array<InvoiceDetail> = [];
         for (const percent of shipments) {

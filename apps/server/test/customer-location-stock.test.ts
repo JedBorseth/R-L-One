@@ -1,30 +1,18 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { jobWithoutSteps, newItem, salesOrder } from "./records.ts";
+import { day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
-/** A customer with a finished part; returns both. */
-const customerWithPart = (areaCode?: string) =>
-  Effect.gen(function* () {
-    const customerCode = yield* fixtures.customer(zz("C"));
-    if (areaCode) {
-      yield* sql`UPDATE customers SET area_code = ${areaCode} WHERE code = ${customerCode}`;
-    }
-    const { specVersionId } = yield* fixtures.spec(customerCode);
-    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-    return { customerCode, partId };
-  });
+/** So many of a part, found and added to stock: its pallet. */
+const found = (
+  partId: number,
+  quantityDelta: number,
+  more: { worksOrderNo?: number; locationCode?: string } = {},
+) => rpc.adjustStock({ partId, quantityDelta, reasonText: "found", ...more });
 
-/** An open works order for a part; returns its number. */
-const worksOrder = (partId: number) =>
-  Effect.gen(function* () {
-    const rows = yield* sql<{ woNo: number }>`
-      INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-      VALUES (next_number('sales_order'), ${partId}, 100, current_date + 14)
-      RETURNING wo_no AS "woNo"
-    `;
-    return rows[0]!.woNo;
-  });
+/** A location in our building, or at a customer's. */
+const location = (customerCode?: string) =>
+  fixtures.referenceCode("location", zz("L"), customerCode ? { customerCode } : {});
 
 const physicalAt = (
   lines: ReadonlyArray<{ readonly locationCode: string; readonly physical: number }>,
@@ -71,19 +59,20 @@ suite("customer location stock", (it) => {
 
   it("moves a customer's stock to and from its location, whole pallets and part", function* () {
     const area = yield* fixtures.referenceCode("area", zz("A"));
-    const { customerCode, partId } = yield* customerWithPart(area);
-    const site = yield* fixtures.referenceCode("location", zz("L"), { customerCode });
-    const job = yield* worksOrder(partId);
-    yield* rpc.adjustStock({ partId, quantityDelta: 10, reasonText: "found" });
-    yield* rpc.adjustStock({ partId, quantityDelta: 15, reasonText: "found" });
-    yield* rpc.adjustStock({ partId, quantityDelta: 7, reasonText: "found", worksOrderNo: job });
+    const { customerCode, partId } = yield* newItem({ customer: { areaCode: area } });
+    const site = yield* location(customerCode);
+    yield* found(partId, 10);
+    yield* found(partId, 15);
+    yield* found(partId, 7, { worksOrderNo: yield* jobWithoutSteps(partId) });
     const before = yield* rpc.stockValuation({ partId });
+    const transfer = (fromLocationCode: string, toLocationCode: string, quantity: number) =>
+      rpc.transferCustomerLocationStock({
+        customerCode,
+        lines: [{ partId, fromLocationCode, toLocationCode, quantity }],
+      });
 
     // 12: the first free pallet whole, and 2 split off the second.
-    const after = yield* rpc.transferCustomerLocationStock({
-      customerCode,
-      lines: [{ partId, fromLocationCode: "WHSE", toLocationCode: site, quantity: 12 }],
-    });
+    const after = yield* transfer("WHSE", site, 12);
     expect(physicalAt(after)).toEqual({ WHSE: 20, [site]: 12 });
     const atSite = after.find((l) => l.locationCode === site)!;
     expect(atSite).toMatchObject({
@@ -105,46 +94,28 @@ suite("customer location stock", (it) => {
     expect(moves.map((m) => m.quantityDelta).sort()).toEqual([10, 2]);
 
     // 25 more takes the free pallets, then the job's, which keeps its job.
-    const all = yield* rpc.transferCustomerLocationStock({
-      customerCode,
-      lines: [{ partId, fromLocationCode: "WHSE", toLocationCode: site, quantity: 20 }],
-    });
+    const all = yield* transfer("WHSE", site, 20);
     expect(physicalAt(all)).toEqual({ [site]: 32 });
     expect(all[0]).toMatchObject({ allocated: 7, free: 25 });
 
     // And back again.
-    const back = yield* rpc.transferCustomerLocationStock({
-      customerCode,
-      lines: [{ partId, fromLocationCode: site, toLocationCode: "WHSE", quantity: 5 }],
-    });
-    expect(physicalAt(back)).toEqual({ WHSE: 5, [site]: 27 });
+    expect(physicalAt(yield* transfer(site, "WHSE", 5))).toEqual({ WHSE: 5, [site]: 27 });
 
     // The report filters by customer, area and location range, and customer locations.
     const report = yield* rpc.customerLocationStock({ customerCode });
     expect(physicalAt(report)).toEqual({ WHSE: 5, [site]: 27 });
-    const onlySites = yield* rpc.customerLocationStock({
-      customerCode,
-      customerLocationsOnly: true,
-    });
-    expect(onlySites.map((l) => l.locationCode)).toEqual([site]);
+    const onlySites = { customerCode, customerLocationsOnly: true };
+    expect(yield* rpc.customerLocationStock(onlySites)).toMatchObject([{ locationCode: site }]);
     const inArea = yield* rpc.customerLocationStock({ areaFrom: area, areaTo: area });
     expect(new Set(inArea.map((l) => l.customerCode))).toEqual(new Set([customerCode]));
-    const ranged = yield* rpc.customerLocationStock({
-      customerCode,
-      locationFrom: site.toLowerCase(),
-      locationTo: site,
-    });
-    expect(ranged.map((l) => l.locationCode)).toEqual([site]);
+    const range = { customerCode, locationFrom: site.toLowerCase(), locationTo: site };
+    expect(yield* rpc.customerLocationStock(range)).toMatchObject([{ locationCode: site }]);
 
     // Located stock shows the bins, the customer location named as one.
     const located = yield* rpc.locatedStock({ locationCode: site });
-    expect(located).toHaveLength(1);
-    expect(located[0]).toMatchObject({
-      partId,
-      locationCustomerCode: customerCode,
-      physical: 27,
-      kind: "finished",
-    });
+    expect(located).toMatchObject([
+      { partId, locationCustomerCode: customerCode, physical: 27, kind: "finished" },
+    ]);
     expect(yield* rpc.locatedStock({ locationCode: site, stockClass: "material" })).toEqual([]);
     // It filters by the part's customer and by part number, like the By part view.
     const partNo = located[0]?.partNo ?? "";
@@ -156,69 +127,49 @@ suite("customer location stock", (it) => {
   });
 
   it("refuses a transfer that does not fit, and changes nothing", function* () {
-    const { customerCode, partId } = yield* customerWithPart();
-    const other = yield* customerWithPart();
-    const site = yield* fixtures.referenceCode("location", zz("L"), { customerCode });
-    const otherSite = yield* fixtures.referenceCode("location", zz("L"), {
-      customerCode: other.customerCode,
-    });
-    yield* rpc.adjustStock({ partId, quantityDelta: 10, reasonText: "found" });
-    yield* rpc.adjustStock({ partId: other.partId, quantityDelta: 10, reasonText: "found" });
+    const { customerCode, partId } = yield* newItem();
+    const other = yield* newItem();
+    const site = yield* location(customerCode);
+    const otherSite = yield* location(other.customerCode);
+    yield* found(partId, 10);
+    const theirs = yield* found(other.partId, 10);
 
-    const fail = (lines: Parameters<typeof rpc.transferCustomerLocationStock>[0]["lines"]) =>
-      rpc.transferCustomerLocationStock({ customerCode, lines }).pipe(Effect.flip);
+    const transfer = (lines: Parameters<typeof rpc.transferCustomerLocationStock>[0]["lines"]) =>
+      rpc.transferCustomerLocationStock({ customerCode, lines });
     const move = { partId, fromLocationCode: "WHSE", toLocationCode: site, quantity: 4 };
 
-    expect(yield* fail([{ ...move, toLocationCode: otherSite }])).toMatchObject({
-      _tag: "ValidationFailed",
-    });
-    expect(yield* fail([{ ...move, partId: other.partId }])).toMatchObject({
-      _tag: "ValidationFailed",
-    });
-    expect(yield* fail([{ ...move, toLocationCode: "WHSE" }])).toMatchObject({
-      _tag: "ValidationFailed",
-    });
-    expect(yield* fail([{ ...move, toLocationCode: "ZZNOWHERE" }])).toMatchObject({
-      _tag: "UnknownReference",
-    });
+    yield* transfer([{ ...move, toLocationCode: otherSite }]).pipe(refusedAs("ValidationFailed"));
+    yield* transfer([{ ...move, partId: other.partId }]).pipe(refusedAs("ValidationFailed"));
+    yield* transfer([{ ...move, toLocationCode: "WHSE" }]).pipe(refusedAs("ValidationFailed"));
+    yield* transfer([{ ...move, toLocationCode: "ZZNOWHERE" }]).pipe(refusedAs("UnknownReference"));
     // The first line fits, the second asks for more than there is: neither moves.
-    expect(yield* fail([move, { ...move, quantity: 7 }])).toMatchObject({
-      _tag: "InsufficientStock",
-    });
+    yield* transfer([move, { ...move, quantity: 7 }]).pipe(refusedAs("InsufficientStock"));
     expect(physicalAt(yield* rpc.customerLocationStock({ customerCode }))).toEqual({ WHSE: 10 });
     yield* rpc
       .transferCustomerLocationStock({ customerCode: "ZZNOBODY", lines: [move] })
       .pipe(refusedAs("NotFound"));
 
     // Transfer Spec Stock cannot put another customer's part at a customer location.
-    const [pallet] = yield* rpc.listPallets({ partId: other.partId });
-    const { partId: sibling } = yield* Effect.gen(function* () {
-      const { specVersionId } = yield* fixtures.spec(other.customerCode);
-      return { partId: yield* fixtures.finishedPart(specVersionId, other.customerCode) };
-    });
+    const sibling = yield* newItem({ customerCode: other.customerCode });
     yield* rpc
       .transferStock({
-        palletId: pallet!.id,
+        palletId: theirs.id,
         quantity: 1,
-        toPartId: sibling,
+        toPartId: sibling.partId,
         locationCode: site,
       })
       .pipe(refusedAs("ValidationFailed"));
   });
 
   it("moves whole pallets: count and job stay, and a customer's bay takes only theirs", function* () {
-    const { customerCode, partId } = yield* customerWithPart();
-    const other = yield* customerWithPart();
-    const bay = yield* fixtures.referenceCode("location", zz("L"));
-    const site = yield* fixtures.referenceCode("location", zz("L"), { customerCode });
-    const pallet = yield* rpc.adjustStock({ partId, quantityDelta: 10, reasonText: "found" });
-    const held = yield* rpc.adjustStock({ partId, quantityDelta: 6, reasonText: "found" });
-    const theirs = yield* rpc.adjustStock({
-      partId: other.partId,
-      quantityDelta: 5,
-      reasonText: "found",
-    });
-    const woNo = yield* worksOrder(partId);
+    const { customerCode, partId } = yield* newItem();
+    const other = yield* newItem();
+    const bay = yield* location();
+    const site = yield* location(customerCode);
+    const pallet = yield* found(partId, 10);
+    const held = yield* found(partId, 6);
+    const theirs = yield* found(other.partId, 5);
+    const woNo = yield* jobWithoutSteps(partId);
     yield* rpc.allocatePallet({ palletId: held.id, worksOrderNo: woNo });
 
     yield* rpc.movePallet({ palletId: pallet.id, locationCode: bay });
@@ -240,16 +191,14 @@ suite("customer location stock", (it) => {
   });
 
   it("moves several pallets at once, and tells the second mover where one has gone", function* () {
-    const { partId } = yield* customerWithPart();
+    const { partId } = yield* newItem();
     const stem = zz("L").slice(0, 8);
     const [dock, rack, yard] = [
       yield* fixtures.referenceCode("location", `${stem}-D`),
       yield* fixtures.referenceCode("location", `${stem}-R`),
       yield* fixtures.referenceCode("location", `${stem}-Y`),
     ];
-    const pallets = [5, 6, 7].map((quantityDelta) =>
-      rpc.adjustStock({ partId, quantityDelta, reasonText: "found", locationCode: dock }),
-    );
+    const pallets = [5, 6, 7].map((quantity) => found(partId, quantity, { locationCode: dock }));
     const ids = (yield* Effect.all(pallets)).map((p) => p.id);
     const move = (moved: ReadonlyArray<number>, from: string, to: string) =>
       rpc.movePallets({ moves: moved.map((palletId) => ({ palletId, from, to })) });
@@ -297,18 +246,13 @@ suite("customer location stock", (it) => {
   });
 
   it("pages the location reports with no cap, every row once and in order", function* () {
-    const { customerCode, partId } = yield* customerWithPart();
+    const { customerCode, partId } = yield* newItem();
     // Three bins of the one part, their codes in the order made.
     const stem = zz("L").slice(0, 9);
     const bins = [`${stem}1`, `${stem}2`, `${stem}3`] as const;
     for (const [i, bin] of bins.entries()) {
       yield* fixtures.referenceCode("location", bin);
-      yield* rpc.adjustStock({
-        partId,
-        quantityDelta: 10 + i,
-        reasonText: "found",
-        locationCode: bin,
-      });
+      yield* found(partId, 10 + i, { locationCode: bin });
     }
 
     // By part (Location Stock): pages of two, the last one short.
@@ -316,10 +260,10 @@ suite("customer location stock", (it) => {
       rpc.pageLocationStock({ partId, limit: 2, ...(after ? { after } : {}) }),
     );
     expect(byPart.sizes).toEqual([2, 1]);
-    expect(byPart.rows.map((l) => [l.locationCode, l.physical])).toEqual([
-      [bins[0], 10],
-      [bins[1], 11],
-      [bins[2], 12],
+    expect(byPart.rows).toMatchObject([
+      { locationCode: bins[0], physical: 10 },
+      { locationCode: bins[1], physical: 11 },
+      { locationCode: bins[2], physical: 12 },
     ]);
     // The pages together are the list itself.
     expect(byPart.rows).toEqual(yield* rpc.locationStock({ partId }));
@@ -329,10 +273,10 @@ suite("customer location stock", (it) => {
       rpc.pageLocatedStock({ customerCode, limit: 2, ...(after ? { after } : {}) }),
     );
     expect(byBin.sizes).toEqual([2, 1]);
-    expect(byBin.rows.map((l) => [l.locationCode, l.partId, l.physical])).toEqual([
-      [bins[0], partId, 10],
-      [bins[1], partId, 11],
-      [bins[2], partId, 12],
+    expect(byBin.rows).toMatchObject([
+      { locationCode: bins[0], partId, physical: 10 },
+      { locationCode: bins[1], partId, physical: 11 },
+      { locationCode: bins[2], partId, physical: 12 },
     ]);
     expect((yield* rpc.pageLocatedStock({ customerCode, stockClass: "material" })).rows).toEqual(
       [],
@@ -366,20 +310,11 @@ suite("customer location stock", (it) => {
   });
 
   it("leaves stock at a customer location out of despatch picking", function* () {
-    const { customerCode, partId } = yield* customerWithPart();
-    const site = yield* fixtures.referenceCode("location", zz("L"), { customerCode });
-    const [order] = yield* sql<{ orderNo: number }>`
-      INSERT INTO sales_orders (order_no, customer_code, customer_po)
-      VALUES (next_number('sales_order'), ${customerCode}, 'PO-ZZ1')
-      RETURNING order_no AS "orderNo"
-    `;
-    yield* sql`
-      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                     price_unit_code, cost_price, due_on)
-      VALUES (${order!.orderNo}, 1, ${partId}, 'sales_only', 100, 1, 'EAC', 0.5, current_date)
-    `;
-    yield* rpc.adjustStock({ partId, quantityDelta: 30, reasonText: "found" });
-    yield* rpc.adjustStock({ partId, quantityDelta: 40, reasonText: "found" });
+    const { customerCode, partId } = yield* newItem();
+    const site = yield* location(customerCode);
+    yield* salesOrder(customerCode, [{ partId, orderType: "sales_only" }]);
+    yield* found(partId, 30);
+    yield* found(partId, 40);
     yield* rpc.transferCustomerLocationStock({
       customerCode,
       lines: [{ partId, fromLocationCode: "WHSE", toLocationCode: site, quantity: 40 }],
@@ -390,28 +325,20 @@ suite("customer location stock", (it) => {
   });
 
   it.rolledBack("plans no delivery from stock already at the customer", function* () {
-    const { customerCode, partId } = yield* customerWithPart();
-    const site = yield* fixtures.referenceCode("location", zz("L"), { customerCode });
-    const due = "2090-01-05" as IsoDate;
-    yield* sql`INSERT INTO sales_orders (order_no, customer_code)
-                     VALUES (next_number('sales_order'), ${customerCode})`;
-    const [line] = yield* sql<{ id: number }>`
-      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                     price_unit_code, due_on)
-      SELECT order_no, 1, ${partId}, 'sales_and_works', 50, 1, 'EAC', ${due}::date
-      FROM sales_orders WHERE customer_code = ${customerCode}
-      RETURNING id
-    `;
+    const { customerCode, partId } = yield* newItem();
+    const site = yield* location(customerCode);
+    const due = day("2090-01-05");
+    const { lineId } = yield* salesOrder(customerCode, [{ partId, quantity: 50, dueOn: due }]);
     const truckCode = zz("T");
     yield* sql`INSERT INTO trucks (code, name, floor_spots, max_weight_lb)
-                     VALUES (${truckCode}, 'ZZ Truck', 12, 20000)`;
+VALUES (${truckCode}, 'ZZ Truck', 12, 20000)`;
     const { tripNo } = yield* rpc.createTrip({ tripDate: due, truckCode });
-    yield* rpc.planOrderLines({ tripNo, salesOrderLineIds: [line!.id] });
-    yield* rpc.adjustStock({ partId, quantityDelta: 50, reasonText: "found" });
+    yield* rpc.planOrderLines({ tripNo, salesOrderLineIds: [lineId] });
+    yield* found(partId, 50);
 
     const figures = Effect.gen(function* () {
       const rows = yield* rpc.deliverySchedule({ from: due, to: due });
-      const row = rows.find((r) => r.salesOrderLineId === line!.id)!;
+      const row = rows.find((r) => r.salesOrderLineId === lineId)!;
       const { stages } = yield* rpc.ordersByStage({ customerCode });
       const sheet = yield* rpc.getTripSheet({ tripNo });
       return {

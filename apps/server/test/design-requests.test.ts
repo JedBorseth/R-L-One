@@ -93,15 +93,12 @@ suite("design requests", (it) => {
   });
 
   it("refuse an item or a customer that is not on file", function* () {
-    const refused = yield* Effect.all([
-      rpc.createDesignRequest({ title: "ZZ tray", itemNo: "ZZNONE1" }).pipe(Effect.flip),
-      rpc.createDesignRequest({ title: "ZZ tray", customerCode: "ZZNONE" }).pipe(Effect.flip),
-      rpc.createDesignRequest({ title: "  " }).pipe(Effect.flip),
-    ]);
-    expect(refused.map((e) => e._tag)).toEqual([
-      "ValidationFailed",
-      "UnknownReference",
-      "ValidationFailed",
-    ]);
+    yield* rpc
+      .createDesignRequest({ title: "ZZ tray", itemNo: "ZZNONE1" })
+      .pipe(refusedAs("ValidationFailed"));
+    yield* rpc
+      .createDesignRequest({ title: "ZZ tray", customerCode: "ZZNONE" })
+      .pipe(refusedAs("UnknownReference"));
+    yield* rpc.createDesignRequest({ title: "  " }).pipe(refusedAs("ValidationFailed"));
   });
 });

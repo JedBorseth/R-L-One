@@ -1,188 +1,166 @@
 import { expect } from "@effect/vitest";
-import { type IsoDate, summariseOrdersDue } from "@rl-one/domain";
+import { summariseOrdersDue } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { callOff, newItem, salesOrder } from "./records.ts";
+import { asRoles, day, fixtures, refusedAs, rpc, suite, update, zz } from "./support.ts";
 
-/** An open sales order for `customerCode` dated `orderDate`; returns its number. */
-const salesOrder = (customerCode: string, orderDate: string) =>
+/** An open order of that day with these lines, each of 1,000 at 2.00 unless it says otherwise. */
+const orderOf = (
+  customerCode: string,
+  orderDate: string,
+  lines: Parameters<typeof salesOrder>[1],
+  more: object = {},
+) =>
+  salesOrder(
+    customerCode,
+    lines.map((line) => ({ quantity: 1000, price: 2, ...line })),
+    { orderDate, customerPo: "ZZPO1", ...more },
+  );
+
+/** A customer of this code and name, and an item of theirs over `machines`. */
+const itemOf = (code: string, name: string, machines: ReadonlyArray<string> = []) =>
   Effect.gen(function* () {
-    const rows = yield* sql<{ orderNo: number }>`
-      INSERT INTO sales_orders (order_no, customer_code, order_date, customer_po)
-      VALUES (next_number('sales_order'), ${customerCode}, ${orderDate}::date, 'ZZPO1')
-      RETURNING order_no AS "orderNo"
-    `;
-    return rows[0]!.orderNo;
+    yield* fixtures.customer(code, { name });
+    return yield* newItem({ customerCode: code, machines });
   });
 
-/** A line of `orderNo` for `partId`: 1,000 at 2.00 each, `despatched` already gone. */
-const orderLine = (
-  orderNo: number,
-  lineNo: number,
-  partId: number,
-  dueOn: string,
-  despatched = 0,
-  orderType = "sales_and_works",
+/** A sundry PO for one thing. */
+const sundryPo = (
+  supplierCode: string,
+  orderDate: string,
+  { dueOn, ...line }: { description: string; quantity: number; price: number; dueOn: string },
+  more: { currencyCode?: string; exchangeRate?: number } = {},
 ) =>
-  Effect.gen(function* () {
-    const rows = yield* sql<{ id: number }>`
-      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                     price_unit_code, due_on, despatched_qty)
-      VALUES (${orderNo}, ${lineNo}, ${partId}, ${orderType}, 1000, 2, 'EAC',
-              ${dueOn}::date, ${despatched})
-      RETURNING id
-    `;
-    return rows[0]!.id;
+  rpc.createPurchaseOrder({
+    type: "sundry",
+    supplierCode,
+    orderDate: day(orderDate),
+    lines: [{ ...line, dueOn: day(dueOn) }],
+    ...more,
   });
 
 suite("order reports", (it) => {
   it("lists outstanding order lines by customer range, with free stock and routing", function* () {
     // Three customers next to each other in code order; the range takes the first two.
     const stem = zz("R").slice(0, 9);
-    const [a, b, c] = ["A", "B", "C"].map((x) => `${stem}${x}`);
-    yield* fixtures.customer(a!, { name: "ZZ Alpha Boxes" });
-    yield* fixtures.customer(b!, { name: "ZZ Beta Boxes" });
-    yield* fixtures.customer(c!, { name: "ZZ Gamma Boxes" });
+    const [a, b, c] = [`${stem}A`, `${stem}B`, `${stem}C`];
     const machine = yield* fixtures.machine();
-    const { specVersionId, specNo } = yield* fixtures.spec(a!, { machines: [machine] });
-    const partA = yield* fixtures.finishedPart(specVersionId, a!);
-    const specB = yield* fixtures.spec(b!);
-    const partB = yield* fixtures.finishedPart(specB.specVersionId, b!);
-    const specC = yield* fixtures.spec(c!);
-    const partC = yield* fixtures.finishedPart(specC.specVersionId, c!);
+    const { partId, specNo } = yield* itemOf(a, "ZZ Alpha Boxes", [machine]);
+    const { partId: partB } = yield* itemOf(b, "ZZ Beta Boxes");
+    const { partId: partC } = yield* itemOf(c, "ZZ Gamma Boxes");
 
     // 300 of part A made on a stock job is free stock.
-    const stockJob = yield* rpc.createStockWorksOrder({
-      partId: partA,
-      quantity: 300,
-      dueOn: "2033-03-01" as IsoDate,
-    });
-    yield* rpc.bookToStock({ woNo: stockJob.woNo, quantity: 300 });
+    const stockJob = { partId, quantity: 300, dueOn: day("2033-03-01") };
+    const { woNo } = yield* rpc.createStockWorksOrder(stockJob);
+    yield* rpc.bookToStock({ woNo, quantity: 300 });
 
     // Order A1 (ordered later, due earlier), order B1 (part despatched), order C1.
-    const orderA = yield* salesOrder(a!, "2033-02-10");
-    const lineA = yield* orderLine(orderA, 1, partA, "2033-04-01");
-    const woA = orderA * 100 + 1;
-    yield* sql`
-      INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
-      VALUES (${woA}, ${lineA}, ${partA}, 1000, '2033-04-01')
-    `;
-    yield* sql`
-      INSERT INTO job_operations (wo_no, seq, machine_code, planned_on)
-      VALUES (${woA}, 10, ${machine}, '2033-03-20'), (${woA}, 20, ${machine}, NULL)
-    `;
-    const orderB = yield* salesOrder(b!, "2033-02-01");
-    yield* orderLine(orderB, 1, partB, "2033-05-01", 400);
-    // A complete line is not outstanding.
-    yield* orderLine(orderB, 2, partB, "2033-05-01", 1000);
-    // Goods made without invoicing are still to ship, and are worth nothing when they do.
-    yield* orderLine(orderB, 3, partB, "2033-05-02", 0, "works_only");
-    const orderC = yield* salesOrder(c!, "2033-01-15");
-    yield* orderLine(orderC, 1, partC, "2033-03-15");
-
-    const range = { customerFrom: a!, customerTo: b! };
-    const byDue = yield* rpc.outstandingOrdersReport({ ...range, includeRouting: true });
-    expect(byDue.map((l) => [l.orderNo, l.lineNo])).toEqual([
-      [orderA, 1],
-      [orderB, 1],
-      [orderB, 3],
+    const { orderNo: orderA, woNo: woA } = yield* orderOf(a, "2033-02-10", [
+      { partId, dueOn: "2033-04-01", job: [machine, machine] },
     ]);
-    expect(byDue[2]).toMatchObject({ outstandingQty: 1000, outstandingValue: 0 });
-    expect(byDue[0]).toMatchObject({
-      customerCode: a,
-      customerName: "ZZ Alpha Boxes",
-      customerPo: "ZZPO1",
-      specNo,
-      outstandingQty: 1000,
-      price: 2,
-      outstandingValue: 2000,
-      freeStock: 300,
-      worksOrderNo: woA,
-      routing: [
-        { seq: 10, machineCode: machine, plannedOn: "2033-03-20", complete: false },
-        { seq: 20, machineCode: machine, plannedOn: null, complete: false },
-      ],
-    });
-    expect(byDue[1]).toMatchObject({
-      customerName: "ZZ Beta Boxes",
-      despatchedQty: 400,
-      outstandingQty: 600,
-      outstandingValue: 1200,
-      freeStock: 0,
-      routing: [],
-    });
+    yield* update("job_operations", { woNo: woA, seq: 20 }, { plannedOn: "2033-03-20" });
+    const { orderNo: orderB } = yield* orderOf(b, "2033-02-01", [
+      { partId: partB, dueOn: "2033-05-01", despatchedQty: 400 },
+      // A complete line is not outstanding.
+      { partId: partB, dueOn: "2033-05-01", despatchedQty: 1000 },
+      // Goods made without invoicing are still to ship, and are worth nothing when they do.
+      { partId: partB, dueOn: "2033-05-02", orderType: "works_only" },
+    ]);
+    const { orderNo: orderC } = yield* orderOf(c, "2033-01-15", [
+      { partId: partC, dueOn: "2033-03-15" },
+    ]);
+
+    const range = { customerFrom: a, customerTo: b };
+    const byDue = yield* rpc.outstandingOrdersReport({ ...range, includeRouting: true });
+    expect(byDue).toMatchObject([
+      {
+        orderNo: orderA,
+        lineNo: 1,
+        customerCode: a,
+        customerName: "ZZ Alpha Boxes",
+        customerPo: "ZZPO1",
+        specNo,
+        outstandingQty: 1000,
+        price: 2,
+        outstandingValue: 2000,
+        freeStock: 300,
+        worksOrderNo: woA,
+        routing: [
+          { seq: 20, machineCode: machine, plannedOn: "2033-03-20", complete: false },
+          { seq: 30, machineCode: machine, plannedOn: null, complete: false },
+        ],
+      },
+      {
+        orderNo: orderB,
+        lineNo: 1,
+        customerName: "ZZ Beta Boxes",
+        despatchedQty: 400,
+        outstandingQty: 600,
+        outstandingValue: 1200,
+        freeStock: 0,
+        routing: [],
+      },
+      { orderNo: orderB, lineNo: 3, outstandingQty: 1000, outstandingValue: 0 },
+    ]);
 
     const byOrdered = yield* rpc.outstandingOrdersReport({ ...range, sortBy: "ordered" });
     expect(byOrdered.map((l) => l.orderNo)).toEqual([orderB, orderB, orderA]);
     // Routing comes only when asked.
     expect(byOrdered.every((l) => l.routing.length === 0)).toBe(true);
 
-    const partDespatched = yield* rpc.outstandingOrdersReport({
-      ...range,
-      partDespatchedOnly: true,
-    });
-    expect(partDespatched.map((l) => l.orderNo)).toEqual([orderB]);
+    const partDespatched = { ...range, partDespatchedOnly: true };
+    expect(yield* rpc.outstandingOrdersReport(partDespatched)).toMatchObject([{ orderNo: orderB }]);
 
-    const dueRange = yield* rpc.outstandingOrdersReport({
-      customerFrom: a!,
-      customerTo: c!,
-      dueFrom: "2033-03-01" as IsoDate,
-      dueTo: "2033-04-30" as IsoDate,
-    });
-    expect(dueRange.map((l) => l.orderNo)).toEqual([orderC, orderA]);
+    const due = { dueFrom: day("2033-03-01"), dueTo: day("2033-04-30") };
+    expect(
+      yield* rpc.outstandingOrdersReport({ customerFrom: a, customerTo: c, ...due }),
+    ).toMatchObject([{ orderNo: orderC }, { orderNo: orderA }]);
 
     // Staff without prices.view see quantities, not values.
     const [hidden] = yield* rpc
-      .outstandingOrdersReport({ customerFrom: a!, customerTo: a! })
+      .outstandingOrdersReport({ customerFrom: a, customerTo: a })
       .pipe(asRoles(["production"]));
     expect(hidden).toMatchObject({ price: null, outstandingValue: null, outstandingQty: 1000 });
 
     yield* rpc
-      .outstandingOrdersReport({ customerFrom: b!, customerTo: a! })
+      .outstandingOrdersReport({ customerFrom: b, customerTo: a })
       .pipe(refusedAs("ValidationFailed"));
   });
 
   it("dates a line in call-offs by its next release still to ship", function* () {
-    const customerCode = yield* fixtures.customer(zz("C"));
-    const { specVersionId } = yield* fixtures.spec(customerCode);
-    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-    const plain = yield* salesOrder(customerCode, "2033-02-01");
-    yield* orderLine(plain, 1, partId, "2033-05-10");
+    const { customerCode, partId } = yield* newItem();
+    const order = (dueOn: string) => orderOf(customerCode, "2033-02-01", [{ partId, dueOn }]);
+    const plain = yield* order("2033-05-10");
     // Entered for March; its releases are for June and July.
-    const calledOff = yield* salesOrder(customerCode, "2033-02-01");
-    const lineId = yield* orderLine(calledOff, 1, partId, "2033-03-01");
-    yield* sql`
-      INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
-      VALUES (${lineId}, 1, '2033-06-01', 400), (${lineId}, 2, '2033-07-01', 300)
-    `;
+    const calledOff = yield* order("2033-03-01");
+    yield* callOff(calledOff.lineId, 1, "2033-06-01", 400);
+    yield* callOff(calledOff.lineId, 2, "2033-07-01", 300);
     const mine = { customerFrom: customerCode, customerTo: customerCode };
     expect(yield* rpc.outstandingOrdersReport({ ...mine, sortBy: "due" })).toMatchObject([
-      { orderNo: plain, dueOn: "2033-05-10" },
-      { orderNo: calledOff, dueOn: "2033-06-01" },
+      { orderNo: plain.orderNo, dueOn: "2033-05-10" },
+      { orderNo: calledOff.orderNo, dueOn: "2033-06-01" },
     ]);
-    const march = yield* rpc.outstandingOrdersReport({ ...mine, dueTo: "2033-03-31" as IsoDate });
-    expect(march).toEqual([]);
+    const march = { ...mine, dueTo: day("2033-03-31") };
+    expect(yield* rpc.outstandingOrdersReport(march)).toEqual([]);
   });
 
   it("counts US dollar orders in Canadian dollars at their own rate", function* () {
-    const customerCode = yield* fixtures.customer(zz("C"));
-    const { specVersionId } = yield* fixtures.spec(customerCode);
-    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-    const cad = yield* salesOrder(customerCode, "2033-02-01");
-    const usd = yield* salesOrder(customerCode, "2033-02-01");
-    yield* sql`UPDATE sales_orders SET currency_code = 'USD', exchange_rate = 1.25
-                 WHERE order_no = ${usd}`;
+    const { customerCode, partId } = yield* newItem();
     // 1,000 at 2.00, C$2,000 and US$2,000, with 400 of each gone.
-    for (const orderNo of [cad, usd]) yield* orderLine(orderNo, 1, partId, "2033-03-01", 400);
+    const lines = [{ partId, dueOn: "2033-03-01", despatchedQty: 400 }];
+    const { orderNo: cad } = yield* orderOf(customerCode, "2033-02-01", lines);
+    const dollars = { currencyCode: "USD", exchangeRate: 1.25 };
+    const { orderNo: usd } = yield* orderOf(customerCode, "2033-02-01", lines, dollars);
 
     const outstanding = yield* rpc.outstandingOrdersReport({
       customerFrom: customerCode,
       customerTo: customerCode,
     });
-    expect(outstanding.map((l) => [l.orderNo, l.price, l.outstandingValue])).toEqual([
-      [cad, 2, 1200],
-      [usd, 2, 1500],
+    expect(outstanding).toMatchObject([
+      { orderNo: cad, price: 2, outstandingValue: 1200 },
+      { orderNo: usd, price: 2, outstandingValue: 1500 },
     ]);
-    const due = yield* rpc.ordersDueAnalysis({ asOf: "2033-02-15" as IsoDate, customerCode });
+    const due = yield* rpc.ordersDueAnalysis({ asOf: day("2033-02-15"), customerCode });
     expect(due.rows).toMatchObject([
       { orderNo: cad, value: 1200 },
       { orderNo: usd, value: 1500 },
@@ -191,29 +169,22 @@ suite("order reports", (it) => {
 
   it("keeps the PO order book's acknowledgements, expected and received values", function* () {
     const supplierCode = yield* fixtures.supplier();
-    const customerCode = yield* fixtures.customer(zz("C"), { name: "ZZ Order Book" });
-    const { specVersionId, specNo } = yield* fixtures.spec(customerCode, { boughtIn: true });
-    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-    const orderNo = yield* salesOrder(customerCode, "2033-05-01");
-    const rows = yield* sql<{ id: number }>`
-      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
-      VALUES (${orderNo}, 1, ${partId}, 'bought_in', 500, 2, '2033-06-01')
-      RETURNING id
-    `;
-    const salesOrderLineId = rows[0]!.id;
+    const { customerCode, specNo, partId } = yield* newItem({
+      customer: { name: "ZZ Order Book" },
+      boughtIn: true,
+    });
+    const { lineId: salesOrderLineId } = yield* orderOf(customerCode, "2033-05-01", [
+      { partId, orderType: "bought_in", quantity: 500, dueOn: "2033-06-01" },
+    ]);
 
     const backToBack = yield* rpc.createPurchaseOrder({
       type: "back_to_back",
       supplierCode,
-      orderDate: "2033-05-02" as IsoDate,
-      lines: [{ salesOrderLineId, quantity: 500, price: 1.2, dueOn: "2033-05-20" as IsoDate }],
+      orderDate: day("2033-05-02"),
+      lines: [{ salesOrderLineId, quantity: 500, price: 1.2, dueOn: day("2033-05-20") }],
     });
-    const sundry = yield* rpc.createPurchaseOrder({
-      type: "sundry",
-      supplierCode,
-      orderDate: "2033-05-01" as IsoDate,
-      lines: [{ description: "Tape", quantity: 10, price: 4, dueOn: "2033-05-25" as IsoDate }],
-    });
+    const tape = { description: "Tape", quantity: 10, price: 4, dueOn: "2033-05-25" };
+    const sundry = yield* sundryPo(supplierCode, "2033-05-01", tape);
     const b2bLine = backToBack.lines[0]!;
     const sundryLine = sundry.lines[0]!;
 
@@ -231,37 +202,30 @@ suite("order reports", (it) => {
     expect(plain).toMatchObject({ customerCode: null, specNo: null });
 
     // Sorting: by due date the back-to-back line is first, by order date the sundry one.
-    const byDue = yield* rpc.listPurchaseOrderLines({ supplierCode });
-    expect(byDue.map((l) => l.id)).toEqual([b2bLine.id, sundryLine.id]);
-    const byOrdered = yield* rpc.listPurchaseOrderLines({ supplierCode, sortBy: "ordered" });
-    expect(byOrdered.map((l) => l.id)).toEqual([sundryLine.id, b2bLine.id]);
+    const list = (more: { sortBy?: "ordered"; unacknowledgedOnly?: boolean } = {}) =>
+      Effect.map(rpc.listPurchaseOrderLines({ supplierCode, ...more }), (lines) =>
+        lines.map((l) => l.id),
+      );
+    expect(yield* list()).toEqual([b2bLine.id, sundryLine.id]);
+    expect(yield* list({ sortBy: "ordered" })).toEqual([sundryLine.id, b2bLine.id]);
 
     // Acknowledge one line: the unacknowledged filter leaves the other.
-    const acked = yield* rpc.setPurchaseOrderLineAcknowledged({
-      id: b2bLine.id,
-      acknowledged: true,
-    });
+    const acknowledge = (acknowledged: boolean) =>
+      rpc.setPurchaseOrderLineAcknowledged({ id: b2bLine.id, acknowledged });
+    const acked = yield* acknowledge(true);
     expect(acked.acknowledgedAt).not.toBeNull();
     expect(acked.acknowledgedBy).toBe("ZZ Test");
-    const unacked = yield* rpc.listPurchaseOrderLines({ supplierCode, unacknowledgedOnly: true });
-    expect(unacked.map((l) => l.id)).toEqual([sundryLine.id]);
-    const cleared = yield* rpc.setPurchaseOrderLineAcknowledged({
-      id: b2bLine.id,
-      acknowledged: false,
+    expect(yield* list({ unacknowledgedOnly: true })).toEqual([sundryLine.id]);
+    expect(yield* acknowledge(false)).toMatchObject({
+      acknowledgedAt: null,
+      acknowledgedBy: null,
     });
-    expect(cleared).toMatchObject({ acknowledgedAt: null, acknowledgedBy: null });
 
     // Expected value: set, then cleared back to the line's own value.
-    const expected = yield* rpc.setPurchaseOrderLineExpectedValue({
-      id: sundryLine.id,
-      expectedValue: 42.5,
-    });
-    expect(expected).toMatchObject({ expectedValue: 42.5, value: 40 });
-    const reset = yield* rpc.setPurchaseOrderLineExpectedValue({
-      id: sundryLine.id,
-      expectedValue: null,
-    });
-    expect(reset.expectedValue).toBeNull();
+    const setExpected = (expectedValue: number | null) =>
+      rpc.setPurchaseOrderLineExpectedValue({ id: sundryLine.id, expectedValue });
+    expect(yield* setExpected(42.5)).toMatchObject({ expectedValue: 42.5, value: 40 });
+    expect((yield* setExpected(null)).expectedValue).toBeNull();
 
     // Received value follows what came in at the line's price.
     yield* rpc.receiveGoods({
@@ -276,9 +240,10 @@ suite("order reports", (it) => {
       .listPurchaseOrderLines({ poNo: backToBack.poNo })
       .pipe(asRoles(["readonly"]));
     expect(blank).toMatchObject({ value: null, expectedValue: null, receivedValue: null });
-    yield* rpc
-      .setPurchaseOrderLineAcknowledged({ id: b2bLine.id, acknowledged: true })
-      .pipe(asRoles(["readonly"]), refusedAs("Forbidden", { permission: "purchasing.edit" }));
+    yield* acknowledge(true).pipe(
+      asRoles(["readonly"]),
+      refusedAs("Forbidden", { permission: "purchasing.edit" }),
+    );
     yield* rpc
       .setPurchaseOrderLineAcknowledged({ id: 2_000_000_000, acknowledged: true })
       .pipe(refusedAs("NotFound"));
@@ -286,61 +251,41 @@ suite("order reports", (it) => {
 
   it("reports purchase order lines over an order or due date range", function* () {
     const supplierCode = yield* fixtures.supplier();
-    const early = yield* rpc.createPurchaseOrder({
-      type: "sundry",
-      supplierCode,
-      orderDate: "2034-01-05" as IsoDate,
-      lines: [{ description: "Glue", quantity: 5, price: 10, dueOn: "2034-02-20" as IsoDate }],
-    });
-    const late = yield* rpc.createPurchaseOrder({
-      type: "sundry",
-      supplierCode,
-      orderDate: "2034-01-20" as IsoDate,
-      currencyCode: "USD",
-      exchangeRate: 1.5,
-      lines: [{ description: "Ink", quantity: 2, price: 30, dueOn: "2034-02-01" as IsoDate }],
-    });
+    const glue = { description: "Glue", quantity: 5, price: 10, dueOn: "2034-02-20" };
+    const early = yield* sundryPo(supplierCode, "2034-01-05", glue);
+    const ink = { description: "Ink", quantity: 2, price: 30, dueOn: "2034-02-01" };
+    const dollars = { currencyCode: "USD", exchangeRate: 1.5 };
+    const late = yield* sundryPo(supplierCode, "2034-01-20", ink, dollars);
     yield* rpc.completePurchaseOrderLine({ id: early.lines[0]!.id });
 
     // A cancelled line is no money spent: neither in the range nor in the total.
-    const dropped = yield* rpc.createPurchaseOrder({
-      type: "sundry",
-      supplierCode,
-      orderDate: "2034-01-10" as IsoDate,
-      lines: [{ description: "Tape", quantity: 1, price: 999, dueOn: "2034-02-10" as IsoDate }],
-    });
+    const tape = { description: "Tape", quantity: 1, price: 999, dueOn: "2034-02-10" };
+    const dropped = yield* sundryPo(supplierCode, "2034-01-10", tape);
     yield* rpc.cancelPurchaseOrder({ poNo: dropped.poNo });
 
     const placed = yield* rpc.purchaseOrderReport({
       dateBasis: "ordered",
-      from: "2034-01-01" as IsoDate,
-      to: "2034-01-31" as IsoDate,
+      from: day("2034-01-01"),
+      to: day("2034-01-31"),
       supplierCode,
     });
-    expect(placed.map((l) => l.poNo)).toEqual([early.poNo, late.poNo]);
-    expect(placed.map((l) => [l.currencyCode, l.value, l.localValue])).toEqual([
-      ["CAD", 50, null],
-      ["USD", 60, 90],
+    expect(placed).toMatchObject([
+      { poNo: early.poNo, currencyCode: "CAD", value: 50, localValue: null },
+      { poNo: late.poNo, currencyCode: "USD", value: 60, localValue: 90 },
     ]);
 
-    const outstanding = yield* rpc.purchaseOrderReport({
-      dateBasis: "due",
-      supplierCode,
-      outstandingOnly: true,
-    });
-    expect(outstanding.map((l) => l.poNo)).toEqual([late.poNo]);
+    const outstanding = { dateBasis: "due", supplierCode, outstandingOnly: true } as const;
+    expect(yield* rpc.purchaseOrderReport(outstanding)).toMatchObject([{ poNo: late.poNo }]);
 
     const byDue = yield* rpc.purchaseOrderReport({
       dateBasis: "due",
-      from: "2034-02-01" as IsoDate,
-      to: "2034-02-28" as IsoDate,
+      from: day("2034-02-01"),
+      to: day("2034-02-28"),
       supplierCode,
     });
-    expect(byDue.map((l) => l.poNo)).toEqual([late.poNo, early.poNo]);
+    expect(byDue).toMatchObject([{ poNo: late.poNo }, { poNo: early.poNo }]);
 
-    const [blank] = yield* rpc
-      .purchaseOrderReport({ dateBasis: "due", supplierCode, outstandingOnly: true })
-      .pipe(asRoles(["readonly"]));
+    const [blank] = yield* rpc.purchaseOrderReport(outstanding).pipe(asRoles(["readonly"]));
     expect(blank).toMatchObject({ value: null, receivedValue: null, quantity: 2 });
 
     // The shop floor sees no purchasing.
@@ -351,52 +296,37 @@ suite("order reports", (it) => {
     yield* rpc
       .purchaseOrderReport({ dateBasis: "ordered", supplierCode })
       .pipe(refusedAs("ValidationFailed"));
+    const tooLong = { from: day("2033-01-01"), to: day("2034-06-30") };
     yield* rpc
-      .purchaseOrderReport({
-        dateBasis: "ordered",
-        from: "2033-01-01" as IsoDate,
-        to: "2034-06-30" as IsoDate,
-      })
+      .purchaseOrderReport({ dateBasis: "ordered", ...tooLong })
       .pipe(refusedAs("ValidationFailed"));
   });
 
   it("analyses orders due by week, customer, part and machine (SOPe016)", function* () {
     const a = zz("DA");
     const b = zz("DB");
-    yield* fixtures.customer(a, { name: "ZZ Due Alpha" });
-    yield* fixtures.customer(b, { name: "ZZ Due Beta" });
     const machine = yield* fixtures.machine();
-    const specA = yield* fixtures.spec(a, { machines: [machine] });
-    const partA = yield* fixtures.finishedPart(specA.specVersionId, a);
-    const specB = yield* fixtures.spec(b);
-    const partB = yield* fixtures.finishedPart(specB.specVersionId, b);
+    const { partId } = yield* itemOf(a, "ZZ Due Alpha", [machine]);
+    const { partId: partB } = yield* itemOf(b, "ZZ Due Beta");
 
     // asOf is a Wednesday: this week runs to Sunday 2033-03-13.
-    const asOf = "2033-03-09" as IsoDate;
-    const orderA = yield* salesOrder(a, "2033-02-01");
-    // Late, with a job whose first step is done and second is on the machine.
-    const lateLine = yield* orderLine(orderA, 1, partA, "2033-03-01", 250);
-    const woA = orderA * 100 + 1;
-    yield* sql`
-      INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
-      VALUES (${woA}, ${lateLine}, ${partA}, 1000, '2033-03-01')
-    `;
-    yield* sql`
-      INSERT INTO job_operations (wo_no, seq, machine_code, completed_at)
-      VALUES (${woA}, 10, ${machine}, now()), (${woA}, 20, ${machine}, NULL)
-    `;
-    // Called off in two instalments: one this week, one in the week of 2033-03-21.
-    const calledOff = yield* orderLine(orderA, 2, partA, "2033-03-11");
-    yield* sql`
-      INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity, reference)
-      VALUES (${calledOff}, 1, '2033-03-11', 400, 'ZZ-CO1'), (${calledOff}, 2, '2033-03-22', 600, 'ZZ-CO2')
-    `;
-    const orderB = yield* salesOrder(b, "2033-02-01");
-    // Next week, and well after the four weeks.
-    yield* orderLine(orderB, 1, partB, "2033-03-14");
-    yield* orderLine(orderB, 2, partB, "2033-06-01");
-    // Shipped in full: not due.
-    yield* orderLine(orderB, 3, partB, "2033-03-10", 1000);
+    const asOf = day("2033-03-09");
+    const { woNo: woA, lines } = yield* orderOf(a, "2033-02-01", [
+      // Late, with a job whose first step is done and second is on the machine.
+      { partId, dueOn: "2033-03-01", despatchedQty: 250, job: [machine, machine] },
+      // Called off in two instalments: one this week, one in the week of 2033-03-21.
+      { partId, dueOn: "2033-03-11" },
+    ]);
+    yield* update("job_operations", { woNo: woA, seq: 20 }, { completedAt: new Date() });
+    yield* callOff(lines[1]!.lineId, 1, "2033-03-11", 400, "ZZ-CO1");
+    yield* callOff(lines[1]!.lineId, 2, "2033-03-22", 600, "ZZ-CO2");
+    yield* orderOf(b, "2033-02-01", [
+      // Next week, and well after the four weeks.
+      { partId: partB, dueOn: "2033-03-14" },
+      { partId: partB, dueOn: "2033-06-01" },
+      // Shipped in full: not due.
+      { partId: partB, dueOn: "2033-03-10", despatchedQty: 1000 },
+    ]);
 
     const analysis = yield* rpc.ordersDueAnalysis({ asOf, customerCode: a });
     expect(analysis.buckets.map((x) => [x.label, x.from, x.to])).toEqual([
@@ -427,16 +357,19 @@ suite("order reports", (it) => {
       ...both,
       rows: both.rows.filter((r) => r.customerCode === a || r.customerCode === b),
     };
-    expect(mine.rows.filter((r) => r.customerCode === b).map((r) => r.bucket)).toEqual([2, 6]);
+    expect(mine.rows.filter((r) => r.customerCode === b)).toMatchObject([
+      { bucket: 2 },
+      { bucket: 6 },
+    ]);
     const byCustomer = summariseOrdersDue(mine, "customer", "value");
-    expect(byCustomer.map((g) => [g.key, g.due, g.total])).toEqual([
-      [b, [0, 0, 2000, 0, 0, 0, 2000], 4000],
-      [a, [1500, 800, 0, 1200, 0, 0, 0], 3500],
+    expect(byCustomer).toMatchObject([
+      { key: b, due: [0, 0, 2000, 0, 0, 0, 2000], total: 4000 },
+      { key: a, due: [1500, 800, 0, 1200, 0, 0, 0], total: 3500 },
     ]);
     const byMachine = summariseOrdersDue(mine, "machine", "quantity");
-    expect(byMachine.map((g) => [g.label, g.total])).toEqual([
-      ["No machine", 3000],
-      [expect.stringContaining(machine), 750],
+    expect(byMachine).toMatchObject([
+      { label: "No machine", total: 3000 },
+      { label: expect.stringContaining(machine), total: 750 },
     ]);
 
     // Staff without prices.view get quantities only.

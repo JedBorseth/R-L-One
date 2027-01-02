@@ -1,35 +1,24 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { HANDLED, MOVED_TABLES } from "../src/customers/CustomerMerge.ts";
-import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { newOrder } from "./records.ts";
+import {
+  asRoles,
+  type Columns,
+  fixtures,
+  insert,
+  refusedAs,
+  rpc,
+  sql,
+  suite,
+  update,
+  zz,
+} from "./support.ts";
 
 /** Merging a duplicate customer into another (docs/departures.md, "Duplicate customers are merged"). */
 
-const customer = (fields: { name?: string; city?: string } = {}) =>
-  Effect.gen(function* () {
-    const code = yield* fixtures.customer(zz("M"), {
-      name: fields.name ?? "ZZ Merge Co",
-    });
-    yield* sql`
-      UPDATE customers SET address_lines = ARRAY['1 ZZ Road'], city = ${fields.city ?? "ZZ Town"}
-      WHERE code = ${code}
-    `;
-    return code;
-  });
-
-const orderFor = (customerCode: string) =>
-  Effect.gen(function* () {
-    const { specNo } = yield* fixtures.spec(customerCode, {
-      machines: [yield* fixtures.machine()],
-    });
-    const { order, line } = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 1000,
-      dueOn: "2034-03-01" as IsoDate,
-    });
-    return { orderNo: order.orderNo, partId: line.partId, specNo };
-  });
+const customer = (columns: Columns = {}) =>
+  fixtures.customer(zz("M"), { addressLines: ["1 ZZ Road"], city: "ZZ Town", ...columns });
 
 suite("merging customers", (it) => {
   it("deals with every table that names a customer", function* () {
@@ -51,12 +40,11 @@ suite("merging customers", (it) => {
   });
 
   it("moves a duplicate's records, and keeps it on file pointing at the survivor", function* () {
-    const from = yield* customer({ name: "ZZ Twice Ltd", city: "ZZ Old Town" });
-    const into = yield* customer({ name: "ZZ Twice Limited" });
-    yield* sql`UPDATE customers SET item_prefix = NULL WHERE code IN (${from}, ${into})`;
+    const from = yield* customer({ name: "ZZ Twice Ltd", city: "ZZ Old Town", itemPrefix: null });
+    const into = yield* customer({ name: "ZZ Twice Limited", itemPrefix: null });
 
-    const old = yield* orderFor(from);
-    const kept = yield* orderFor(into);
+    const old = yield* newOrder({}, { customerCode: from });
+    const kept = yield* newOrder({}, { customerCode: into });
     yield* rpc.createContact({ customerCode: from, surname: "ZZ Smith" });
     const first = yield* rpc.createDeliveryAddress({ customerCode: from, name: "ZZ Dock A" });
     const own = yield* rpc.createDeliveryAddress({ customerCode: into, name: "ZZ Dock B" });
@@ -68,7 +56,7 @@ suite("merging customers", (it) => {
     });
     yield* rpc.createQuoteRequest({ customerCode: from, title: "ZZ tray" });
     // One line goes to the account's own address whatever its order says.
-    yield* sql`UPDATE sales_order_lines SET own_ship_to = true WHERE order_no = ${old.orderNo}`;
+    yield* update("sales_order_lines", { orderNo: old.orderNo }, { ownShipTo: true });
     // Both price one shared part; the duplicate also prices another. Entering the orders made
     // each customer's own price already.
     yield* sql`
@@ -81,10 +69,8 @@ suite("merging customers", (it) => {
 
     // Both prefer a board supplier for one grade; the duplicate has another grade's as well.
     const mill = yield* fixtures.supplier();
-    const [shared, alone] = (yield* sql<{ id: number }>`
-      INSERT INTO materials (grade, description)
-      VALUES (${zz("G")}, 'ZZ board'), (${zz("G")}, 'ZZ board') RETURNING id
-    `).map((m) => m.id) as [number, number];
+    const shared = yield* insert("materials", { grade: zz("G"), description: "ZZ board" });
+    const alone = yield* insert("materials", { grade: zz("G"), description: "ZZ board" });
     yield* sql`
       INSERT INTO board_supplier_rules (material_id, supplier_code, customer_code, notes)
       VALUES (${shared}, ${mill}, ${from}, 'ZZ theirs'), (${shared}, ${mill}, ${into}, 'ZZ kept'),
@@ -109,8 +95,8 @@ suite("merging customers", (it) => {
     expect(orders.map((o) => o.orderNo).sort()).toEqual([old.orderNo, kept.orderNo].sort());
     expect((yield* rpc.getSpec({ specNo: old.specNo })).customerCode).toBe(into);
     expect((yield* rpc.getQuote({ quoteNo: quote.quoteNo })).customerCode).toBe(into);
-    expect((yield* rpc.listContacts({ customerCode: into })).map((c) => c.surname)).toEqual([
-      "ZZ Smith",
+    expect(yield* rpc.listContacts({ customerCode: into })).toMatchObject([
+      { surname: "ZZ Smith" },
     ]);
     const comments = yield* rpc.listComments({ kind: "customer", key: into });
     expect(JSON.stringify(comments)).toContain("ZZ said hello");
@@ -124,20 +110,15 @@ suite("merging customers", (it) => {
     expect(addresses.map((a) => a.id).slice(0, 2)).toEqual([own.id, first.id]);
     expect(new Set(addresses.map((a) => a.number)).size).toBe(3);
     expect(addresses[2]!.city).toBe("ZZ Old Town");
-    const [moved] = yield* sql<{ address: number | null }>`
-      SELECT delivery_address_id AS address FROM sales_orders WHERE order_no = ${old.orderNo}
-    `;
-    expect(moved!.address).toBe(addresses[2]!.id);
-    const [line] = yield* sql<{ address: number | null }>`
-      SELECT delivery_address_id AS address FROM sales_order_lines WHERE order_no = ${old.orderNo}
-    `;
-    expect(line!.address).toBe(addresses[2]!.id);
+    const shipsTo = (orderNo: number) => sql`
+SELECT o.delivery_address_id AS order, l.delivery_address_id AS line
+FROM sales_orders o JOIN sales_order_lines l USING (order_no) WHERE order_no = ${orderNo}
+`;
+    const oldTown = addresses[2]!.id;
+    expect(yield* shipsTo(old.orderNo)).toEqual([{ order: oldTown, line: oldTown }]);
+    expect(yield* shipsTo(kept.orderNo)).toMatchObject([{ order: null }]);
     const requests = yield* rpc.pageQuoteRequests({ customerCode: into, limit: 10 });
-    expect(requests.rows.map((r) => r.title)).toEqual(["ZZ tray"]);
-    const [untouched] = yield* sql<{ address: number | null }>`
-      SELECT delivery_address_id AS address FROM sales_orders WHERE order_no = ${kept.orderNo}
-    `;
-    expect(untouched!.address).toBeNull();
+    expect(requests.rows).toMatchObject([{ title: "ZZ tray" }]);
 
     const prices = yield* sql<{ code: string; description: string }>`
       SELECT customer_code AS code, description FROM customer_prices
@@ -195,17 +176,17 @@ suite("merging customers", (it) => {
         expect((yield* rpc.getCustomer({ code: from })).mergedInto).toBeNull();
       });
 
-    yield* sql`UPDATE customers SET currency_code = 'USD' WHERE code = ${into}`;
+    yield* update("customers", { code: into }, { currencyCode: "USD" });
     yield* refused("prices and balances");
-    yield* sql`UPDATE customers SET currency_code = 'CAD' WHERE code = ${into}`;
+    yield* update("customers", { code: into }, { currencyCode: "CAD" });
 
-    yield* sql`UPDATE customers SET credit_status = 'on_stop' WHERE code = ${from}`;
+    yield* update("customers", { code: from }, { creditStatus: "on_stop" });
     yield* refused("on stop");
-    yield* sql`UPDATE customers SET credit_status = 'clear' WHERE code = ${from}`;
+    yield* update("customers", { code: from }, { creditStatus: "clear" });
 
-    yield* sql`UPDATE customers SET account_type = 'prospect' WHERE code = ${into}`;
+    yield* update("customers", { code: into }, { accountType: "prospect" });
     yield* refused("prospect");
-    yield* sql`UPDATE customers SET account_type = 'customer' WHERE code = ${into}`;
+    yield* update("customers", { code: into }, { accountType: "customer" });
 
     yield* rpc.previewCustomerMerge({ code: from, intoCode: from }).pipe(refusedAs("InvalidState"));
 

@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import { addDays, type CalendarView, isoWeekday } from "../src/production/Calendar.ts";
 import { describeLine, type LineFacts, plannedReadyOn } from "../src/status-links/progress.ts";
 import { hashToken } from "../src/status-links/token.ts";
-import { intoStock, newOrder, salesOrder } from "./records.ts";
+import { callOff, intoStock, newOrder, salesOrder } from "./records.ts";
 import { day, fixtures, insert, refusedAs, rpc, sql, suite, testUser, update } from "./support.ts";
 
 const orderFor = (customer: { customerCode?: string } = {}) =>
@@ -382,9 +382,8 @@ SELECT token_hash AS "tokenHash" FROM status_links WHERE id = ${link.id}
 
     // Two instalments of 50, with another customer order's 50 due between them. The 50 in
     // stock go to the first: it is ready, and neither the second nor the line is.
-    const callOff = { salesOrderLineId: lineId, quantity: 50 };
-    yield* insert("sales_order_call_offs", { ...callOff, seq: 1, dueOn: "2033-02-01" });
-    yield* insert("sales_order_call_offs", { ...callOff, seq: 2, dueOn: "2033-05-03" });
+    yield* callOff(lineId, 1, "2033-02-01", 50);
+    yield* callOff(lineId, 2, "2033-05-03", 50);
     yield* salesOrder(customerCode, [{ partId, quantity: 50, dueOn: "2033-03-01" }]);
     expect(yield* shown).toMatchObject({
       progress: "received",
@@ -500,7 +499,7 @@ describe("order-status progress and ETA", () => {
   });
 
   it("takes a line with call-offs by its next unshipped one", () => {
-    const callOff = (seq: number, dueOn: string, despatchedQty = 0) => ({
+    const release = (seq: number, dueOn: string, despatchedQty = 0) => ({
       seq,
       dueOn: day(dueOn),
       quantity: 1000,
@@ -514,9 +513,9 @@ describe("order-status progress and ETA", () => {
       readyOn: day("2033-04-12"),
       stockOnHand: 1000,
       callOffs: [
-        callOff(1, "2033-02-01", 1000),
-        callOff(2, "2033-03-10"),
-        callOff(3, "2033-04-10"),
+        release(1, "2033-02-01", 1000),
+        release(2, "2033-03-10"),
+        release(3, "2033-04-10"),
       ],
     });
     const described = describeLine(line, today);
@@ -533,7 +532,7 @@ describe("order-status progress and ETA", () => {
         ...line,
         despatchedQty: 3000,
         jobStatus: "complete",
-        callOffs: [1, 2, 3].map((n) => callOff(n, `2033-0${n + 1}-10`, 1000)),
+        callOffs: [1, 2, 3].map((n) => release(n, `2033-0${n + 1}-10`, 1000)),
       },
       today,
     );

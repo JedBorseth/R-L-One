@@ -1,8 +1,20 @@
 import { expect } from "@effect/vitest";
-import { type IsoDate, ORDER_STAGES, type OrderStage, staffUserWithRoles } from "@rl-one/domain";
+import { ORDER_STAGES, type OrderStage } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { Sequences } from "../src/shared/index.ts";
-import { as, asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { jobWithoutSteps, newItem, purchaseOrder, salesOrder } from "./records.ts";
+import {
+  as,
+  asRoles,
+  day,
+  fixtures,
+  insert,
+  refusedAs,
+  rpc,
+  staffNamed,
+  suite,
+  update,
+  zz,
+} from "./support.ts";
 
 /**
  * Open orders by stage, and the order book's stage of each order. Each test asks about the
@@ -31,39 +43,26 @@ type LineState =
 
 /** A customer, and orders of theirs, each line for 100 in a given state. */
 const shop = Effect.gen(function* () {
-  const sequences = yield* Sequences;
-  const customerCode = yield* fixtures.customer(zz("C"));
+  const customerCode = yield* fixtures.customer();
 
-  const pallet = (partId: number, quantity: number, woNo: number | null) =>
-    sql`INSERT INTO pallets (part_id, quantity, works_order_no)
-        VALUES (${partId}, ${quantity}, ${woNo})`;
+  const pallet = (partId: number, quantity: number, worksOrderNo: number | null = null) =>
+    insert("pallets", { partId, quantity, worksOrderNo });
 
   const job = (
     partId: number,
-    lineId: number | null,
-    status: "open" | "in_progress" | "complete",
+    salesOrderLineId: number | null,
+    status: "open" | "in_progress" | "complete" = "open",
     kitWoNo: number | null = null,
-  ) =>
-    Effect.gen(function* () {
-      const woNo = yield* sequences.next("job");
-      yield* sql`
-        INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on, status,
-                                  kit_wo_no)
-        VALUES (${woNo}, ${lineId}, ${partId}, 100, '2100-01-01', ${status}, ${kitWoNo})
-      `;
-      return woNo;
-    });
+  ) => jobWithoutSteps(partId, { salesOrderLineId, dueOn: "2100-01-01", status, kitWoNo });
 
   /** A finished part, its spec cut from a stock sheet of its own (`sheet`) or needing none. */
   const part = (needsBoard: boolean) =>
     Effect.gen(function* () {
-      const { specVersionId } = yield* fixtures.spec(customerCode);
-      const id = yield* fixtures.finishedPart(specVersionId, customerCode);
+      const { partId: id, specVersionId } = yield* newItem({ customerCode });
       if (!needsBoard) return { id, sheet: 0 };
-      const board = yield* fixtures.boardPart();
-      yield* sql`UPDATE spec_versions SET stock_board_part_id = ${board.partId}
-                 WHERE id = ${specVersionId}`;
-      return { id, sheet: board.partId };
+      const { partId: sheet } = yield* fixtures.boardPart();
+      yield* update("spec_versions", { id: specVersionId }, { stockBoardPartId: sheet });
+      return { id, sheet };
     });
 
   const line = (orderNo: number, lineNo: number, state: LineState) =>
@@ -85,58 +84,50 @@ const shop = Effect.gen(function* () {
             : "sales_and_works";
       const status =
         state === "line_complete" ? "complete" : state === "line_cancelled" ? "cancelled" : "open";
-      const [row] = yield* sql<{ id: number }>`
-        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                       due_on, despatched_qty, status)
-        VALUES (${orderNo}, ${lineNo}, ${partId}, ${orderType}, 100, 1, '2100-01-01',
-                ${state === "shipped_some" || state === "line_complete" ? 40 : 0}, ${status})
-        RETURNING id
-      `;
-      const lineId = row!.id;
+      const despatchedQty = state === "shipped_some" || state === "line_complete" ? 40 : 0;
+      const lineId = yield* insert("sales_order_lines", {
+        orderNo,
+        lineNo,
+        partId,
+        orderType,
+        quantity: 100,
+        price: 1,
+        dueOn: "2100-01-01",
+        despatchedQty,
+        status,
+      });
       switch (state) {
         case "no_board": {
           // Its sheets are on order for it, so not here.
-          const woNo = yield* job(partId, lineId, "open");
-          const supplierCode = yield* fixtures.supplier();
-          const [po] = yield* sql<{ poNo: number }>`
-            INSERT INTO purchase_orders (po_no, type, category, supplier_code)
-            VALUES (next_number('purchase'), 'board', 'raw_material', ${supplierCode})
-            RETURNING po_no AS "poNo"
-          `;
-          yield* sql`
-            INSERT INTO purchase_order_lines (po_no, line_no, part_id, quantity, works_order_no)
-            VALUES (${po!.poNo}, 1, ${sheet}, 100, ${woNo})
-          `;
+          const worksOrderNo = yield* job(partId, lineId);
+          yield* purchaseOrder(yield* fixtures.supplier(), [
+            { partId: sheet, quantity: 100, worksOrderNo },
+          ]);
           // Free sheets of the size don't help: the job has its own coming.
-          yield* pallet(sheet, 500, null);
+          yield* pallet(sheet, 500);
           break;
         }
         case "board_held":
-          yield* pallet(sheet, 100, yield* job(partId, lineId, "open"));
+          yield* pallet(sheet, 100, yield* job(partId, lineId));
           break;
         case "board_issued": {
-          const woNo = yield* job(partId, lineId, "open");
-          const [p] = yield* sql<{ id: number }>`
-            INSERT INTO pallets (part_id, quantity) VALUES (${sheet}, 0) RETURNING id
-          `;
-          yield* sql`
-            INSERT INTO material_issues (wo_no, pallet_id, part_id, quantity)
-            VALUES (${woNo}, ${p!.id}, ${sheet}, 100)
-          `;
+          const woNo = yield* job(partId, lineId);
+          const palletId = yield* pallet(sheet, 0);
+          yield* insert("material_issues", { woNo, palletId, partId: sheet, quantity: 100 });
           break;
         }
         case "free_stock_sheets":
-          yield* job(partId, lineId, "open");
-          yield* pallet(sheet, 500, null);
+          yield* job(partId, lineId);
+          yield* pallet(sheet, 500);
           break;
         case "no_free_stock_sheets":
           // The only sheets are held for another job.
-          yield* job(partId, lineId, "open");
-          yield* pallet(sheet, 500, yield* job(partId, null, "open"));
+          yield* job(partId, lineId);
+          yield* pallet(sheet, 500, yield* job(partId, null));
           break;
         case "no_board_needed":
         case "shipped_some":
-          yield* job(partId, lineId, "open");
+          yield* job(partId, lineId);
           break;
         case "running":
           yield* job(partId, lineId, "in_progress");
@@ -148,8 +139,8 @@ const shop = Effect.gen(function* () {
           yield* pallet(partId, 98, yield* job(partId, lineId, "complete"));
           break;
         case "in_stock":
-          yield* pallet(partId, 60, null);
-          yield* pallet(partId, 40, null);
+          yield* pallet(partId, 60);
+          yield* pallet(partId, 40);
           break;
         case "from_stock_none":
           // Stock held for someone else's job is not this line's.
@@ -157,11 +148,15 @@ const shop = Effect.gen(function* () {
           break;
         case "kit_running":
         case "kit_no_board": {
-          const kit = yield* job(partId, lineId, "open");
+          const kitWoNo = yield* job(partId, lineId);
           const component = yield* part(true);
-          yield* sql`INSERT INTO kit_job_components (kit_wo_no, seq, part_id, qty_per_kit)
-                     VALUES (${kit}, 1, ${component.id}, 1)`;
-          yield* job(component.id, null, state === "kit_running" ? "in_progress" : "open", kit);
+          yield* insert("kit_job_components", {
+            kitWoNo,
+            seq: 1,
+            partId: component.id,
+            qtyPerKit: 1,
+          });
+          yield* job(component.id, null, state === "kit_running" ? "in_progress" : "open", kitWoNo);
           break;
         }
         default:
@@ -174,14 +169,11 @@ const shop = Effect.gen(function* () {
     status: "open" | "complete" | "cancelled" = "open",
   ) =>
     Effect.gen(function* () {
-      const orderNo = yield* sequences.next("sales_order");
-      yield* sql`
-        INSERT INTO sales_orders (order_no, customer_code, order_date, status)
-        VALUES (${orderNo}, ${customerCode}, '2099-12-01', ${status})
-      `;
+      const columns = { orderDate: "2099-12-01", status };
+      const { orderNo } = yield* salesOrder(customerCode, [], columns);
       for (const [i, state] of lines.entries()) yield* line(orderNo, i + 1, state);
       return orderNo;
-    }).pipe(Effect.orDie);
+    });
   return { customerCode, order };
 });
 
@@ -214,19 +206,17 @@ suite("open orders by stage", (it) => {
 
   it("follows each line at the stage its order counts at: the furthest-behind open one", function* () {
     const { order } = yield* shop;
-    const id = `zz-${zz("F").toLowerCase()}`;
-    const follower = staffUserWithRoles(
-      { id, email: `${id}@rlpackaging.ca`, name: "ZZ Follower" },
-      ["sales"],
-    );
-    yield* sql`INSERT INTO auth_user (id, name, email, email_verified)
-                     VALUES (${id}, 'ZZ Follower', ${follower.email}, true)`;
+    const follower = yield* staffNamed("ZZ Follower", ["sales"]);
     for (const [name, lines, stage] of cases) {
       const orderNo = yield* order(lines);
-      yield* sql`INSERT INTO record_watches (user_id, record_kind, record_key, watching)
-                       VALUES (${id}, 'salesOrder', ${String(orderNo)}, true)`;
+      yield* insert("record_watches", {
+        userId: follower.id,
+        recordKind: "salesOrder",
+        recordKey: String(orderNo),
+        watching: true,
+      });
       const { lines: followed } = yield* rpc
-        .listFollowedLines({ asOf: "2099-12-15" as IsoDate, show: "starred" })
+        .listFollowedLines({ asOf: day("2099-12-15"), show: "starred" })
         .pipe(as(follower));
       const open = followed.filter((l) => l.orderNo === orderNo).map((l) => l.stage);
       expect(open, name).toHaveLength(
@@ -278,7 +268,7 @@ suite("open orders by stage", (it) => {
   it("gives each open order in the order book its stage, and filters by rep, due date and stage", function* () {
     const { customerCode, order } = yield* shop;
     const rep = yield* fixtures.referenceCode("rep", zz("R"));
-    yield* sql`UPDATE customers SET rep_code = ${rep} WHERE code = ${customerCode}`;
+    yield* update("customers", { code: customerCode }, { repCode: rep });
     yield* order(["in_stock"]);
     yield* order(["running"]);
     yield* order(["no_board", "in_stock"]);
@@ -303,9 +293,9 @@ suite("open orders by stage", (it) => {
     expect((yield* rpc.pageSalesOrders({ customerCode, repCodes: [""] })).rows).toEqual([]);
 
     // Due by a day: open orders with an open line due by then.
-    const before = yield* rpc.pageSalesOrders({ customerCode, dueBy: "2099-12-31" as IsoDate });
+    const before = yield* rpc.pageSalesOrders({ customerCode, dueBy: day("2099-12-31") });
     expect(before.rows).toEqual([]);
-    const due = yield* rpc.pageSalesOrders({ customerCode, dueBy: "2100-01-01" as IsoDate });
+    const due = yield* rpc.pageSalesOrders({ customerCode, dueBy: day("2100-01-01") });
     expect(stagesOf(due.rows)).toEqual(["ready_to_ship", "in_production", "waiting_materials"]);
 
     const some = yield* rpc.pageSalesOrders({

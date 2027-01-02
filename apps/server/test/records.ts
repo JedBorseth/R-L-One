@@ -56,6 +56,33 @@ export const boardIntoStock = (
   more: Parameters<typeof intoStock>[2] = {},
 ) => intoStock(partId, quantity, { type: "adjustment", unitCost: 3.22, ...more });
 
+/** An open job for 100 of a part, that no order asked for and with no steps; gives its number. */
+export const jobWithoutSteps = (partId: number, columns: Columns = {}) =>
+  Effect.gen(function* () {
+    const woNo = yield* (yield* Sequences).next("job");
+    const job = { woNo, partId, quantity: 100, dueOn: "2033-03-03", ...columns };
+    yield* insert("works_orders", job);
+    return woNo;
+  });
+
+/** An open purchase order with these lines, written straight to the database. `order` sets its columns. */
+export const purchaseOrder = (
+  supplierCode: string,
+  lines: ReadonlyArray<Columns>,
+  order: Columns = {},
+) =>
+  Effect.gen(function* () {
+    const poNo = yield* (yield* Sequences).next("purchase");
+    const type = { type: "board", category: "raw_material" };
+    yield* insert("purchase_orders", { poNo, ...type, supplierCode, ...order });
+    const lineIds: Array<number> = [];
+    for (const [i, line] of lines.entries()) {
+      const row = { poNo, lineNo: i + 1, description: "ZZ board", ...line };
+      lineIds.push(yield* insert("purchase_order_lines", row));
+    }
+    return { poNo, lineIds, lineId: lineIds[0]! };
+  });
+
 /** What job `woNo` made, booked into stock for it. */
 export const madeIntoStock = (woNo: number, partId: number, quantity: number) =>
   Effect.gen(function* () {
@@ -74,7 +101,8 @@ interface OrderLine extends LineColumns {
 
 /**
  * An open order with these lines, each 100 at 1.00 each unless it says otherwise, written straight
- * to the database: nothing is priced, checked, planned or told. `order` sets columns of the order, and its `charges`.
+ * to the database: nothing is priced, checked, planned or told. `order` sets columns of the order,
+ * and its `charges`. Gives each line's id, and its job's number for one that has a `job`.
  */
 export const salesOrder = (
   customerCode: string,
@@ -84,7 +112,7 @@ export const salesOrder = (
   Effect.gen(function* () {
     const orderNo = yield* (yield* Sequences).next("sales_order");
     yield* insert("sales_orders", { orderNo, customerCode, customerPo: "PO-ZZ1", ...order });
-    const made: Array<{ readonly lineId: number; readonly woNo: number | null }> = [];
+    const made: Array<{ readonly lineId: number; readonly woNo: number }> = [];
     for (const [i, { job, ...columns }] of lines.entries()) {
       const line = {
         orderNo,
@@ -99,7 +127,7 @@ export const salesOrder = (
       };
       const { partId, quantity, dueOn } = line;
       const lineId = yield* insert("sales_order_lines", line);
-      const woNo = job ? orderNo * 100 + line.lineNo : null;
+      const woNo = orderNo * 100 + line.lineNo;
       if (job) {
         yield* insert("works_orders", { woNo, salesOrderLineId: lineId, partId, quantity, dueOn });
         for (const [step, machineCode] of job.entries()) {
@@ -110,7 +138,7 @@ export const salesOrder = (
       made.push({ lineId, woNo });
     }
     for (const charge of charges) yield* insert("sales_order_charges", { orderNo, ...charge });
-    return { orderNo, lines: made, lineId: made[0]!.lineId, woNo: made[0]!.woNo! };
+    return { orderNo, lines: made, ...made[0]! };
   });
 
 /**
@@ -155,6 +183,15 @@ export const deliveryAddress = (customerCode: string, number: number, columns: C
     region: "BC",
     ...columns,
   });
+
+/** Calls off so many of an order line for a day, as its `seq`th instalment; gives its id. */
+export const callOff = (
+  salesOrderLineId: number,
+  seq: number,
+  dueOn: string,
+  quantity: number,
+  reference = "",
+) => insert("sales_order_call_offs", { salesOrderLineId, seq, dueOn, quantity, reference });
 
 type Despatch = Parameters<typeof rpc.createDespatch>[0];
 

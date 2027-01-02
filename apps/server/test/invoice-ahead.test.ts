@@ -1,8 +1,7 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { creditLines, readyToShip, shipLines } from "./records.ts";
+import { insert, refusedAs, rpc, sql, suite, update } from "./support.ts";
 
 /**
  * Manual invoices that bill an open order's lines ahead of despatch: the order counts them
@@ -10,57 +9,47 @@ import { decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.t
  * invoices from an open order").
  */
 
-const decodeFlags = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ invoiced: Schema.Boolean })),
-);
+type Billed = Parameters<typeof rpc.createManualInvoice>[0]["lines"][number];
 
-/** A ZZ customer with an order for 1000 boxes at 2.00 each, a 50.00 tooling charge and stock. */
-const order = (options: { readonly stock?: number } = {}) =>
-  Effect.gen(function* () {
-    const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
-    const customerCode = yield* fixtures.customer(zz("C"), { taxCode });
-    const { specVersionId } = yield* fixtures.spec(customerCode);
-    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-    const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code, customer_po)
-      VALUES (${orderNo}, ${customerCode}, 'ZZ-PO-1')
-    `;
-    const [line] = yield* sql`
-      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                     cost_price, due_on)
-      VALUES (${orderNo}, 1, ${partId}, 'sales_only', 1000, 2, 1, '2026-12-01')
-      RETURNING id
-    `.pipe(Effect.flatMap(decodeIds));
-    const [charge] = yield* sql`
-      INSERT INTO sales_order_charges (order_no, description, value, recurring)
-      VALUES (${orderNo}, 'ZZ tooling', 50, false)
-      RETURNING id
-    `.pipe(Effect.flatMap(decodeIds));
-    yield* (yield* StockLedger).receive({
-      type: "production_receipt",
-      partId,
-      quantity: options.stock ?? 2000,
-      unitCost: 1,
-      reference: "test stock",
+/**
+ * A ZZ customer with an order for 1000 boxes at 2.00 each, a 50.00 tooling charge and stock, and ways
+ * to bill it ahead and to ship it.
+ */
+const order = Effect.gen(function* () {
+  const made = yield* readyToShip([{ quantity: 1000, price: 2, orderType: "sales_only" }], {
+    stock: 2000,
+    order: { customerPo: "ZZ-PO-1" },
+  });
+  const { customerCode, orderNo, lineId } = made;
+  const chargeId = yield* insert("sales_order_charges", {
+    orderNo,
+    description: "ZZ tooling",
+    value: 50,
+  });
+  const charge = { salesOrderChargeId: chargeId, quantity: 1 };
+  /** An invoice of so many of the order's line, and of what else. */
+  const billAhead = (quantity: number, ...others: ReadonlyArray<Partial<Billed>>) =>
+    rpc.createManualInvoice({
+      customerCode,
+      salesOrderNo: orderNo,
+      lines: [
+        { description: "", quantity, salesOrderLineId: lineId },
+        ...others.map((line) => ({ description: "", quantity: 1, ...line })),
+      ],
     });
-    return { customerCode, orderNo, partId, lineId: line!.id, chargeId: charge!.id };
-  }).pipe(Effect.orDie);
+  const ship = (quantity: number) => shipLines(customerCode, [[lineId, quantity]]);
+  const left = Effect.map(rpc.invoiceableOrders({ customerCode }), ([offered]) => offered);
+  return { ...made, chargeId, charge, billAhead, ship, left };
+});
 
-const chargeInvoiced = (chargeId: number) =>
-  Effect.gen(function* () {
-    const [row] = yield* sql`
-      SELECT invoiced FROM sales_order_charges WHERE id = ${chargeId}
-    `.pipe(Effect.flatMap(decodeFlags));
-    return row!.invoiced;
-  }).pipe(Effect.orDie);
+const chargeInvoiced = (id: number) =>
+  sql`SELECT invoiced FROM sales_order_charges WHERE id = ${id}`;
 
 suite("manual invoices billing an order ahead of despatch", (it) => {
   it("offers the open order with what is left, fills from it, and caps it", function* () {
-    const o = yield* order();
-
-    const [offered] = yield* rpc.invoiceableOrders({ customerCode: o.customerCode });
-    expect(offered).toMatchObject({
+    const o = yield* order;
+    const refs = { customerCode: o.customerCode, salesOrderNo: o.orderNo };
+    expect(yield* o.left).toMatchObject({
       orderNo: o.orderNo,
       customerPo: "ZZ-PO-1",
       outstandingValue: 2050,
@@ -78,8 +67,7 @@ suite("manual invoices billing an order ahead of despatch", (it) => {
 
     // Part, price, unit and PO come from the order line; the charge from the order.
     const invoice = yield* rpc.createManualInvoice({
-      customerCode: o.customerCode,
-      salesOrderNo: o.orderNo,
+      ...refs,
       customerPo: "ZZ-PO-1",
       lines: [
         { description: "", quantity: 600, salesOrderLineId: o.lineId, deliveryRef: " ZZ-SLIP-7 " },
@@ -101,116 +89,81 @@ suite("manual invoices billing an order ahead of despatch", (it) => {
       },
       { salesOrderChargeId: o.chargeId, isCharge: true, goodsValue: 50, billsAhead: false },
     ]);
-    expect(yield* chargeInvoiced(o.chargeId)).toBe(true);
+    expect(yield* chargeInvoiced(o.chargeId)).toEqual([{ invoiced: true }]);
 
-    const [after] = yield* rpc.invoiceableOrders({ customerCode: o.customerCode });
-    expect(after).toMatchObject({
+    expect(yield* o.left).toMatchObject({
       lines: [{ leftToInvoice: 400, billedAheadQty: 600 }],
       charges: [],
       outstandingValue: 800,
     });
 
     // No more than is left, and the charge only once.
+    yield* o.billAhead(401).pipe(refusedAs("OverInvoiced", { requested: 401, left: 400 }));
     yield* rpc
-      .createManualInvoice({
-        customerCode: o.customerCode,
-        salesOrderNo: o.orderNo,
-        lines: [{ description: "", quantity: 401, salesOrderLineId: o.lineId }],
-      })
-      .pipe(refusedAs("OverInvoiced", { requested: 401, left: 400 }));
-    yield* rpc
-      .createManualInvoice({
-        customerCode: o.customerCode,
-        salesOrderNo: o.orderNo,
-        lines: [{ description: "", quantity: 1, salesOrderChargeId: o.chargeId }],
-      })
+      .createManualInvoice({ ...refs, lines: [{ description: "", ...o.charge }] })
       .pipe(refusedAs("InvalidState"));
   });
 
   it("leaves a lot price already billed out of what is left to invoice", function* () {
-    const o = yield* order();
-    const [lot] = yield* sql`
-      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                     price_unit_code, cost_price, due_on)
-      VALUES (${o.orderNo}, 2, ${o.partId}, 'sales_only', 100, 500, 'LOT', 1, '2026-12-01')
-      RETURNING id
-    `.pipe(Effect.flatMap(decodeIds));
-    const left = rpc
-      .invoiceableOrders({ customerCode: o.customerCode })
-      .pipe(Effect.map((orders) => orders.map((x) => x.outstandingValue)));
-    expect(yield* left).toEqual([2550]);
+    const o = yield* order;
+    const lotId = yield* insert("sales_order_lines", {
+      orderNo: o.orderNo,
+      lineNo: 2,
+      partId: o.partId,
+      orderType: "sales_only",
+      quantity: 100,
+      price: 500,
+      priceUnitCode: "LOT",
+      dueOn: "2026-12-01",
+    });
+    expect(yield* o.left).toMatchObject({ outstandingValue: 2550 });
 
     // Half the lot bills all of its price: the other half owes nothing.
     const invoice = yield* rpc.createManualInvoice({
       customerCode: o.customerCode,
       salesOrderNo: o.orderNo,
-      lines: [{ description: "", quantity: 50, salesOrderLineId: lot!.id }],
+      lines: [{ description: "", quantity: 50, salesOrderLineId: lotId }],
     });
     expect(invoice.goodsTotal).toBe(500);
-    expect(yield* left).toEqual([2050]);
+    expect(yield* o.left).toMatchObject({ outstandingValue: 2050 });
 
     // Credited for goods never shipped, the lot is to be invoiced again.
     yield* rpc.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
-    yield* rpc.createCreditNote({
-      invoiceNo: invoice.invoiceNo,
-      narrative: "ZZ not going ahead",
-      goodsBack: "not_returned",
-      lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 50 }],
-    });
-    expect(yield* left).toEqual([2550]);
+    yield* creditLines(invoice.invoiceNo, [[invoice.lines[0]!.id, 50]]);
+    expect(yield* o.left).toMatchObject({ outstandingValue: 2550 });
   });
 
   it("refuses lines of another customer's order, or goods shipped on the invoice", function* () {
-    const mine = yield* order();
-    const theirs = yield* order();
+    const mine = yield* order;
+    const theirs = yield* order;
+    const { customerCode } = mine;
+    const one = (salesOrderLineId: number) => [{ description: "", quantity: 1, salesOrderLineId }];
+    const invoice = { customerCode, salesOrderNo: mine.orderNo, lines: one(mine.lineId) };
     yield* rpc
-      .createManualInvoice({
-        customerCode: mine.customerCode,
-        salesOrderNo: mine.orderNo,
-        lines: [{ description: "", quantity: 1, salesOrderLineId: theirs.lineId }],
-      })
+      .createManualInvoice({ ...invoice, lines: one(theirs.lineId) })
       .pipe(refusedAs("ValidationFailed"));
     yield* rpc
       .createManualInvoice({
-        customerCode: mine.customerCode,
+        customerCode,
         salesOrderNo: theirs.orderNo,
-        lines: [{ description: "", quantity: 1, salesOrderLineId: theirs.lineId }],
+        lines: one(theirs.lineId),
       })
       .pipe(refusedAs("ValidationFailed"));
-    const shipping = yield* rpc
-      .createManualInvoice({
-        customerCode: mine.customerCode,
-        salesOrderNo: mine.orderNo,
-        invoiceOnly: false,
-        lines: [{ description: "", quantity: 1, salesOrderLineId: mine.lineId }],
-      })
-      .pipe(refusedAs("ValidationFailed"));
-    expect((shipping as { message: string }).message).toContain("Invoice only");
+    yield* rpc
+      .createManualInvoice({ ...invoice, invoiceOnly: false })
+      .pipe(refusedAs("ValidationFailed", "Invoice only"));
   });
 
   it("bills on the despatch only what was not billed ahead, and never twice", function* () {
-    const o = yield* order();
-    yield* rpc.createManualInvoice({
-      customerCode: o.customerCode,
-      salesOrderNo: o.orderNo,
-      lines: [
-        { description: "", quantity: 600, salesOrderLineId: o.lineId },
-        { description: "", quantity: 1, salesOrderChargeId: o.chargeId },
-      ],
-    });
+    const o = yield* order;
+    yield* o.billAhead(600, o.charge);
 
     // 400 ship: all of them billed ahead, and the charge too, so there is nothing to bill.
-    const first = yield* rpc.createDespatch({
-      customerCode: o.customerCode,
-      lines: [{ salesOrderLineId: o.lineId, quantity: 400 }],
-    });
+    const first = yield* o.ship(400);
     expect(first.invoiceNo).toBeNull();
 
     // 700 more (an over-shipment within the allowance): 200 billed ahead, 500 billed.
-    const second = yield* rpc.createDespatch({
-      customerCode: o.customerCode,
-      lines: [{ salesOrderLineId: o.lineId, quantity: 700 }],
-    });
+    const second = yield* o.ship(700);
     const bill = yield* rpc.getInvoice({ invoiceNo: second.invoiceNo! });
     expect(bill.lines).toMatchObject([{ quantity: 500, goodsValue: 1000 }]);
     expect(bill.lines[0]!.description).toContain("200 invoiced ahead");
@@ -218,11 +171,7 @@ suite("manual invoices billing an order ahead of despatch", (it) => {
     // Cancelling the first despatch gives its 400 back to the billed-ahead balance: shipped
     // again, they are still not billed twice.
     yield* rpc.cancelDespatch({ despatchNo: first.despatchNo, reason: "ZZ test" });
-    const again = yield* rpc.createDespatch({
-      customerCode: o.customerCode,
-      lines: [{ salesOrderLineId: o.lineId, quantity: 400 }],
-    });
-    expect(again.invoiceNo).toBeNull();
+    expect((yield* o.ship(400)).invoiceNo).toBeNull();
     const billedTotal = (yield* rpc.listInvoices({ salesOrderNo: o.orderNo }))
       .filter((i) => i.status !== "void")
       .reduce((sum, i) => sum + (i.goodsTotal ?? 0), 0);
@@ -231,41 +180,21 @@ suite("manual invoices billing an order ahead of despatch", (it) => {
   });
 
   it("still bills the pallets a load went on when its goods were billed ahead", function* () {
-    const o = yield* order();
-    yield* sql`UPDATE sales_order_lines SET pallet_price = 12 WHERE id = ${o.lineId}`;
-    yield* rpc.createManualInvoice({
-      customerCode: o.customerCode,
-      salesOrderNo: o.orderNo,
-      lines: [
-        { description: "", quantity: 1000, salesOrderLineId: o.lineId },
-        { description: "", quantity: 1, salesOrderChargeId: o.chargeId },
-      ],
-    });
+    const o = yield* order;
+    yield* update("sales_order_lines", { id: o.lineId }, { palletPrice: 12 });
+    yield* o.billAhead(1000, o.charge);
 
     // The goods and the charge are billed; the pallets they ship on are not, until they do.
-    const shipped = yield* rpc.createDespatch({
-      customerCode: o.customerCode,
-      lines: [{ salesOrderLineId: o.lineId, quantity: 1000, palletCount: 3 }],
-    });
+    const shipped = yield* shipLines(o.customerCode, [[o.lineId, 1000, { palletCount: 3 }]]);
     expect((yield* rpc.getInvoice({ invoiceNo: shipped.invoiceNo! })).lines).toMatchObject([
       { description: "Pallets", quantity: 3, price: 12, goodsValue: 36, isCharge: true },
     ]);
   });
 
   it("voids a manual invoice to release what it billed, but not once it shipped", function* () {
-    const o = yield* order();
-    const ahead = yield* rpc.createManualInvoice({
-      customerCode: o.customerCode,
-      salesOrderNo: o.orderNo,
-      lines: [
-        { description: "", quantity: 300, salesOrderLineId: o.lineId },
-        { description: "", quantity: 1, salesOrderChargeId: o.chargeId },
-      ],
-    });
-    const shipped = yield* rpc.createDespatch({
-      customerCode: o.customerCode,
-      lines: [{ salesOrderLineId: o.lineId, quantity: 100 }],
-    });
+    const o = yield* order;
+    const ahead = yield* o.billAhead(300, o.charge);
+    const shipped = yield* o.ship(100);
     expect(shipped.invoiceNo).toBeNull();
 
     // 100 of what it billed shipped: voiding would leave those goods unbilled.
@@ -276,68 +205,44 @@ suite("manual invoices billing an order ahead of despatch", (it) => {
     // With the despatch cancelled, the void goes through and hands everything back.
     yield* rpc.cancelDespatch({ despatchNo: shipped.despatchNo, reason: "ZZ test" });
     yield* rpc.voidInvoice({ invoiceNo: ahead.invoiceNo, reason: "ZZ wrong" });
-    expect(yield* chargeInvoiced(o.chargeId)).toBe(false);
-    const [offered] = yield* rpc.invoiceableOrders({ customerCode: o.customerCode });
-    expect(offered?.lines[0]).toMatchObject({ billedAheadQty: 0, leftToInvoice: 1000 });
+    expect(yield* chargeInvoiced(o.chargeId)).toEqual([{ invoiced: false }]);
+    expect(yield* o.left).toMatchObject({ lines: [{ billedAheadQty: 0, leftToInvoice: 1000 }] });
 
     // The next despatch bills the goods and the charge.
-    const next = yield* rpc.createDespatch({
-      customerCode: o.customerCode,
-      lines: [{ salesOrderLineId: o.lineId, quantity: 100 }],
-    });
+    const next = yield* o.ship(100);
     const bill = yield* rpc.getInvoice({ invoiceNo: next.invoiceNo! });
-    expect(bill.lines.map((l) => [l.quantity, l.goodsValue])).toEqual([
-      [100, 200],
-      [1, 50],
+    expect(bill.lines).toMatchObject([
+      { quantity: 100, goodsValue: 200 },
+      { quantity: 1, goodsValue: 50 },
     ]);
   });
 
   it("credits what was billed ahead and not shipped back to the despatch", function* () {
-    const o = yield* order();
-    const ahead = yield* rpc.createManualInvoice({
-      customerCode: o.customerCode,
-      salesOrderNo: o.orderNo,
-      lines: [{ description: "", quantity: 500, salesOrderLineId: o.lineId }],
-    });
+    const o = yield* order;
+    const ahead = yield* o.billAhead(500);
+    const aheadLineId = ahead.lines[0]!.id;
     yield* rpc.issueInvoices({ invoiceNos: [ahead.invoiceNo] });
     // Its quantity is what the order counts as billed: amending it is refused.
     yield* rpc
       .amendIssuedInvoice({
         invoiceNo: ahead.invoiceNo,
         reason: "ZZ test",
-        lines: [{ invoiceLineId: ahead.lines[0]!.id, quantity: 450 }],
+        lines: [{ invoiceLineId: aheadLineId, quantity: 450 }],
       })
       .pipe(refusedAs("InvalidState"));
     // 200 ship against it; then 400 of the 500 are credited: only the 300 not shipped
     // go back, since the 200 shipped stay shipped.
-    yield* rpc.createDespatch({
-      customerCode: o.customerCode,
-      lines: [{ salesOrderLineId: o.lineId, quantity: 200 }],
-    });
-    const credit = yield* rpc.createCreditNote({
-      invoiceNo: ahead.invoiceNo,
-      narrative: "ZZ customer cancelled some",
-      goodsBack: "not_returned",
-      lines: [{ invoiceLineId: ahead.lines[0]!.id, quantity: 400 }],
-    });
-    const [offered] = yield* rpc.invoiceableOrders({ customerCode: o.customerCode });
-    expect(offered?.lines[0]).toMatchObject({ billedAheadQty: 0, leftToInvoice: 800 });
+    yield* o.ship(200);
+    const credit = yield* creditLines(ahead.invoiceNo, [[aheadLineId, 400]]);
+    expect(yield* o.left).toMatchObject({ lines: [{ billedAheadQty: 0, leftToInvoice: 800 }] });
 
     // Goods billed ahead did not go with the invoice, so none come back on its credit.
-    yield* rpc
-      .createCreditNote({
-        invoiceNo: ahead.invoiceNo,
-        narrative: "ZZ returned",
-        goodsBack: "restocked",
-        lines: [{ invoiceLineId: ahead.lines[0]!.id, quantity: 100 }],
-      })
-      .pipe(refusedAs("ValidationFailed"));
+    yield* creditLines(ahead.invoiceNo, [[aheadLineId, 100]], { goodsBack: "restocked" }).pipe(
+      refusedAs("ValidationFailed"),
+    );
 
     // The next despatch bills everything it ships.
-    const next = yield* rpc.createDespatch({
-      customerCode: o.customerCode,
-      lines: [{ salesOrderLineId: o.lineId, quantity: 300 }],
-    });
+    const next = yield* o.ship(300);
     const bill = yield* rpc.getInvoice({ invoiceNo: next.invoiceNo! });
     expect(bill.lines[0]).toMatchObject({ quantity: 300, goodsValue: 600 });
 

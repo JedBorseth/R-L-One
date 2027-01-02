@@ -1,140 +1,102 @@
 import { expect } from "@effect/vitest";
 import { itemNumber } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { StockLedger } from "../src/shared/index.ts";
-import { day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
-
-const rows = <A extends object>(query: Effect.Effect<ReadonlyArray<A>, unknown, unknown>) =>
-  query as Effect.Effect<ReadonlyArray<A>>;
+import { madeIntoStock, newOrder, newSpec } from "./records.ts";
+import { fixtures, insert, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
 
 /**
  * A customer's approved item routed over two machines, ordered with a job, as staff found it:
  * the item was drawn wrong and the job sheet printed.
  */
 const ordered = Effect.gen(function* () {
-  const customerCode = yield* fixtures.customer();
-  const m1 = yield* fixtures.machine();
-  const m2 = yield* fixtures.machine();
-  const spec = yield* fixtures.spec(customerCode, { machines: [m1, m2] });
-  const { order, line } = yield* rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
-    dueOn: day("2033-03-04"),
-  });
-  const woNo = line.worksOrderNo!;
-  yield* sql`UPDATE works_orders SET job_sheet_printed_at = now() WHERE wo_no = ${woNo}`;
-  return { customerCode, m1, m2, spec, order, line, woNo };
-}).pipe(Effect.orDie);
+  const made = yield* newOrder();
+  yield* update("works_orders", { woNo: made.woNo }, { jobSheetPrintedAt: new Date() });
+  return made;
+});
 
-/**
- * The corrected design as the item's next version: 1/16" more
- * of length, the same breaks, and the given route (the same machines by default).
- */
+/** The corrected design as the item's next version: 1/2" more of length, routed over `machines`. */
 const correctedVersion = (
   specId: number,
-  options: { status?: string; machines?: ReadonlyArray<string> } = {},
+  machines: ReadonlyArray<string>,
+  status: "approved" | "pending" = "approved",
 ) =>
   Effect.gen(function* () {
-    const [version] = yield* rows(sql<{ id: number }>`
-      INSERT INTO spec_versions (spec_id, version_no, status, description, length_16ths,
-                                 width_16ths, depth_16ths, blank_width_16ths, blank_length_16ths)
-      VALUES (${specId}, 2, ${options.status ?? "approved"}, 'Test RSC corrected', 200, 160,
-              128, 293, 752)
-      RETURNING id
-    `);
-    yield* sql`UPDATE specs SET latest_version = 2 WHERE id = ${specId}`;
+    const specVersionId = yield* insert("spec_versions", {
+      specId,
+      versionNo: 2,
+      status,
+      description: "Test RSC corrected",
+      length16ths: 200,
+      width16ths: 160,
+      depth16ths: 128,
+      blankWidth16ths: 293,
+      blankLength16ths: 752,
+    });
+    yield* update("specs", { id: specId }, { latestVersion: 2 });
     yield* sql`
-      INSERT INTO spec_qty_breaks (spec_version_id, seq, quantity, total_cost_per_1000,
-                                   markup_pct, price_each)
-      VALUES (${version!.id}, 1, 500, 1400, 50, 2.10), (${version!.id}, 2, 1000, 1100, 45, 1.60)
-    `;
-    if (options.machines === undefined) {
-      yield* sql`
-        INSERT INTO spec_route_ops (spec_version_id, seq, machine_code, setup_minutes, run_speed,
-                                    operators)
-        SELECT ${version!.id}, r.seq, r.machine_code, r.setup_minutes, r.run_speed, r.operators
-        FROM spec_route_ops r JOIN spec_versions v ON v.id = r.spec_version_id
-        WHERE v.spec_id = ${specId} AND v.version_no = 1
-      `;
-    } else {
-      let seq = 20;
-      for (const machine of options.machines) {
-        yield* sql`
-          INSERT INTO spec_route_ops (spec_version_id, seq, machine_code, setup_minutes,
-                                      run_speed, operators)
-          VALUES (${version!.id}, ${seq}, ${machine}, 30, 1000, 2)
-        `;
-        seq += 10;
-      }
+INSERT INTO spec_qty_breaks (spec_version_id, seq, quantity, total_cost_per_1000,
+markup_pct, price_each)
+VALUES (${specVersionId}, 1, 500, 1400, 50, 2.10), (${specVersionId}, 2, 1000, 1100, 45, 1.60)
+`;
+    for (const [i, machineCode] of machines.entries()) {
+      const standard = { setupMinutes: 30, runSpeed: 1000, operators: 2 };
+      yield* insert("spec_route_ops", {
+        specVersionId,
+        seq: 20 + 10 * i,
+        machineCode,
+        ...standard,
+      });
     }
-    return version!.id;
-  }).pipe(Effect.orDie);
-
-type Step = { seq: number; machineCode: string; plannedOn: string | null };
-const stepsOf = (woNo: number) =>
-  rows(sql<Step>`
-    SELECT seq, machine_code AS "machineCode", planned_on::text AS "plannedOn"
-    FROM job_operations WHERE wo_no = ${woNo} ORDER BY seq
-  `);
-
-const jobRow = (woNo: number) =>
-  Effect.gen(function* () {
-    const [job] = yield* rows(sql<{
-      status: string;
-      partId: number;
-      printed: boolean;
-      reason: string;
-    }>`
-      SELECT status, part_id AS "partId", job_sheet_printed_at IS NOT NULL AS printed,
-             completion_reason AS reason
-      FROM works_orders WHERE wo_no = ${woNo}
-    `);
-    return job!;
+    return specVersionId;
   });
 
-/** The job made `quantity` and booked them to stock on a pallet of its own. */
-const madeToStock = (woNo: number, partId: number, quantity: number) =>
-  Effect.gen(function* () {
-    const [receipt] = yield* rows(sql<{ id: number }>`
-      INSERT INTO job_receipts (wo_no, quantity) VALUES (${woNo}, ${quantity}) RETURNING id
-    `);
-    return yield* (yield* StockLedger).receive({
-      type: "production_receipt",
-      partId,
-      quantity,
-      unitCost: 1.2,
-      reference: `WO ${woNo}`,
-      worksOrderNo: woNo,
-      sourceJobReceiptId: receipt!.id,
-    });
-  }).pipe(Effect.orDie);
+const stepsOf = (woNo: number) =>
+  sql<{ seq: number; machineCode: string; plannedOn: string | null }>`
+SELECT seq, machine_code AS "machineCode", planned_on::text AS "plannedOn"
+FROM job_operations WHERE wo_no = ${woNo} ORDER BY seq
+`;
+
+const jobRow = (woNo: number) =>
+  Effect.map(
+    sql`
+SELECT status, part_id AS "partId", job_sheet_printed_at IS NOT NULL AS printed,
+completion_reason AS reason
+FROM works_orders WHERE wo_no = ${woNo}
+`,
+    ([job]) => job!,
+  );
 
 const booked = (woNo: number) =>
   Effect.gen(function* () {
-    const operator = yield* fixtures.referenceCode("operator", zz("O"));
-    yield* sql`
-      INSERT INTO production_bookings (job_operation_id, good_qty, operator_code)
-      SELECT id, 10, ${operator} FROM job_operations WHERE wo_no = ${woNo} ORDER BY seq LIMIT 1
-    `;
-  }).pipe(Effect.orDie);
+    const operatorCode = yield* fixtures.referenceCode("operator", zz("O"));
+    const [step] = (yield* rpc.getWorksOrder({ woNo })).operations;
+    yield* insert("production_bookings", { jobOperationId: step!.id, goodQty: 10, operatorCode });
+  });
 
 suite("changing an order line's item", (it) => {
   it("moves the line and its unstarted job to the corrected version", function* () {
-    const { spec, line, woNo } = yield* ordered;
+    const { specId, specNo, machines, line, lineId, woNo } = yield* ordered;
     const before = yield* stepsOf(woNo);
-    const versionId = yield* correctedVersion(spec.specId);
+    const versionId = yield* correctedVersion(specId, machines);
     yield* rpc.setJobCadReady({ woNo, ready: true });
 
-    const changed = yield* rpc.changeOrderLineItem({ lineId: line.id, specNo: spec.specNo });
-    const to = itemNumber(spec.specNo, 2);
-    expect(changed.line.partNo).toBe(to);
-    expect(changed.line).toMatchObject({ versionNo: 2, description: "Test RSC corrected" });
-    // The price is what the customer agreed; the cost follows the item.
-    expect(changed.line).toMatchObject({ price: line.price, costPrice: 1.1 });
-    expect(changed).toMatchObject({ jobFollowed: true, price: "kept" });
+    const changed = yield* rpc.changeOrderLineItem({ lineId, specNo });
+    const to = itemNumber(specNo, 2);
+    expect(changed).toMatchObject({
+      line: {
+        partNo: to,
+        versionNo: 2,
+        description: "Test RSC corrected",
+        // The price is what the customer agreed; the cost follows the item.
+        price: line.price,
+        costPrice: 1.1,
+      },
+      jobFollowed: true,
+      price: "kept",
+    });
     expect(changed.notes).toHaveLength(1);
     expect(changed.notes[0]).toContain(`Job ${woNo} is now for ${to}: reprint its job sheet.`);
-    expect(changed.notes[0]).toContain(`shows ${spec.specNo} and is void`);
+    expect(changed.notes[0]).toContain(`shows ${specNo} and is void`);
 
     // The job sheet prints the new design and is waiting to be printed again.
     expect(yield* jobRow(woNo)).toMatchObject({ partId: changed.line.partId, printed: false });
@@ -144,21 +106,15 @@ suite("changing an order line's item", (it) => {
     // The same route: the steps stay as planned.
     expect(yield* stepsOf(woNo)).toEqual(before);
 
-    const [status] = yield* rows(sql<{ status: string }>`
-      SELECT status FROM spec_versions WHERE id = ${versionId}
-    `);
-    expect(status!.status).toBe("live");
+    const version = yield* sql`SELECT status FROM spec_versions WHERE id = ${versionId}`;
+    expect(version).toEqual([{ status: "live" }]);
   });
 
   it("replaces the job's steps when the corrected item has another route", function* () {
-    const { spec, line, woNo } = yield* ordered;
+    const { specId, specNo, lineId, woNo } = yield* ordered;
     const m3 = yield* fixtures.machine();
-    yield* correctedVersion(spec.specId, { machines: [m3] });
-    const changed = yield* rpc.changeOrderLineItem({
-      lineId: line.id,
-      specNo: spec.specNo,
-      versionNo: 2,
-    });
+    yield* correctedVersion(specId, [m3]);
+    const changed = yield* rpc.changeOrderLineItem({ lineId, specNo, versionNo: 2 });
     expect(changed.notes[1]).toContain("steps were replaced");
     const steps = yield* stepsOf(woNo);
     expect(steps.map((s) => s.machineCode)).toEqual([m3]);
@@ -166,76 +122,73 @@ suite("changing an order line's item", (it) => {
   });
 
   it("says why an item can't be swapped and leaves the line as it was", function* () {
-    const { customerCode, spec, line, woNo } = yield* ordered;
-    yield* rpc
-      .changeOrderLineItem({ lineId: line.id, specNo: spec.specNo })
-      .pipe(refusedAs("ValidationFailed"));
+    const { customerCode, specId, specNo, machines, orderNo, lineId, partId, woNo } =
+      yield* ordered;
+    const changeTo = (item: string) => rpc.changeOrderLineItem({ lineId, specNo: item });
+    yield* changeTo(specNo).pipe(refusedAs("ValidationFailed"));
 
-    yield* correctedVersion(spec.specId, { status: "pending" });
-    yield* rpc
-      .changeOrderLineItem({ lineId: line.id, specNo: spec.specNo })
-      .pipe(refusedAs("InvalidState", "only an approved or live item can be ordered"));
+    yield* correctedVersion(specId, machines, "pending");
+    yield* changeTo(specNo).pipe(
+      refusedAs("InvalidState", "only an approved or live item can be ordered"),
+    );
 
-    const otherCustomer = yield* fixtures.customer();
-    const theirs = yield* fixtures.spec(otherCustomer);
-    yield* rpc
-      .changeOrderLineItem({ lineId: line.id, specNo: theirs.specNo })
-      .pipe(refusedAs("ValidationFailed", `not of the order's customer ${customerCode}`));
+    const theirs = yield* newSpec();
+    yield* changeTo(theirs.specNo).pipe(
+      refusedAs("ValidationFailed", `not of the order's customer ${customerCode}`),
+    );
 
     // Once production has booked on the job, the job stays on what it was making.
     const fixed = yield* fixtures.spec(customerCode);
     yield* booked(woNo);
-    yield* rpc
-      .changeOrderLineItem({ lineId: line.id, specNo: fixed.specNo })
-      .pipe(refusedAs("InvalidState", `job ${woNo} has started`));
-    expect(yield* jobRow(woNo)).toMatchObject({ partId: line.partId });
-    const fetched = yield* rpc.getSalesOrder({ orderNo: line.orderNo });
-    expect(fetched.lines[0]!.partNo).toBe(spec.specNo);
+    yield* changeTo(fixed.specNo).pipe(refusedAs("InvalidState", `job ${woNo} has started`));
+    expect(yield* jobRow(woNo)).toMatchObject({ partId });
+    const fetched = yield* rpc.getSalesOrder({ orderNo });
+    expect(fetched.lines[0]!.partNo).toBe(specNo);
   });
 });
 
 suite("cancelling a line whose job has started", (it) => {
   it("completes the job and writes off what it made", function* () {
-    const { line, woNo } = yield* ordered;
+    const { lineId, partId, woNo } = yield* ordered;
     yield* booked(woNo);
-    const pallet = yield* madeToStock(woNo, line.partId, 300);
+    const pallet = yield* madeIntoStock(woNo, partId, 300);
 
-    const preview = yield* rpc.previewOrderLineAmendment({ lineId: line.id });
+    const preview = yield* rpc.previewOrderLineAmendment({ lineId });
     expect(preview).toMatchObject({ jobStarted: true, jobMadeQty: 300 });
 
     yield* rpc
-      .cancelOrderLine({ lineId: line.id })
+      .cancelOrderLine({ lineId })
       .pipe(refusedAs("ValidationFailed", `job ${woNo} has made 300`));
 
-    const cancelled = yield* rpc.cancelOrderLine({ lineId: line.id, madeStock: "waste" });
+    const cancelled = yield* rpc.cancelOrderLine({ lineId, madeStock: "waste" });
     expect(cancelled.status).toBe("cancelled");
     const job = yield* jobRow(woNo);
     expect(job).toMatchObject({ status: "complete", reason: "Order line cancelled" });
-    const [left] = yield* rows(sql<{ quantity: number; leftover: string }>`
+    const left = yield* sql`
       SELECT pl.quantity::float8 AS quantity,
              (SELECT disposition FROM job_leftovers WHERE pallet_id = pl.id) AS leftover
-      FROM pallets pl WHERE pl.id = ${pallet}
-    `);
-    expect(left).toEqual({ quantity: 0, leftover: "waste" });
+FROM pallets pl WHERE pl.id = ${pallet}
+`;
+    expect(left).toEqual([{ quantity: 0, leftover: "waste" }]);
   });
 
   it("keeps what the job made as free stock when asked", function* () {
-    const { line, woNo } = yield* ordered;
-    const pallet = yield* madeToStock(woNo, line.partId, 120);
-    yield* rpc.cancelOrderLine({ lineId: line.id, madeStock: "stock" });
+    const { lineId, partId, woNo } = yield* ordered;
+    const pallet = yield* madeIntoStock(woNo, partId, 120);
+    yield* rpc.cancelOrderLine({ lineId, madeStock: "stock" });
     expect((yield* jobRow(woNo)).status).toBe("complete");
-    const [left] = yield* rows(sql<{ quantity: number; woNo: number | null }>`
+    const left = yield* sql`
       SELECT quantity::float8 AS quantity, works_order_no AS "woNo" FROM pallets
-      WHERE id = ${pallet}
-    `);
-    expect(left).toEqual({ quantity: 120, woNo: null });
+WHERE id = ${pallet}
+`;
+    expect(left).toEqual([{ quantity: 120, woNo: null }]);
   });
 
   it("still cancels an unstarted job outright", function* () {
-    const { line, woNo } = yield* ordered;
-    const preview = yield* rpc.previewOrderLineAmendment({ lineId: line.id });
+    const { lineId, woNo } = yield* ordered;
+    const preview = yield* rpc.previewOrderLineAmendment({ lineId });
     expect(preview).toMatchObject({ jobStarted: false, jobMadeQty: 0 });
-    yield* rpc.cancelOrderLine({ lineId: line.id });
+    yield* rpc.cancelOrderLine({ lineId });
     expect((yield* jobRow(woNo)).status).toBe("cancelled");
   });
 });

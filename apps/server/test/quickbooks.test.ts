@@ -3,7 +3,6 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
 import { QuickBooksHandlersOver } from "../src/quickbooks/handlers.ts";
 import { INTUIT_REVOKE_URL, INTUIT_TOKEN_URL, Intuit } from "../src/quickbooks/Intuit.ts";
 import { QuickBooksApp, type QuickBooksAppKeys } from "../src/quickbooks/QuickBooksApp.ts";
@@ -107,23 +106,24 @@ const reset = () => {
   intuit.refuseRefresh = false;
 };
 
-/** Starts an approval and answers it as Intuit would, returning the URL it was sent to. */
+/** Answers an approval as Intuit would. */
+const approve = (state: string) =>
+  QuickBooksRepo.use((repo) => repo.complete({ code: "zz-code", state, realmId: REALM }));
+
+/** Starts an approval and answers it, returning the URL it was sent to. */
 const connect = Effect.gen(function* () {
-  const repo = yield* QuickBooksRepo;
-  const url = new URL(yield* repo.start(ORIGIN));
-  const state = url.searchParams.get("state") ?? "";
-  yield* repo.complete({ code: "zz-code", state, realmId: REALM });
+  const url = new URL(yield* (yield* QuickBooksRepo).start(ORIGIN));
+  yield* approve(url.searchParams.get("state") ?? "");
   return url;
 });
 
-const Row = Schema.Struct({ accessToken: Schema.String, refreshToken: Schema.String });
-const savedTokens = Effect.gen(function* () {
-  const rows = yield* sql`
-    SELECT access_token AS "accessToken", refresh_token AS "refreshToken"
-    FROM quickbooks_connection
-  `.pipe(Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(Row))), Effect.orDie);
-  return rows[0] ?? null;
-});
+const savedTokens = Effect.map(
+  sql<{ accessToken: string; refreshToken: string }>`
+SELECT access_token AS "accessToken", refresh_token AS "refreshToken"
+FROM quickbooks_connection
+`,
+  ([saved]) => saved,
+);
 
 /** A test that starts with no connection, whatever the database holds. */
 const fresh = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -134,6 +134,8 @@ const fresh = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       return yield* effect;
     }),
   );
+/** The same, with the app's keys set up. */
+const ready = <A, E, R>(effect: Effect.Effect<A, E, R>) => fresh(withKeys(effect));
 
 layer(
   testLayer(
@@ -154,125 +156,104 @@ layer(
       .pipe(refusedAs("ValidationFailed", "isn't set up"));
   });
 
-  it.effect("connects through Intuit's approval page and keeps the tokens encrypted", () =>
-    fresh(
-      Effect.gen(function* () {
-        const url = yield* connect;
-        expect(`${url.origin}${url.pathname}`).toBe("https://appcenter.intuit.com/connect/oauth2");
-        expect(url.searchParams.get("client_id")).toBe(KEYS.clientId);
-        expect(url.searchParams.get("scope")).toBe("com.intuit.quickbooks.accounting");
-        expect(url.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/quickbooks/callback`);
+  it.within(ready)(
+    "connects through Intuit's approval page and keeps the tokens encrypted",
+    function* () {
+      const url = yield* connect;
+      expect(`${url.origin}${url.pathname}`).toBe("https://appcenter.intuit.com/connect/oauth2");
+      expect(url.searchParams.get("client_id")).toBe(KEYS.clientId);
+      expect(url.searchParams.get("scope")).toBe("com.intuit.quickbooks.accounting");
+      expect(url.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/quickbooks/callback`);
 
-        // The code is traded with the app's keys and the same redirect address.
-        const [exchange] = sentTo(INTUIT_TOKEN_URL);
-        expect(exchange?.authorization).toBe(`Basic ${btoa("ZZ-test-client:zz-test-secret")}`);
-        const form = new URLSearchParams(exchange?.body);
-        expect(form.get("grant_type")).toBe("authorization_code");
-        expect(form.get("code")).toBe("zz-code");
-        expect(form.get("redirect_uri")).toBe(`${ORIGIN}/quickbooks/callback`);
+      // The code is traded with the app's keys and the same redirect address.
+      const [exchange] = sentTo(INTUIT_TOKEN_URL);
+      expect(exchange?.authorization).toBe(`Basic ${btoa("ZZ-test-client:zz-test-secret")}`);
+      const form = new URLSearchParams(exchange?.body);
+      expect(form.get("grant_type")).toBe("authorization_code");
+      expect(form.get("code")).toBe("zz-code");
+      expect(form.get("redirect_uri")).toBe(`${ORIGIN}/quickbooks/callback`);
 
-        const status = yield* (yield* QuickBooksRepo).status;
-        expect(status.configured).toBe(true);
-        expect(status.connection).toMatchObject({
-          environment: "sandbox",
-          company: {
-            realmId: REALM,
-            name: "ZZ Test Books",
-            country: "CA",
-            homeCurrency: "CAD",
-            multiCurrency: true,
-          },
-          connectedBy: "ZZ Test",
-          lastError: null,
-        });
+      const status = yield* (yield* QuickBooksRepo).status;
+      expect(status.configured).toBe(true);
+      expect(status.connection).toMatchObject({
+        environment: "sandbox",
+        company: {
+          realmId: REALM,
+          name: "ZZ Test Books",
+          country: "CA",
+          homeCurrency: "CAD",
+          multiCurrency: true,
+        },
+        connectedBy: "ZZ Test",
+        lastError: null,
+      });
 
-        const saved = yield* savedTokens;
-        expect(saved?.accessToken).not.toContain("access-");
-        expect(saved?.refreshToken).not.toContain("refresh-");
-        expect(yield* decryptToken(KEYS.clientSecret, saved?.refreshToken ?? "")).toMatch(
-          /^refresh-\d+$/,
-        );
-      }).pipe(withKeys),
-    ),
+      const saved = yield* savedTokens;
+      expect(saved?.accessToken).not.toContain("access-");
+      expect(saved?.refreshToken).not.toContain("refresh-");
+      expect(yield* decryptToken(KEYS.clientSecret, saved?.refreshToken ?? "")).toMatch(
+        /^refresh-\d+$/,
+      );
+    },
   );
 
-  it.effect("refuses an approval it didn't start, and uses each one once", () =>
-    fresh(
-      Effect.gen(function* () {
-        const repo = yield* QuickBooksRepo;
-        const made = yield* repo
-          .complete({ code: "zz-code", state: "not-ours", realmId: REALM })
-          .pipe(Effect.flip);
-        expect(made.message).toContain("expired");
+  it.within(ready)("refuses an approval it didn't start, and uses each one once", function* () {
+    const made = yield* approve("not-ours").pipe(Effect.flip);
+    expect(made.message).toContain("expired");
 
-        const url = new URL(yield* repo.start(ORIGIN));
-        const state = url.searchParams.get("state") ?? "";
-        yield* repo.complete({ code: "zz-code", state, realmId: REALM });
-        const again = yield* repo
-          .complete({ code: "zz-code", state, realmId: REALM })
-          .pipe(Effect.flip);
-        expect(again.message).toContain("expired");
-      }).pipe(withKeys),
-    ),
+    const url = yield* connect;
+    const again = yield* approve(url.searchParams.get("state") ?? "").pipe(Effect.flip);
+    expect(again.message).toContain("expired");
+  });
+
+  it.within(ready)(
+    "checks the company with the saved token, renewing it once it runs out",
+    function* () {
+      yield* connect;
+      const repo = yield* QuickBooksRepo;
+
+      const check = yield* repo.check;
+      expect(check.customerCount).toBe(42);
+      expect(check.taxCodes.map((t) => t.name)).toEqual(["GST", "Old PST"]);
+      expect(sentTo(INTUIT_TOKEN_URL)).toHaveLength(1);
+      const lastIssued = intuit.issued;
+      const [read] = sentTo("/query");
+      expect(read?.authorization).toBe(`Bearer access-${lastIssued}`);
+
+      yield* sql`UPDATE quickbooks_connection SET access_token_expires_at = now() - interval '1 minute'`;
+      intuit.sent = [];
+      yield* repo.check;
+      const [renewal] = sentTo(INTUIT_TOKEN_URL);
+      const form = new URLSearchParams(renewal?.body);
+      expect(form.get("grant_type")).toBe("refresh_token");
+      expect(form.get("refresh_token")).toBe(`refresh-${lastIssued}`);
+      expect(sentTo("/query")[0]?.authorization).toBe(`Bearer access-${lastIssued + 1}`);
+      const saved = yield* savedTokens;
+      expect(yield* decryptToken(KEYS.clientSecret, saved?.refreshToken ?? "")).toBe(
+        `refresh-${lastIssued + 1}`,
+      );
+    },
   );
 
-  it.effect("checks the company with the saved token, renewing it once it runs out", () =>
-    fresh(
-      Effect.gen(function* () {
-        yield* connect;
-        const repo = yield* QuickBooksRepo;
+  it.within(ready)("asks to connect again when Intuit refuses the renewal", function* () {
+    yield* connect;
+    const repo = yield* QuickBooksRepo;
+    intuit.refuseRefresh = true;
+    yield* repo.keepAlive;
+    const status = yield* repo.status;
+    expect(status.connection?.lastError).toContain("connect it again");
 
-        const check = yield* repo.check;
-        expect(check.customerCount).toBe(42);
-        expect(check.taxCodes.map((t) => t.name)).toEqual(["GST", "Old PST"]);
-        expect(sentTo(INTUIT_TOKEN_URL)).toHaveLength(1);
-        const lastIssued = intuit.issued;
-        const [read] = sentTo("/query");
-        expect(read?.authorization).toBe(`Bearer access-${lastIssued}`);
+    yield* sql`UPDATE quickbooks_connection SET access_token_expires_at = now()`;
+    const refused = yield* repo.check.pipe(Effect.flip);
+    expect(refused.message).toContain("connect it again");
+  });
 
-        yield* sql`UPDATE quickbooks_connection SET access_token_expires_at = now() - interval '1 minute'`;
-        intuit.sent = [];
-        yield* repo.check;
-        const [renewal] = sentTo(INTUIT_TOKEN_URL);
-        const form = new URLSearchParams(renewal?.body);
-        expect(form.get("grant_type")).toBe("refresh_token");
-        expect(form.get("refresh_token")).toBe(`refresh-${lastIssued}`);
-        expect(sentTo("/query")[0]?.authorization).toBe(`Bearer access-${lastIssued + 1}`);
-        const saved = yield* savedTokens;
-        expect(yield* decryptToken(KEYS.clientSecret, saved?.refreshToken ?? "")).toBe(
-          `refresh-${lastIssued + 1}`,
-        );
-      }).pipe(withKeys),
-    ),
-  );
-
-  it.effect("asks to connect again when Intuit refuses the renewal", () =>
-    fresh(
-      Effect.gen(function* () {
-        yield* connect;
-        const repo = yield* QuickBooksRepo;
-        intuit.refuseRefresh = true;
-        yield* repo.keepAlive;
-        const status = yield* repo.status;
-        expect(status.connection?.lastError).toContain("connect it again");
-
-        yield* sql`UPDATE quickbooks_connection SET access_token_expires_at = now()`;
-        const refused = yield* repo.check.pipe(Effect.flip);
-        expect(refused.message).toContain("connect it again");
-      }).pipe(withKeys),
-    ),
-  );
-
-  it.effect("disconnects here and at Intuit", () =>
-    fresh(
-      Effect.gen(function* () {
-        yield* connect;
-        expect(yield* rpc.disconnectQuickBooks()).toMatchObject({ connection: null });
-        const [revoke] = sentTo(INTUIT_REVOKE_URL);
-        expect(JSON.parse(revoke?.body ?? "{}")).toEqual({ token: `refresh-${intuit.issued}` });
-      }).pipe(withKeys),
-    ),
-  );
+  it.within(ready)("disconnects here and at Intuit", function* () {
+    yield* connect;
+    expect(yield* rpc.disconnectQuickBooks()).toMatchObject({ connection: null });
+    const [revoke] = sentTo(INTUIT_REVOKE_URL);
+    expect(JSON.parse(revoke?.body ?? "{}")).toEqual({ token: `refresh-${intuit.issued}` });
+  });
 
   it("lets only admins connect or disconnect", function* () {
     yield* rpc

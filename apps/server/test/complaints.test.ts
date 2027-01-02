@@ -1,57 +1,33 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { newItem, readyToShip, salesOrder, shipLines } from "./records.ts";
+import { asRoles, day, fixtures, refusedAs, rpc, suite, zz } from "./support.ts";
 
 /** Complaints: one record of what a customer was unhappy with and what was done about it. */
 
 const reason = Effect.suspend(() => fixtures.referenceCode("complaint_reason", zz("CR")));
 
-/** An order of one line for `customerCode`. */
-const order = (customerCode: string) =>
+/** An order of one line, for `customerCode` or a customer of its own. */
+const order = (customerCode?: string) =>
   Effect.gen(function* () {
-    const { specVersionId } = yield* fixtures.spec(customerCode);
-    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-    const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customerCode})`;
-    const [line] = yield* sql<{ id: number }>`
-      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
-      VALUES (${orderNo}, 1, ${partId}, 'sales_only', 100, 2, '2026-12-01') RETURNING id
-    `;
-    return { orderNo, lineId: line!.id, partId };
-  }).pipe(Effect.orDie);
+    const item = yield* newItem(customerCode === undefined ? {} : { customerCode });
+    return yield* salesOrder(item.customerCode, [{ partId: item.partId }]);
+  });
 
 /** 100 boxes shipped and invoiced, and 10 of them sent back. */
 const returned = Effect.gen(function* () {
-  const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
-  const customerCode = yield* fixtures.customer(zz("C"), { taxCode });
-  const { orderNo, lineId, partId } = yield* order(customerCode);
-  yield* (yield* StockLedger).receive({
-    type: "production_receipt",
-    partId,
-    quantity: 100,
-    unitCost: 1,
-    reference: "ZZ test stock",
-  });
-  const despatch = yield* rpc.createDespatch({
-    customerCode,
-    lines: [{ salesOrderLineId: lineId, quantity: 100 }],
-  });
-  yield* rpc.issueInvoices({ invoiceNos: [despatch.invoiceNo!] });
-  const ret = yield* rpc.recordCustomerReturn({
-    despatchNo: despatch.despatchNo,
+  const { customerCode, orderNo, lineId } = yield* readyToShip([{ quantity: 100 }]);
+  const despatch = yield* shipLines(customerCode, [[lineId, 100]]);
+  const invoiceNo = despatch.invoiceNo!;
+  yield* rpc.issueInvoices({ invoiceNos: [invoiceNo] });
+  const { despatchNo } = despatch;
+  const { returnNo } = yield* rpc.recordCustomerReturn({
+    despatchNo,
     reason: "damaged",
     lines: [{ despatchLineId: despatch.lines[0]!.id, quantity: 10, disposition: "scrap" }],
   });
-  return {
-    customerCode,
-    orderNo,
-    despatchNo: despatch.despatchNo,
-    invoiceNo: despatch.invoiceNo!,
-    returnNo: ret.returnNo,
-  };
-}).pipe(Effect.orDie);
+  return { customerCode, orderNo, despatchNo, invoiceNo, returnNo };
+});
 
 suite("complaints", (it) => {
   it("keeps the return, the redo and the credit note on one record", function* () {
@@ -109,11 +85,8 @@ suite("complaints", (it) => {
       reasonCode: yield* reason,
       notes: "ZZ call 780-555-0100",
     });
-    const closed = yield* rpc.updateComplaint({
-      complaintNo,
-      status: "closed",
-      outcome: "ZZ remade",
-    });
+    const remade = { status: "closed", outcome: "ZZ remade" } as const;
+    const closed = yield* rpc.updateComplaint({ complaintNo, ...remade });
     expect(closed).toMatchObject({ outcome: "ZZ remade", closedByName: "ZZ Test" });
     const open = (status: "open" | "closed") =>
       rpc.pageComplaints({ customerCode, status }).pipe(Effect.map(({ rows }) => rows.length));
@@ -139,34 +112,26 @@ suite("complaints", (it) => {
   it("refuses records that don't belong to it", function* () {
     const reasonCode = yield* reason;
     const r = yield* returned;
-    const stranger = yield* order(yield* fixtures.customer());
+    const stranger = yield* order();
     const mine = yield* order(r.customerCode);
     const base = { customerCode: r.customerCode, reasonCode };
 
-    const refusal = (input: Parameters<typeof rpc.createComplaint>[0]) =>
-      rpc.createComplaint(input).pipe(
-        Effect.flip,
-        Effect.map((e) => e.message),
-      );
-    expect(yield* refusal({ ...base, orderNo: stranger.orderNo })).toContain("not");
-    expect(yield* refusal({ ...base, orderNo: mine.orderNo, despatchNo: r.despatchNo })).toContain(
-      "did not ship",
+    const create = (more: Partial<Parameters<typeof rpc.createComplaint>[0]>) =>
+      rpc.createComplaint({ ...base, ...more });
+    yield* create({ orderNo: stranger.orderNo }).pipe(refusedAs("ValidationFailed", "not"));
+    yield* create({ orderNo: mine.orderNo, despatchNo: r.despatchNo }).pipe(
+      refusedAs("ValidationFailed", "did not ship"),
     );
-    expect(yield* refusal({ ...base, raisedOn: "2999-01-01" as IsoDate })).toContain("future");
-    yield* rpc
-      .createComplaint({ ...base, reasonCode: "ZZNOPE" })
-      .pipe(refusedAs("UnknownReference"));
+    yield* create({ raisedOn: day("2999-01-01") }).pipe(refusedAs("ValidationFailed", "future"));
+    yield* create({ reasonCode: "ZZNOPE" }).pipe(refusedAs("UnknownReference"));
 
-    const { complaintNo } = yield* rpc.createComplaint({ ...base, orderNo: r.orderNo });
-    const linkRefusal = (kind: "return" | "order" | "creditNote", no: number) =>
-      rpc.linkComplaint({ complaintNo, kind, no }).pipe(
-        Effect.flip,
-        Effect.map((e) => e.message),
-      );
-    expect(yield* linkRefusal("order", stranger.orderNo)).toContain("not");
-    expect(yield* linkRefusal("order", r.orderNo)).toContain("the one complained about");
-    expect(yield* linkRefusal("creditNote", r.invoiceNo)).toContain("not a credit note");
+    const { complaintNo } = yield* create({ orderNo: r.orderNo });
+    const link = (kind: "return" | "order" | "creditNote", no: number) =>
+      rpc.linkComplaint({ complaintNo, kind, no });
+    yield* link("order", stranger.orderNo).pipe(refusedAs("ValidationFailed", "not"));
+    yield* link("order", r.orderNo).pipe(refusedAs("ValidationFailed", "the one complained about"));
+    yield* link("creditNote", r.invoiceNo).pipe(refusedAs("ValidationFailed", "not a credit note"));
     yield* rpc.cancelCustomerReturn({ returnNo: r.returnNo, reason: "ZZ" });
-    expect(yield* linkRefusal("return", r.returnNo)).toContain("is cancelled");
+    yield* link("return", r.returnNo).pipe(refusedAs("ValidationFailed", "is cancelled"));
   });
 });

@@ -1,8 +1,18 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-import * as SqlClient from "effect/sql/SqlClient";
-import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { newItem } from "./records.ts";
+import {
+  asRoles,
+  day,
+  fixtures,
+  insert,
+  refusedAs,
+  rpc,
+  sql,
+  suite,
+  update,
+  zz,
+} from "./support.ts";
 
 /**
  * What order entry buys with the order (OrderlineBOX Batch Order Entry PCKt030 and Create
@@ -13,84 +23,57 @@ import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, zz } from "./suppor
 const DUE = day("2034-09-15");
 const BOARD_ON = day("2034-09-01");
 
-const Ids = Schema.Array(Schema.Struct({ id: Schema.Int }));
-const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
-  rows.pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(Ids)),
-    Effect.map((r) => r[0]!.id),
-    Effect.orDie,
-  );
-
-const PoLine = Schema.Struct({
-  poNo: Schema.Int,
-  type: Schema.String,
-  supplierCode: Schema.String,
-  salesOrderNo: Schema.NullOr(Schema.Int),
-  quantity: Schema.Number,
-  price: Schema.Number,
-  dueOn: Schema.String,
-});
-const poLines = (where: "wo" | "line", id: number) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql`
-      SELECT po.po_no AS "poNo", po.type, po.supplier_code AS "supplierCode",
-             po.sales_order_no AS "salesOrderNo", l.quantity::float8 AS quantity,
-             l.price::float8 AS price, l.due_on::text AS "dueOn"
-      FROM purchase_order_lines l JOIN purchase_orders po ON po.po_no = l.po_no
-      WHERE ${where === "wo" ? sql`l.works_order_no = ${id}` : sql`l.sales_order_line_id = ${id}`}
-    `.pipe(Effect.orDie);
-    return yield* Schema.decodeUnknownEffect(Schema.Array(PoLine))(rows).pipe(Effect.orDie);
-  });
+/** What is on order for an order line, or for its job. */
+const poLines = (lineId: number) =>
+  sql<{ poNo: number; quantity: number }>`
+SELECT po.po_no AS "poNo", po.type, po.supplier_code AS "supplierCode",
+po.sales_order_no AS "salesOrderNo", l.quantity::float8 AS quantity,
+l.price::float8 AS price, l.due_on::text AS "dueOn"
+FROM purchase_order_lines l JOIN purchase_orders po ON po.po_no = l.po_no
+WHERE l.sales_order_line_id = ${lineId}
+OR l.works_order_no IN (SELECT wo_no FROM works_orders WHERE sales_order_line_id = ${lineId})
+`;
 
 /**
  * A customer with a spec on a board grade one supplier sells at $100/MSF (two out across the
  * deckle) and a bought-in spec two suppliers price.
  */
 const setup = Effect.gen(function* () {
-  const customerCode = yield* fixtures.customer(zz("BP"), { name: "ZZ Buys with order" });
   const mill = yield* fixtures.supplier();
-  const materialId = yield* firstId(sql`
-    INSERT INTO materials (grade, flute_code, description)
-    VALUES (${`${zz("G")} ECT 32 C`}, NULL, 'Test board') RETURNING id
-  `);
-  const supplierMaterialId = yield* firstId(sql`
-    INSERT INTO supplier_materials (material_id, supplier_code)
-    VALUES (${materialId}, ${mill}) RETURNING id
-  `);
-  yield* sql`
-    INSERT INTO supplier_material_price_bands
-      (supplier_material_id, band_no, from_ft2, to_ft2, price_per_msf)
-    VALUES (${supplierMaterialId}, 1, 0, 9999999, 100)
-  `;
-  const machine = yield* fixtures.machine();
-  const made = yield* fixtures.spec(customerCode, { machines: [machine] });
-  yield* sql`
-    UPDATE spec_versions
-    SET supplier_material_id = ${supplierMaterialId}, number_out_deckle = 2,
-        trim_deckle_16ths = 16
-    WHERE id = ${made.specVersionId}
-  `;
-  const bought = yield* fixtures.spec(customerCode, { boughtIn: true });
-  const boughtPart = yield* fixtures.finishedPart(bought.specVersionId, customerCode);
+  const grade = `${zz("G")} ECT 32 C`;
+  const materialId = yield* insert("materials", { grade, description: "Test board" });
+  const supplierMaterialId = yield* fixtures.supplies(mill, materialId);
+  const everyArea = { bandNo: 1, fromFt2: 0, toFt2: 9999999 };
+  yield* insert("supplier_material_price_bands", {
+    supplierMaterialId,
+    ...everyArea,
+    pricePerMsf: 100,
+  });
+  const made = yield* newItem({
+    machines: 1,
+    version: { supplierMaterialId, numberOutDeckle: 2, trimDeckle16ths: 16 },
+  });
+  const { customerCode } = made;
+  const bought = yield* newItem({ customerCode, boughtIn: true });
   const cheap = yield* fixtures.supplier();
   const dear = yield* fixtures.supplier();
-  yield* sql`
-    INSERT INTO supplier_part_prices (supplier_code, part_id, price, unit_code, supplier_ref)
-    VALUES (${dear}, ${boughtPart}, 1.25, 'EAC', 'D-1'), (${cheap}, ${boughtPart}, 0.9, 'EAC', 'C-1')
-  `;
+  for (const [supplierCode, price] of [
+    [dear, 1.25],
+    [cheap, 0.9],
+  ] as const) {
+    yield* insert("supplier_part_prices", { supplierCode, partId: bought.partId, price });
+  }
   return { customerCode, mill, made, bought, cheap, dear };
 });
 
-const JobRow = Schema.Struct({ woNo: Schema.Int, boardRequiredOn: Schema.NullOr(Schema.String) });
 const jobOf = (lineId: number) =>
-  Effect.gen(function* () {
-    const rows = yield* sql`
-      SELECT wo_no AS "woNo", board_required_on::text AS "boardRequiredOn"
-      FROM works_orders WHERE sales_order_line_id = ${lineId}
-    `;
-    return (yield* Schema.decodeUnknownEffect(Schema.Array(JobRow))(rows).pipe(Effect.orDie))[0];
-  });
+  Effect.map(
+    sql<{ woNo: number; boardRequiredOn: string | null }>`
+SELECT wo_no AS "woNo", board_required_on::text AS "boardRequiredOn"
+FROM works_orders WHERE sales_order_line_id = ${lineId}
+`,
+    ([job]) => job!,
+  );
 
 suite("buying with the order", (it) => {
   it("raises the job's board PO and the bought-in line's PO with the order", function* () {
@@ -106,31 +89,29 @@ suite("buying with the order", (it) => {
     });
     const [made, bought] = [...order.lines].sort((a, b) => a.lineNo - b.lineNo);
     expect(bought?.orderType).toBe("bought_in");
-
-    const job = yield* jobOf(made!.id);
-    expect(job?.boardRequiredOn).toBe(BOARD_ON);
+    expect((yield* jobOf(made!.id)).boardRequiredOn).toBe(BOARD_ON);
     // 1,000 boxes two up: 500 sheets, from the spec's board supplier at its band price, due
     // on the board required date.
-    expect(yield* poLines("wo", job!.woNo)).toEqual([
-      expect.objectContaining({
+    expect(yield* poLines(made!.id)).toMatchObject([
+      {
         type: "board",
         supplierCode: s.mill,
         salesOrderNo: order.orderNo,
         quantity: 500,
         price: 100,
         dueOn: BOARD_ON,
-      }),
+      },
     ]);
     // The cheapest supplier on file, at its price, for everything still to buy.
-    expect(yield* poLines("line", bought!.id)).toEqual([
-      expect.objectContaining({
+    expect(yield* poLines(bought!.id)).toMatchObject([
+      {
         type: "back_to_back",
         supplierCode: s.cheap,
         salesOrderNo: order.orderNo,
         quantity: 500,
         price: 0.9,
         dueOn: DUE,
-      }),
+      },
     ]);
   });
 
@@ -149,14 +130,11 @@ suite("buying with the order", (it) => {
             { specNo: s.made.specNo, quantity: 1000, price: 1.5, dueOn: DUE, orderBoard: true },
           ],
         })
-        .pipe(
-          Effect.flatMap((order) => jobOf(order.lines[0]!.id)),
-          Effect.flatMap((job) => poLines("wo", job!.woNo)),
-        );
+        .pipe(Effect.flatMap((order) => poLines(order.lines[0]!.id)));
     // Never bought: the PO is raised with no price, which the screen says.
     const [first] = yield* enter("ZZ-LAST-1");
     expect(first).toMatchObject({ quantity: 500, price: 0 });
-    yield* sql`UPDATE purchase_order_lines SET price = 92 WHERE po_no = ${first!.poNo}`;
+    yield* update("purchase_order_lines", { poNo: first!.poNo }, { price: 92 });
     const [second] = yield* enter("ZZ-LAST-2");
     expect(second).toMatchObject({ quantity: 500, price: 92 });
   });
@@ -165,19 +143,18 @@ suite("buying with the order", (it) => {
     const s = yield* setup;
     // A second blank of 12 1/2" x 18 3/4", 3 x 2 out (no style: one piece a box).
     yield* sql`
-      UPDATE spec_versions
-      SET blank2_width_16ths = 200, blank2_length_16ths = 300,
-          number_out_deckle2 = 3, number_out_chop2 = 2
-      WHERE id = ${s.made.specVersionId}
-    `;
+UPDATE spec_versions
+SET blank2_width_16ths = 200, blank2_length_16ths = 300,
+number_out_deckle2 = 3, number_out_chop2 = 2
+WHERE id = ${s.made.specVersionId}
+`;
     const order = yield* rpc.enterSalesOrder({
       customerCode: s.customerCode,
       boardRequiredOn: BOARD_ON,
       lines: [{ specNo: s.made.specNo, quantity: 1000, price: 1.5, dueOn: DUE, orderBoard: true }],
     });
-    const job = yield* jobOf(order.lines[0]!.id);
     // 500 sheets for the box two up, 167 of the second blank's sheet six up, one PO.
-    const board = yield* poLines("wo", job!.woNo);
+    const board = yield* poLines(order.lines[0]!.id);
     expect(board.map((l) => l.quantity).sort((a, b) => a - b)).toEqual([167, 500]);
     expect(new Set(board.map((l) => l.poNo)).size).toBe(1);
   });
@@ -205,66 +182,42 @@ suite("buying with the order", (it) => {
       ],
     });
     const [made, bought] = [...order.lines].sort((a, b) => a.lineNo - b.lineNo);
-    const job = yield* jobOf(made!.id);
-    expect(job?.boardRequiredOn).toBe(BOARD_ON);
-    expect(yield* poLines("wo", job!.woNo)).toEqual([]);
-    expect((yield* poLines("line", bought!.id)).map((l) => [l.supplierCode, l.price])).toEqual([
-      [s.dear, 1.1],
-    ]);
+    expect((yield* jobOf(made!.id)).boardRequiredOn).toBe(BOARD_ON);
+    expect(yield* poLines(made!.id)).toEqual([]);
+    expect(yield* poLines(bought!.id)).toMatchObject([{ supplierCode: s.dear, price: 1.1 }]);
   });
 
   it("refuses buying a made item, and buying without purchasing.edit", function* () {
     const s = yield* setup;
+    const { customerCode } = s;
+    const line = { specNo: s.made.specNo, quantity: 100, price: 1.5, dueOn: DUE };
     yield* rpc
-      .enterSalesOrder({
-        customerCode: s.customerCode,
-        lines: [{ specNo: s.made.specNo, quantity: 100, price: 1.5, dueOn: DUE, buy: {} }],
-      })
+      .enterSalesOrder({ customerCode, lines: [{ ...line, buy: {} }] })
       .pipe(refusedAs("OrderLineRefused", { line: 1 }));
-
     yield* rpc
-      .enterSalesOrder({
-        customerCode: s.customerCode,
-        lines: [{ specNo: s.made.specNo, quantity: 100, price: 1.5, dueOn: DUE, orderBoard: true }],
-      })
+      .enterSalesOrder({ customerCode, lines: [{ ...line, orderBoard: true }] })
       .pipe(asRoles(["sales"]), refusedAs("Forbidden", { permission: "purchasing.edit" }));
   });
 
   it("sends a job for a board decision instead of ordering its board", function* () {
     const s = yield* setup;
+    const { customerCode } = s;
+    const line = {
+      specNo: s.made.specNo,
+      quantity: 1000,
+      price: 1.5,
+      dueOn: DUE,
+      sendForBoardDecision: true,
+    };
     yield* rpc
-      .enterSalesOrder({
-        customerCode: s.customerCode,
-        lines: [
-          {
-            specNo: s.made.specNo,
-            quantity: 100,
-            price: 1.5,
-            dueOn: DUE,
-            orderBoard: true,
-            sendForBoardDecision: true,
-          },
-        ],
-      })
+      .enterSalesOrder({ customerCode, lines: [{ ...line, orderBoard: true }] })
       .pipe(refusedAs("OrderLineRefused", { line: 1 }));
 
-    const order = yield* rpc.enterSalesOrder({
-      customerCode: s.customerCode,
-      lines: [
-        {
-          specNo: s.made.specNo,
-          quantity: 1000,
-          price: 1.5,
-          dueOn: DUE,
-          sendForBoardDecision: true,
-        },
-      ],
-    });
-    const job = yield* jobOf(order.lines[0]!.id);
-    expect(yield* poLines("wo", job!.woNo)).toEqual([]);
-    const rows = yield* sql`
-      SELECT status FROM board_decisions WHERE wo_no = ${job!.woNo}
-    `;
+    const order = yield* rpc.enterSalesOrder({ customerCode, lines: [line] });
+    const lineId = order.lines[0]!.id;
+    expect(yield* poLines(lineId)).toEqual([]);
+    const { woNo } = yield* jobOf(lineId);
+    const rows = yield* sql`SELECT status FROM board_decisions WHERE wo_no = ${woNo}`;
     expect(rows).toEqual([{ status: "awaiting_decision" }]);
   });
 
@@ -275,21 +228,19 @@ suite("buying with the order", (it) => {
       specNo: kit.specNo,
       components: [{ componentSpecNo: s.made.specNo, qtyPerKit: 2 }],
     });
-    yield* sql`
-      UPDATE spec_versions SET status = 'approved' WHERE id = ${kit.specVersionId}
-    `;
+    yield* update("spec_versions", { id: kit.specVersionId }, { status: "approved" });
     const order = yield* rpc.enterSalesOrder({
       customerCode: s.customerCode,
       lines: [
         { specNo: kit.specNo, quantity: 100, price: 3, dueOn: DUE, sendForBoardDecision: true },
       ],
     });
-    const kitJob = yield* jobOf(order.lines[0]!.id);
+    const { woNo: kitJob } = yield* jobOf(order.lines[0]!.id);
     const sent = yield* sql`
       SELECT w.kit_wo_no AS "kitJob" FROM board_decisions d
       JOIN works_orders w ON w.wo_no = d.wo_no
-      WHERE w.wo_no = ${kitJob!.woNo} OR w.kit_wo_no = ${kitJob!.woNo}
-    `;
-    expect(sent).toEqual([{ kitJob: kitJob!.woNo }]);
+WHERE w.wo_no = ${kitJob} OR w.kit_wo_no = ${kitJob}
+`;
+    expect(sent).toEqual([{ kitJob }]);
   });
 });
