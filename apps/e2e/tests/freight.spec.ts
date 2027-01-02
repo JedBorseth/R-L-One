@@ -97,7 +97,7 @@ test("proposes freight from the delivery code, and the shipper changes or remove
     await expect(edit).toBeHidden();
     await expect(page.getByText("Freight: ZZ freight run · $25.00", { exact: true })).toBeVisible();
   } finally {
-    const settings = await rpc.getFreightSettings(null);
+    const settings = await rpc.getFreightSettings();
     await rpc.updateFreightSettings({
       method: "none",
       singleWallQty: settings.singleWallQty,

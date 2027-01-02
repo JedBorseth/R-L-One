@@ -225,7 +225,7 @@ test("a rep narrows production and shipping to their own customers", async ({
     price: 1.5,
     dueOn: businessDaysFromToday(20),
   });
-  const stars = await rpcOf(page.request).listStars(null);
+  const stars = await rpcOf(page.request).listStars();
   expect(stars.orderNos).toContain(order.orderNo);
   await context.close();
 });

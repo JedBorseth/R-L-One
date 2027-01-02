@@ -1,9 +1,9 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { test as base, expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
-import { type Rpc, rpcOf } from "./fixtures.ts";
+import { test as base, expect, type Rpc, rpcOf } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { tableFaults } from "./one-line.ts";
 import { createTestMachine, testCode } from "./print-helpers.ts";

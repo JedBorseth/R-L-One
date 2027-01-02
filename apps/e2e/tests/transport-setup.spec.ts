@@ -57,7 +57,7 @@ test("adds a driver and a truck that starts its trips with that driver", async (
 });
 
 test("keeps the plant's location from a pasted Google Maps link", async ({ page, rpc }) => {
-  const before = await rpc.getTransportSettings(null);
+  const before = await rpc.getTransportSettings();
   try {
     await page.goto("/setup/transport");
     const plant = page.getByLabel("The plant on the map");
@@ -73,7 +73,7 @@ test("keeps the plant's location from a pasted Google Maps link", async ({ page,
     await page.getByLabel("Minutes at each stop").fill("15");
     await page.getByRole("button", { name: "Save trip settings" }).click();
     await expect(page.getByText("Trip settings saved")).toBeVisible();
-    const saved = await rpc.getTransportSettings(null);
+    const saved = await rpc.getTransportSettings();
     expect(saved).toMatchObject({
       plantLocation: { lat: 49.0523, lng: -122.3787 },
       stopMinutes: 15,

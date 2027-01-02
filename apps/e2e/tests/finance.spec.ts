@@ -195,7 +195,7 @@ const monthName = (iso: string) =>
  * period has caught up with today. A run leaves the open period in the past.
  */
 test("makes the calendar, closes a period and opens it again", async ({ page, rpc }) => {
-  const readCalendar = () => rpc.getAccountingCalendar(null);
+  const readCalendar = () => rpc.getAccountingCalendar();
   /** The open period and those after it. */
   const openPeriods = ({ years, current }: Awaited<ReturnType<typeof readCalendar>>) =>
     years

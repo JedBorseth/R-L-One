@@ -26,7 +26,7 @@ let before: Record<string, unknown> | undefined;
 /** The test user alone approves, everything needs approval, and margins under `minMarginPct`. */
 async function approvalBy(rpc: Rpc, minMarginPct: number) {
   if (!release) release = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-  before ??= (await rpc.getQuotingSetup(null)).settings.approval;
+  before ??= (await rpc.getQuotingSetup()).settings.approval;
   await rpc.updateQuotingSettings({
     settings: {
       approval: { required: "all", approvers: [TEST_EMAIL], autoApproveUnder: 0, minMarginPct },
@@ -54,7 +54,7 @@ async function sentWithDie(rpc: Rpc, title: string) {
     inputs: {
       ...inputs,
       columns: { mode: "qty", values: [500] },
-      board: inputs.board.map((line) => ({ ...line, costPerSheet: 1 })),
+      board: inputs.board.map((line: object) => ({ ...line, costPerSheet: 1 })),
       tooling: [{ desc: "Cutting die", cost: 400, billing: "separate" }],
     },
     priceOverrides: { "500": 90 },

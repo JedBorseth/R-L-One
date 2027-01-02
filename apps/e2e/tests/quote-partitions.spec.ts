@@ -20,7 +20,7 @@ import {
 test.describe.configure({ mode: "serial" });
 
 const ratesOf = async (rpc: Rpc, key: string) =>
-  (await rpc.getQuotingSetup(null)).rates[key] as Record<string, unknown> | undefined;
+  (await rpc.getQuotingSetup()).rates[key] as Record<string, unknown> | undefined;
 
 let releaseLock: (() => void) | undefined;
 const restore: Array<{ readonly key: string; readonly value: unknown }> = [];

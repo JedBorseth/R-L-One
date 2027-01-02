@@ -9,7 +9,7 @@ import { acquireQuotingSettingsLock } from "./quotes-helpers.ts";
 // and restore everything in afterEach so even a timeout leaves the database clean.
 test.describe.configure({ mode: "serial" });
 
-const getSetup = (rpc: Rpc) => rpc.getQuotingSetup(null);
+const getSetup = (rpc: Rpc) => rpc.getQuotingSetup();
 
 async function openRates(page: Page) {
   await page.goto("/setup/quoting-rates");

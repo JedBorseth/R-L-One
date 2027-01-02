@@ -48,7 +48,7 @@ async function receivedPo(rpc: Rpc): Promise<Received> {
  * note that says so: so well past the open one.
  */
 async function openDate(rpc: Rpc) {
-  const { current } = await rpc.getAccountingCalendar(null);
+  const { current } = await rpc.getAccountingCalendar();
   const today = businessDaysFromToday(0);
   const from = current && current.startsOn > today ? current.startsOn : today;
   return addDays(from, 400);

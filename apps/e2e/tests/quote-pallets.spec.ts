@@ -13,7 +13,7 @@ import {
 test.describe.configure({ mode: "serial" });
 
 const getBoxesRates = async (rpc: Rpc) =>
-  (await rpc.getQuotingSetup(null)).rates.boxes as Record<string, unknown> | undefined;
+  (await rpc.getQuotingSetup()).rates.boxes as Record<string, unknown> | undefined;
 
 let releaseLock: (() => void) | undefined;
 let restoreBoxesRates: { readonly value: unknown } | undefined;

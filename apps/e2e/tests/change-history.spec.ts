@@ -42,7 +42,7 @@ test("shows what was changed and removed on a Setup screen", async ({ page, rpc 
   await add.getByRole("button", { name: "Add flag" }).click();
   await expect(add).toBeHidden();
   // Taken away again, so other tests never see it: History still says it was there.
-  const { flags } = await rpc.listItemFlags(null);
+  const { flags } = await rpc.listItemFlags();
   await rpc.deleteItemFlag({ id: flags.find((f) => f.name === name)!.id });
 
   await page.getByRole("button", { name: "History", exact: true }).click();

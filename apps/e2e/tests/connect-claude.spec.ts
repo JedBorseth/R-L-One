@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { request as playwrightRequest } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 
 /** Staging leaves the Connect Claude page out (apps/web/src/server/connect-claude.ts). */

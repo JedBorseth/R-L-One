@@ -1,4 +1,4 @@
-import { expect, rpcOf, test } from "./fixtures.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
 import { newCustomer, newQuote, openQuote } from "./quotes-helpers.ts";
 
 /**
@@ -6,27 +6,27 @@ import { newCustomer, newQuote, openQuote } from "./quotes-helpers.ts";
  * suggested from "ZZ Quotes ...", which start with Z, so random letters that don't are
  * claimed through the API (proving it is free) and given back for the test to type.
  */
-const freeLetters = async (request: Parameters<typeof newCustomer>[0], customer: string) => {
+const freeLetters = async (rpc: Rpc, customer: string) => {
   for (let i = 0; i < 50; i++) {
     const code = Array.from(
       { length: 3 },
       () => "ABCDEFGHIJKLMNOPQRSTUVWY"[Math.floor(Math.random() * 24)],
     ).join("");
     try {
-      await rpcOf(request).updateCustomer({ code: customer, itemPrefix: code });
+      await rpc.updateCustomer({ code: customer, itemPrefix: code });
     } catch {
       continue;
     }
-    await rpcOf(request).updateCustomer({ code: customer, itemPrefix: null });
+    await rpc.updateCustomer({ code: customer, itemPrefix: null });
     return code;
   }
   throw new Error("No free item letters found");
 };
 
-test("a customer's letters start its quote and item numbers", async ({ page, request, rpc }) => {
+test("a customer's letters start its quote and item numbers", async ({ page, rpc }) => {
   const customer = await newCustomer(rpc);
   const spare = await newCustomer(rpc);
-  const code = await freeLetters(request, customer.code);
+  const code = await freeLetters(rpc, customer.code);
 
   await page.goto(`/customers/${customer.code}`);
   await page.getByRole("button", { name: "Edit" }).click();

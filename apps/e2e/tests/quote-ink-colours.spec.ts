@@ -142,7 +142,7 @@ test("a custom ink adds the set-up from Quoting rates, as a line of the costs", 
   test.setTimeout(120_000);
   const release = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
   const { grade, book } = await boardOnFile(rpc);
-  const setup = await rpc.getQuotingSetup(null);
+  const setup = await rpc.getQuotingSetup();
   try {
     const customer = await newCustomer(rpc);
     const quote = await newQuote(rpc, { quoteType: "slotted", customerCode: customer.code });

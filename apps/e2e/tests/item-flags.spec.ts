@@ -55,7 +55,7 @@ test("adds a flag, gives it to an item and a type, and shows it wherever the ite
     await page.goto(`/specs?q=${specNo}`);
     await expect(page.getByRole("img", { name }).first()).toBeVisible();
   } finally {
-    const setup = await rpc.listItemFlags(null);
+    const setup = await rpc.listItemFlags();
     const mine = setup.flags.find((f) => f.name === name);
     if (mine) await rpc.deleteItemFlag({ id: mine.id });
   }

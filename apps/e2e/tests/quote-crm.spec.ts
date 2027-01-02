@@ -117,7 +117,7 @@ test("a new rep is offered the account's open follow-ups", async ({ page, browse
   const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   await signIn(context.request, email, ["sales"]);
   await context.close();
-  const staff = await rpc.listStaffMembers(null);
+  const staff = await rpc.listStaffMembers();
   await rpc.setStaffPreferences({
     userId: staff.find((s) => s.email === email)?.id,
     defaultLocationCode: null,

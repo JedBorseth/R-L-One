@@ -92,7 +92,7 @@ interface BoxesRates {
  * the caller holds the quoting settings lock for as long as they are changed.
  */
 async function routeRates(rpc: Rpc, printer: string, gluer: string) {
-  const setup = await rpc.getQuotingSetup(null);
+  const setup = await rpc.getQuotingSetup();
   const before = (setup.rates.boxes ?? {}) as BoxesRates;
   const rows = (before.machines ?? []).filter((m) => m.key !== "gluing" && m.key !== "jumboprint");
   const saved = (key: string) => before.machines?.find((m) => m.key === key) ?? { key };

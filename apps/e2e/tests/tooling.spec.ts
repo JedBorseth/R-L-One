@@ -254,7 +254,7 @@ test("finds a die by size, and leaves a new one off the not-used list", async ({
   await expect(row).toBeVisible();
 
   // Added today, so not on the disposal list: what no job has run with for as long as we keep them.
-  const { keepMonths } = await rpc.getToolingSettings(null);
+  const { keepMonths } = await rpc.getToolingSettings();
   await page.getByRole("button", { name: "Disposal list" }).click();
   await expect(page).toHaveURL(new RegExp(`unused=${keepMonths}\\b`));
   await expect(page.getByText(/^No job has run with these in /)).toBeVisible();
@@ -265,7 +265,7 @@ test("shows how long dies and plates are kept on Setup, and refuses a time out o
   page,
   rpc,
 }) => {
-  const { keepMonths } = await rpc.getToolingSettings(null);
+  const { keepMonths } = await rpc.getToolingSettings();
   await page.goto("/setup/die-types");
   const form = page.getByRole("form", { name: "Keeping dies and plates" });
   const months = form.getByLabel("Keep after last run (months)");

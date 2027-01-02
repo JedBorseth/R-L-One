@@ -18,7 +18,7 @@ test("starts the stock location from the user's preferences", async ({ browser, 
   const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   const user = await context.newPage();
   await signIn(user.request, email, ["admin"]);
-  const staff = await rpc.listStaffMembers(null);
+  const staff = await rpc.listStaffMembers();
   const userId = staff.find((s) => s.email === email)?.id;
   if (!userId) throw new Error(`${email} is not listed`);
   await rpc.setStaffPreferences({

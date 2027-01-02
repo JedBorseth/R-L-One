@@ -47,7 +47,7 @@ test("adds a collection stop between drops and the driver collects it on the pho
   });
   const first = await delivery(rpc, date, { lat: 49.1, lng: -122.3 });
   const second = await delivery(rpc, date, { lat: 49.2, lng: -122.6 });
-  const settings = await rpc.getTransportSettings(null);
+  const settings = await rpc.getTransportSettings();
   if (!settings.plantLocation) {
     await rpc.updateTransportSettings({ ...settings, plantLocation: { lat: 49.05, lng: -122.38 } });
   }

@@ -144,7 +144,7 @@ test("the copy's Printed column agrees with the description, and the size prints
 test("the copy prints our company details under the logo", async ({ page, rpc }) => {
   const customer = await newCustomer(rpc);
   const quote = await newQuote(rpc, { quoteType: "slotted", customerCode: customer.code });
-  const company = await rpc.getCompanySettings(null);
+  const company = await rpc.getCompanySettings();
   await page.goto(`/quotes/${quote.quoteNo}/print`);
   const { text } = await customerCopy(page);
   // Under the logo, before the title.

@@ -32,7 +32,7 @@ let before: Settings | undefined;
 
 test.beforeEach(async ({ rpc }) => {
   release = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-  const { settings } = await rpc.getQuotingSetup(null);
+  const { settings } = await rpc.getQuotingSetup();
   before = {
     palletPrices: settings.palletPrices,
     printApprovalLine: settings.printApprovalLine,

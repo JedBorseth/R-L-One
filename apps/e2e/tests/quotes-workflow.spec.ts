@@ -198,7 +198,7 @@ test.describe("approval", () => {
       if (!previous) return;
       const before = previous;
       previous = undefined;
-      const current = (await rpc.getQuotingSetup(null)).settings.approval;
+      const current = (await rpc.getQuotingSetup()).settings.approval;
       const approvers = before.approvers.includes(TEST_EMAIL)
         ? current.approvers
         : current.approvers.filter((e) => e !== TEST_EMAIL);
@@ -221,7 +221,7 @@ test.describe("approval", () => {
     releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
     // The test user approves; another staff member writes the quote, so it needs approval.
     // Approvers' own quotes need none, so the other tests are not affected meanwhile.
-    const setup = await rpc.getQuotingSetup(null);
+    const setup = await rpc.getQuotingSetup();
     previous = setup.settings.approval;
     await rpc.updateQuotingSettings({
       settings: {

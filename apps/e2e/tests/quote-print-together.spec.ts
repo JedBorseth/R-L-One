@@ -107,7 +107,7 @@ test.describe("quote terms", () => {
 
   test("edits the closing and terms and prints them line for line", async ({ page, rpc }) => {
     release = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-    const setup = await rpc.getQuotingSetup(null);
+    const setup = await rpc.getQuotingSetup();
     restore = { terms: setup.settings.terms, closing: setup.settings.closing };
     const customer = await newCustomer(rpc);
     const quote = await newQuote(rpc, {

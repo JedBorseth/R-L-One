@@ -24,7 +24,7 @@ test("plans the day's deliveries into a trip, morning stop first, and sends it o
   const anyTime = await delivery(rpc, date, { lat: 49.1, lng: -122.3 });
   const morning = await delivery(rpc, date, { lat: 49.2, lng: -122.6 }, { deliveryWindow: "am" });
   // Trips start from the plant: put it on the map if nobody has yet.
-  const settings = await rpc.getTransportSettings(null);
+  const settings = await rpc.getTransportSettings();
   if (!settings.plantLocation) {
     await rpc.updateTransportSettings({ ...settings, plantLocation: { lat: 49.05, lng: -122.38 } });
   }
@@ -113,7 +113,7 @@ test("asks where an address is when Plan the day can't place it, and plans it th
   const site = await delivery(rpc, date, null, {
     site: { name: "ZZ Far Yard", addressLines: ["9 ZZ Yard Road"], city: "Othertown" },
   });
-  const settings = await rpc.getTransportSettings(null);
+  const settings = await rpc.getTransportSettings();
   if (!settings.plantLocation) {
     await rpc.updateTransportSettings({ ...settings, plantLocation: { lat: 49.05, lng: -122.38 } });
   }
@@ -168,7 +168,7 @@ test("a BOL the supplier delivers never waits for our truck", async ({ page, rpc
     floorSpots: 4,
     maxWeightLb: 2000,
   });
-  const settings = await rpc.getTransportSettings(null);
+  const settings = await rpc.getTransportSettings();
   if (!settings.plantLocation) {
     await rpc.updateTransportSettings({ ...settings, plantLocation: { lat: 49.05, lng: -122.38 } });
   }
@@ -253,7 +253,7 @@ test("a truck that has left keeps the address and the place it was sent to", asy
     maxWeightLb: 2000,
     usualDriverCode: driverCode,
   });
-  const settings = await rpc.getTransportSettings(null);
+  const settings = await rpc.getTransportSettings();
   if (!settings.plantLocation) {
     await rpc.updateTransportSettings({ ...settings, plantLocation: { lat: 49.05, lng: -122.38 } });
   }

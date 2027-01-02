@@ -45,7 +45,7 @@ async function floorJob(rpc: Rpc) {
 
 /** Pretends the timer on a machine started `minutes` ago. */
 async function backdate(rpc: Rpc, machineCode: string, minutes: number) {
-  const timers = await rpc.runningTimers(null);
+  const timers = await rpc.runningTimers();
   const timer = timers.find((t) => t.machineCode === machineCode);
   if (!timer) throw new Error(`no timer is running on ${machineCode}`);
   await rpc.updateTimer({
@@ -729,7 +729,7 @@ test("planning's notice pops up on the tablet until it is closed there", async (
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(machineCode);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
-  const notices = await rpc.floorNotices(null);
+  const notices = await rpc.floorNotices();
   const sent = notices.find((n) => n.message === message)!;
   await rpc.withdrawFloorNotice({ noticeId: sent.id });
 });

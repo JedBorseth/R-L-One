@@ -50,7 +50,7 @@ test("bills a charge item on a manual invoice, charged to its income account", a
   // Saved, the box starts again from what the server has.
   await expect
     .poll(async () => {
-      const rules = await rpc.listIncomeAccountRules(null);
+      const rules = await rpc.listIncomeAccountRules();
       return rules.find((r) => r.appliesTo === "supplies")?.assetAccount;
     })
     .toBe(accountCode);

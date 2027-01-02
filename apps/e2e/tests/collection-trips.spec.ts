@@ -140,7 +140,7 @@ test("zones and colours the schedule, and a driver collects on the phone", async
     await expect(page.getByText(`Zone ${zone}`)).toContainText("2 lines");
 
     // Plan the day leaves the truck out: it is out collecting.
-    const settings = await rpc.getTransportSettings(null);
+    const settings = await rpc.getTransportSettings();
     if (!settings.plantLocation) {
       await rpc.updateTransportSettings({
         ...settings,

@@ -21,8 +21,9 @@ async function choose(page: Page, label: string, option: string | RegExp) {
 }
 
 /** The row of a list `is` matches; the staff lists take no payload, not an empty one. */
-const find = async <A>(rpc: Rpc, tag: string, is: (row: A) => boolean) => {
-  const rows = await rpc[tag](/Staff/.test(tag) ? null : {});
+const find = async <A>(rpc: Rpc, tag: keyof Rpc, is: (row: A) => boolean) => {
+  const list = rpc[tag] as (payload: unknown) => Promise<unknown>;
+  const rows = (await list(/Staff/.test(tag) ? null : {})) as ReadonlyArray<A>;
   const row = rows.find(is);
   if (!row) throw new Error(`${tag} does not list it`);
   return row;

@@ -107,7 +107,7 @@ test("says a job is planned past its due date, on the order, the job and At risk
     plannedOn: businessDaysFromToday(300),
   });
   const { lateFinish } = await rpc.getWorksOrder({ woNo });
-  const said = `planned to finish on ZZ test press ${shownDate(lateFinish.on)}`;
+  const said = `planned to finish on ZZ test press ${shownDate(lateFinish!.on)}`;
   await expect(page.getByTestId("planned-after-due")).toContainText(
     `Line 1 is due ${shownDate(job.dueOn)}, but job ${woNo} is ${said}`,
     CATCH_UP,

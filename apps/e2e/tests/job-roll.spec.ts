@@ -9,7 +9,7 @@ import { createTestMachine, testCode } from "./print-helpers.ts";
  */
 
 const rollsOf = async (rpc: Rpc, grade: string) =>
-  (await rpc.rollStock(null)).rolls.filter((r) => r.grade === grade);
+  (await rpc.rollStock()).rolls.filter((r) => r.grade === grade);
 
 test("picks the roll on a job with the linear feet filled in, and uses it when the run is booked", async ({
   page,

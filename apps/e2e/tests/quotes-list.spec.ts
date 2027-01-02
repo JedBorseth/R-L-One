@@ -154,7 +154,7 @@ test.describe("low margins", () => {
   }) => {
     test.setTimeout(120_000);
     release = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-    const setup = await rpc.getQuotingSetup(null);
+    const setup = await rpc.getQuotingSetup();
     before = setup.settings.approval;
     await rpc.updateQuotingSettings({ settings: { approval: { ...before, minMarginPct: 25 } } });
     const customer = await newCustomer(rpc);

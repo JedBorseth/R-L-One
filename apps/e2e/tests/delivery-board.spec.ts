@@ -520,7 +520,7 @@ test("drags notes among a trip's cards, colours them, and sends the trip to Goog
     city: "Testville",
     region: "BC",
   });
-  const settings = await rpc.getTransportSettings(null);
+  const settings = await rpc.getTransportSettings();
   if (!settings.plantLocation)
     await rpc.updateTransportSettings({ ...settings, plantLocation: { lat: 49.05, lng: -122.38 } });
   const truckCode = testCode();

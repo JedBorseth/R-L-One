@@ -43,7 +43,7 @@ test("a quote prices at its own exchange rates and keeps them when Setup's chang
   rpc,
 }) => {
   releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-  restore = (await rpc.getQuotingSetup(null)).settings;
+  restore = (await rpc.getQuotingSetup()).settings;
   await rpc.updateQuotingSettings({ settings: { fxAuto: false, fxUSDCAD: 1.4, usdSell: 1.25 } });
 
   // A grade no real board has, sold only by a made-up US$ book.

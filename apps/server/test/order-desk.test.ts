@@ -342,7 +342,7 @@ suite("order desk", (it) => {
           SELECT revoked_at IS NULL AS open FROM status_links WHERE order_no = ${orderNo}
         `;
         expect(links).toEqual([{ open: false }]);
-      }).pipe(Effect.catchTag("SqlError", Effect.die)),
+      }),
     ),
   );
 

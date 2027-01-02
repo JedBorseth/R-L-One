@@ -47,9 +47,9 @@ test("the buying exchange rate follows the Bank of Canada until it is turned off
   rpc,
 }) => {
   releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-  restore = (await rpc.getQuotingSetup(null)).settings;
+  restore = (await rpc.getQuotingSetup()).settings;
   await rpc.updateQuotingSettings({ settings: { fxAuto: true } });
-  const fx = await rpc.latestFxRate(null);
+  const fx = await rpc.latestFxRate();
 
   await openRates(page);
   const follow = page.getByRole("switch", { name: "Follow the Bank of Canada daily rate" });
@@ -98,7 +98,7 @@ test("a new US$ purchase order starts with the Bank of Canada rate", async ({ pa
   const code = testCode();
   const name = `ZZ US Supplies ${code}`;
   await rpc.createSupplier({ code, name, currencyCode: "USD" });
-  const fx = await rpc.latestFxRate(null);
+  const fx = await rpc.latestFxRate();
 
   await page.goto("/purchasing");
   await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
