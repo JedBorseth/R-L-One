@@ -521,7 +521,9 @@ the stocktake count call `useTouchScreen` (`lib/touch-screen.ts`), and the two r
   and a save under way doesn't hold that box.
 - The first tap into a box for a number marks what is in it, whoever put it there, so typing replaces
   it: 12 tapped and typed over 9 is 12, not 912. A second tap puts the cursor where it lands. The
-  shared number box does it (`components/ui/input.tsx`), so a screen has nothing to add.
+  shared number box does it (`components/ui/input.tsx`), so a screen has nothing to add. The shop
+  floor's own `Keypad` types into the box as real keys do: over what is marked, else at the cursor
+  (`lib/keypad-keys.ts`). A button that fills in a number leaves it marked too (`putIn`).
 - Messages come up at the top, beside the back arrow (`components/ui/sonner.tsx`), clear of the
   buttons along the bottom and at the right.
 
