@@ -90,6 +90,8 @@ export function FollowUpList({
   const columns: ReadonlyArray<Column<PurchaseFollowUp>> = [
     {
       header: "To do",
+      manyLines: true,
+      className: "min-w-24",
       cell: (f) => <span className="font-medium">{followUpActionLabels[f.action]}</span>,
       sort: (f) => followUpActionLabels[f.action],
     },
@@ -122,9 +124,10 @@ export function FollowUpList({
     {
       header: "Item",
       priority: 1,
+      manyLines: true,
       className: fillColumn,
       cell: (f) => (
-        <OneLine fill text={purchaseLineText(f)}>
+        <OneLine fill text={purchaseLineText(f)} className="line-clamp-2 whitespace-normal">
           <span data-words="">{purchaseLineText(f)}</span>
         </OneLine>
       ),
@@ -165,6 +168,8 @@ export function FollowUpList({
       ? [
           {
             header: "Cleared",
+            manyLines: true,
+            className: "min-w-32",
             cell: (f: PurchaseFollowUp) =>
               f.clearedAt === null
                 ? "—"

@@ -6,6 +6,7 @@ import { SetupGaps } from "@/components/finance/setup-gaps";
 import { Page, Section } from "@/components/page";
 import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
+import { column, figures, mono } from "@/components/setup/setup-parts";
 import { Button } from "@/components/ui/button";
 import { cents } from "@/lib/csv";
 import { formatInteger, formatMoney, formatRate, todayIso } from "@/lib/format";
@@ -24,72 +25,36 @@ const lastQuarter = () => {
   return monthsFrom(-intoQuarter - 3, -intoQuarter - 1);
 };
 
+const money = (
+  header: string,
+  value: (line: SalesTaxLine) => number,
+  more: Partial<Column<SalesTaxLine>> = {},
+) => figures(header, value, formatMoney, { csv: (line) => cents(value(line)), ...more });
+
 const lineColumns: ReadonlyArray<Column<SalesTaxLine>> = [
-  { header: "Tax", cell: (l) => l.name, sort: (l) => l.name },
-  {
-    header: "Rate",
-    cell: (l) => `${formatRate(l.ratePct)}%`,
-    numeric: true,
-    sort: (l) => l.ratePct,
-  },
-  {
-    header: "Tax code",
-    cell: (l) => (l.taxCode ? <span className="font-mono">{l.taxCode}</span> : "—"),
-    sort: (l) => l.taxCode,
-  },
-  { header: "Code name", priority: 1, cell: (l) => l.taxCodeName, sort: (l) => l.taxCodeName },
-  {
-    header: "Invoiced before tax",
-    priority: "phone",
-    cell: (l) => formatMoney(l.invoicedGoods),
-    numeric: true,
-    sort: (l) => l.invoicedGoods,
-    csv: (l) => cents(l.invoicedGoods),
-  },
-  {
-    header: "Credited before tax",
-    priority: "phone",
-    cell: (l) => formatMoney(l.creditedGoods),
-    numeric: true,
-    sort: (l) => l.creditedGoods,
-    csv: (l) => cents(l.creditedGoods),
-  },
-  {
-    header: "Net before tax",
-    cell: (l) => formatMoney(l.goods),
-    numeric: true,
-    sort: (l) => l.goods,
-    csv: (l) => cents(l.goods),
-  },
-  {
-    header: "Tax invoiced",
-    priority: "phone",
-    cell: (l) => formatMoney(l.invoicedTax),
-    numeric: true,
-    sort: (l) => l.invoicedTax,
-    csv: (l) => cents(l.invoicedTax),
-  },
-  {
-    header: "Tax credited",
-    priority: "phone",
-    cell: (l) => formatMoney(l.creditedTax),
-    numeric: true,
-    sort: (l) => l.creditedTax,
-    csv: (l) => cents(l.creditedTax),
-  },
-  {
-    header: "Net tax",
-    cell: (l) => formatMoney(l.tax),
-    numeric: true,
-    sort: (l) => l.tax,
-    csv: (l) => cents(l.tax),
-  },
+  column("Tax", (l) => l.name, String),
+  figures(
+    "Rate",
+    (l) => l.ratePct,
+    (rate) => `${formatRate(rate)}%`,
+  ),
+  column(
+    "Tax code",
+    (l) => l.taxCode,
+    (code) => (code ? mono(code) : "—"),
+  ),
+  column("Code name", (l) => l.taxCodeName, String, { priority: 1 }),
+  money("Invoiced before tax", (l) => l.invoicedGoods, { priority: "phone" }),
+  money("Credited before tax", (l) => l.creditedGoods, { priority: "phone" }),
+  money("Net before tax", (l) => l.goods),
+  money("Tax invoiced", (l) => l.invoicedTax, { priority: "phone" }),
+  money("Tax credited", (l) => l.creditedTax, { priority: "phone" }),
+  money("Net tax", (l) => l.tax),
 ];
 
 /**
- * GST and PST charged in a filing period, for the returns. The invoice export repeats an
- * invoice's tax on each of its lines, so its tax columns can't be added up; these count each
- * invoice once.
+ * For the returns. The invoice export repeats an invoice's tax on each of its lines; these count
+ * it once.
  */
 function SalesTaxPage() {
   const search = Route.useSearch();

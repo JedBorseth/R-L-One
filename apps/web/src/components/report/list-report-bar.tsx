@@ -6,12 +6,8 @@ import { printTable } from "@/components/report/report-print";
 import { qty, todayIso } from "@/lib/format";
 
 /**
- * What a list that is also a report puts over its table: what it was run for and how many
- * rows it has, with Download CSV and Print. Print makes a landscape PDF of the CSV's columns
- * (components/pdf/report/); the CSV holds every row, as plain values.
- *
- * The list loads page by page (`wholeListAtom`), so the buttons wait for the last page: a
- * print or a file never holds part of the report.
+ * What a list that is also a report puts over its table. The list loads page by page
+ * (`wholeListAtom`), so the buttons wait for its last page: a copy never holds part of the report.
  */
 export function ListReportBar<T, A, E>({
   atom,
@@ -22,16 +18,12 @@ export function ListReportBar<T, A, E>({
   columns,
   rowKey,
 }: {
-  /** The list's own atom: it is `waiting` until its last page has come. */
   readonly atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>;
-  /** File name stem for the CSV, e.g. "inventory-by-location". */
   readonly name: string;
-  /** The list's name, as its PDF is headed. */
   readonly title: string;
   /** What the report was run for, e.g. ["By warehouse bin", "Location ZZBAY"]. */
   readonly criteria: ReadonlyArray<string>;
   readonly rows: ReadonlyArray<T>;
-  /** The CSV's columns, which the PDF prints too. */
   readonly columns: ReadonlyArray<ReportColumn<T>>;
   readonly rowKey: (row: T) => string;
 }) {

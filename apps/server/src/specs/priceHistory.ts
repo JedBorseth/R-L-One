@@ -2,7 +2,8 @@ import { businessDate, LastPriced, LastPricedBreak, SpecPriceHistoryRow } from "
 import { roundUnitPrice } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
-import { customerIncreasesSince } from "../sales/lastOrder.ts";
+import { compoundedSince, increasesOf, readIncreases } from "../sales/lastOrder.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { rowsAs } from "../shared/rows.ts";
 
@@ -36,7 +37,7 @@ export const priceHistoryOf = Effect.fn("priceHistoryOf")(function* (
   specNo: string,
   customerCode: string,
 ) {
-  const rows = yield* sql`
+  const history = sql`
     WITH item AS (SELECT id, item_no FROM specs WHERE item_no = ${specNo}),
     given AS (
       SELECT h.priced_on, h.quantity, h.price, h.price_unit_code, h.currency_code,
@@ -70,23 +71,25 @@ export const priceHistoryOf = Effect.fn("priceHistoryOf")(function* (
     SELECT ${sql.literal(COLUMNS)} FROM h
     ORDER BY h.priced_on, h.quantity, h.currency_code
   `.pipe(readHistory);
-  return { priceHistory: rows, lastPriced: yield* lastPricedOf(sql, rows, customerCode) };
+  const [priceHistory, { increases }] = yield* atOnce([
+    history,
+    sql`SELECT ${increasesOf(sql, customerCode)} AS increases`.pipe(readIncreases),
+  ]);
+  return { priceHistory, lastPriced: lastPricedOf(priceHistory, increases) };
 });
 
 /**
  * The latest date's prices of a history (oldest date first, then by quantity), with the
- * customer's increases since (`customerIncreasesSince`, as the last order). A USD price stays
- * USD. Null, asking the database nothing, for an empty history.
+ * customer's increases since (`compoundedSince`, as the last order). A USD price stays
+ * USD. Null for an empty history.
  */
-export const lastPricedOf = Effect.fn("lastPricedOf")(function* (
-  sql: SqlClient.SqlClient,
+export const lastPricedOf = (
   rows: ReadonlyArray<SpecPriceHistoryRow>,
-  customerCode: string | null,
-) {
+  increases: Parameters<typeof compoundedSince>[0],
+) => {
   const last = rows.at(-1);
   if (!last) return null;
-  const since =
-    customerCode === null ? null : yield* customerIncreasesSince(sql, customerCode, last.pricedOn);
+  const since = compoundedSince(increases, last.pricedOn);
   return new LastPriced({
     pricedOn: last.pricedOn,
     breaks: rows
@@ -105,7 +108,7 @@ export const lastPricedOf = Effect.fn("lastPricedOf")(function* (
     increasesSince: since?.increases ?? [],
     increasePct: since?.pct ?? 0,
   });
-});
+};
 
 /** Price history without its prices or increases, for callers without `prices.view`. */
 export const redactPriceHistory = (

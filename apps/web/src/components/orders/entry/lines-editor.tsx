@@ -3,7 +3,6 @@ import { PackagePlusIcon, PlusIcon } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Refusal } from "@/components/refusal";
-
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatMoneyIn } from "@/lib/format";

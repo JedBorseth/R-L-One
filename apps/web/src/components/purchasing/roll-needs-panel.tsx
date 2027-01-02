@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   convertPrice,
   HOME_PRICE_CURRENCY,
@@ -9,12 +9,11 @@ import {
 } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
-import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { CircleAlertIcon, CylinderIcon, Loader2Icon } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Code, EmptyMessage, Panel } from "@/components/app/page";
 import { Choice } from "@/components/choice";
@@ -36,9 +35,9 @@ import { FieldDescription } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
-import { describeExit } from "@/lib/errors";
 import { formatInteger, moneyUnit, todayIso } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
+import { useSave } from "@/lib/use-save";
 import { purchasingKey, raiseRollPurchaseOrderAtom, rollNeedsAtom } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
 import { suppliersAtom } from "@/rpc/suppliers";
@@ -47,18 +46,7 @@ type Source = { readonly quoteNo: number } | { readonly specNo: string };
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
-const errorOf = (cause: Cause.Cause<unknown>) =>
-  Option.getOrUndefined(Cause.findErrorOption(cause)) as
-    | { readonly _tag: string; readonly message?: string }
-    | undefined;
-
-/**
- * The rolls a won chipboard partition or sheeter quote needs (rl-erp round 22, "Create roll PO"): each roll's
- * width (the one the quote's engine found wastes least), the MSF and linear feet the job
- * takes, and that converted to pounds and tons at the roll's basis weight. One button raises
- * the board PO for them, priced per ton, for general stock. Shows nothing when the quote or
- * spec needs no rolls.
- */
+/** The rolls a won chipboard partition or sheeter quote needs (rl-erp round 22, "Create roll PO"). */
 export function RollNeedsPanel({ source }: { readonly source: Source }) {
   const [breakSeq, setBreakSeq] = useState<number | undefined>(undefined);
   const result = useAtomValue(rollNeedsAtom(source, breakSeq));
@@ -69,7 +57,7 @@ export function RollNeedsPanel({ source }: { readonly source: Source }) {
       </Panel>
     ))
     .onFailure((cause) => {
-      const error = errorOf(cause);
+      const error = Option.getOrUndefined(Cause.findErrorOption(cause));
       if (error?._tag === "InvalidState" || error?._tag === "NotFound") return null;
       return (
         <Panel title="Rolls to order">
@@ -77,9 +65,7 @@ export function RollNeedsPanel({ source }: { readonly source: Source }) {
         </Panel>
       );
     })
-    .onSuccess((needs) => (
-      <RollNeedsView source={source} needs={needs} onBreak={(seq) => setBreakSeq(seq)} />
-    ))
+    .onSuccess((needs) => <RollNeedsView source={source} needs={needs} onBreak={setBreakSeq} />)
     .render();
 }
 
@@ -205,56 +191,41 @@ function RaiseRollPo({
 }) {
   const navigate = useNavigate();
   const ids = { supplier: useId(), price: useId(), due: useId() };
-  const raise = useAtomSet(raiseRollPurchaseOrderAtom, { mode: "promiseExit" });
-  const suppliersResult = useAtomValue(suppliersAtom);
-  const suppliers = useMemo(
-    () =>
-      AsyncResult.getOrElse(suppliersResult, () => [])
-        .filter((s) => !s.inactive)
-        .toSorted((a, b) => a.name.localeCompare(b.name)),
-    [suppliersResult],
-  );
+  const save = useSave(raiseRollPurchaseOrderAtom, [purchasingKey, stockKey], {
+    unknown: () => "Couldn't raise the roll PO. Try again.",
+  });
+  const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []);
   const quotedPerTon = needs.rolls[0]?.quotedPerTon ?? 0;
   const [supplierCode, setSupplierCode] = useState("");
   /** The price as typed: null when the box was cleared, undefined until it is touched. */
   const [typedPerTon, setTypedPerTon] = useState<number | null | undefined>(undefined);
   const { buying } = useCadRates();
-  const currency = buying(suppliers.find((s) => s.code === supplierCode));
+  const currency = buying(suppliers.find((s) => s.code === supplierCode && !s.inactive));
   // The quote's price is in Canadian dollars, the PO in the supplier's currency.
   const quoted = convertPrice(quotedPerTon, HOME_PRICE_CURRENCY, currency);
   const perTon =
     typedPerTon === undefined ? (quoted === null ? null : roundPrice(quoted)) : typedPerTon;
   const [dueOn, setDueOn] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const lbPerMsf = needs.rolls[0]?.lbPerMsf ?? null;
 
   const submit = async () => {
-    setError(null);
-    if (!supplierCode) return setError("Choose the supplier.");
+    if (!supplierCode) return save.refuse("Choose the supplier.");
     if (typedPerTon === null || (typedPerTon !== undefined && !(typedPerTon >= 0)))
-      return setError("Enter the price per ton.");
-    setBusy(true);
-    const exit = await raise({
-      payload: {
-        ...source,
-        breakSeq: needs.breakSeq,
-        supplierCode,
-        // An untouched price is left to the server, which converts it at the PO's own rate.
-        ...(typedPerTon == null ? {} : { pricePerTon: typedPerTon }),
-        ...(dueOn ? { dueOn: toIsoDate(dueOn) } : {}),
-      },
-      reactivityKeys: [purchasingKey, stockKey],
+      return save.refuse("Enter the price per ton.");
+    const saved = await save.run({
+      ...source,
+      breakSeq: needs.breakSeq,
+      supplierCode,
+      // An untouched price is left to the server, which converts it at the PO's own rate.
+      ...(typedPerTon == null ? {} : { pricePerTon: typedPerTon }),
+      ...(dueOn ? { dueOn: toIsoDate(dueOn) } : {}),
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Roll PO ${exit.value.poNo} raised`, {
-        description: `${formatTons(totalLbs / LB_PER_TON)} of rolls from ${exit.value.supplierName}`,
-      });
-      void navigate({ to: "/purchasing/$poNo", params: { poNo: String(exit.value.poNo) } });
-    } else {
-      setError(describeExit(exit, { unknown: () => "Couldn't raise the roll PO. Try again." }));
-    }
+    if (!saved) return;
+    const { poNo, supplierName } = saved.value;
+    toast.success(`Roll PO ${poNo} raised`, {
+      description: `${formatTons(totalLbs / LB_PER_TON)} of rolls from ${supplierName}`,
+    });
+    void navigate({ to: "/purchasing/$poNo", params: { poNo: String(poNo) } });
   };
 
   return (
@@ -289,8 +260,8 @@ function RaiseRollPo({
         value={dueOn}
         onValue={setDueOn}
       />
-      <Button onClick={submit} disabled={busy || needs.rolls.length === 0}>
-        {busy ? <Loader2Icon className="animate-spin" /> : <CylinderIcon />}
+      <Button onClick={submit} disabled={save.busy || needs.rolls.length === 0}>
+        {save.busy ? <Loader2Icon className="animate-spin" /> : <CylinderIcon />}
         Raise roll PO
       </Button>
       <FieldDescription className="sm:col-span-4">
@@ -299,7 +270,7 @@ function RaiseRollPo({
         {perTon !== null && perTon >= 0 && ` at ${rollPriceText(perTon, lbPerMsf, currency)}`}. Roll
         parts not yet in stock are added.
       </FieldDescription>
-      <Refusal message={error} className="sm:col-span-4" />
+      <Refusal message={save.error} className="sm:col-span-4" />
     </div>
   );
 }

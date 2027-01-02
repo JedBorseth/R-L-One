@@ -23,13 +23,7 @@ import { describePart, sheetSizeText } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { stockBoardSheetsAtom } from "@/rpc/board-decisions";
 
-/**
- * The stock board picker (Board decisions' Decide dialog and Board to order's "Use stock
- * board"): every stock board sheet with free stock, of any grade, with how many of the job's
- * blanks each takes, the % of the sheet they use and the sheets the job needs of it. Filters
- * narrow it by grade (ECT), flute and liner; a sheet whose board is not the item's says how
- * it differs.
- */
+/** Every stock sheet with free stock, of any grade, on Board decisions and Board to order. */
 
 /** The job a stock sheet is picked for: its blank, whether it may turn, and its board. */
 export interface StockBoardJob {
@@ -42,13 +36,10 @@ export interface StockBoardJob {
   readonly rotate: boolean;
   /** A partition's pieces: they say how many of it a sheet gives, not the blank. */
   readonly partition: SpecPartition | null;
-  /** Blanks the job still needs. */
   readonly blanks: number;
-  /** The board the item names. */
   readonly board: BoardGradeText;
 }
 
-/** A sheet with what it gives the job. */
 export interface StockSheetUse {
   readonly sheet: StockBoardSheet;
   readonly up: number;
@@ -78,7 +69,6 @@ export const stockSheetUse = (job: StockBoardJob, sheet: StockBoardSheet): Stock
   };
 };
 
-/** Enough free sheets for the whole job. */
 const isEnough = (u: StockSheetUse) => u.needed !== null && u.needed <= u.sheet.free;
 
 /**
@@ -94,33 +84,23 @@ const byBestUse = (a: StockSheetUse, b: StockSheetUse) =>
 
 const pct = (v: number) => `${v.toFixed(1)}%`;
 
-export function StockBoardPicker({
-  job,
-  value,
-  onChange,
-  label = "Stock sheets",
-}: {
+interface Picker {
   readonly job: StockBoardJob;
-  /** The chosen sheet's part id. */
   readonly value: number | null;
-  /**
-   * A sheet was chosen, with the sheets the job needs of it. Also called once when the list
-   * loads and nothing is chosen yet, with the best fitting sheet of the item's own board that
-   * has enough free for the job.
-   */
+  /** Also called once when the list loads, with the best fitting sheet of the item's own board. */
   readonly onChange: (use: StockSheetUse) => void;
   readonly label?: string;
-}) {
-  const result = useAtomValue(stockBoardSheetsAtom(job.woNo));
+}
+
+export function StockBoardPicker(picker: Picker) {
+  const result = useAtomValue(stockBoardSheetsAtom(picker.job.woNo));
   if (AsyncResult.isFailure(result)) {
     return (
       <p className="text-critical-ink text-sm">Couldn't load the stock sheets. Close and retry.</p>
     );
   }
   if (!AsyncResult.isSuccess(result)) return <Skeleton className="h-48 rounded-lg" />;
-  return (
-    <PickerLoaded job={job} sheets={result.value} value={value} onChange={onChange} label={label} />
-  );
+  return <PickerLoaded {...picker} sheets={result.value} />;
 }
 
 function PickerLoaded({
@@ -128,14 +108,8 @@ function PickerLoaded({
   sheets,
   value,
   onChange,
-  label,
-}: {
-  readonly job: StockBoardJob;
-  readonly sheets: ReadonlyArray<StockBoardSheet>;
-  readonly value: number | null;
-  readonly onChange: (use: StockSheetUse) => void;
-  readonly label: string;
-}) {
+  label = "Stock sheets",
+}: Picker & { readonly sheets: ReadonlyArray<StockBoardSheet> }) {
   const id = useId();
   const seeCosts = useAccess().can("costs.view");
   const [grade, setGrade] = useState<string | undefined>(undefined);
@@ -219,12 +193,21 @@ function PickerLoaded({
                 <th className="w-8 px-2 py-1.5" aria-label="Choose" />
                 <th className="px-2 py-1.5 font-medium">Sheet</th>
                 <th className="px-2 py-1.5 font-medium">Board</th>
-                <th className="px-2 py-1.5 text-right font-medium">Free</th>
-                {somePromised && <th className="px-2 py-1.5 text-right font-medium">Promised</th>}
-                <th className="px-2 py-1.5 text-right font-medium">Up</th>
-                <th className="px-2 py-1.5 text-right font-medium">% used</th>
-                <th className="px-2 py-1.5 text-right font-medium">Sheets</th>
-                {seeCosts && <th className="px-2 py-1.5 text-right font-medium">Cost</th>}
+                {[
+                  "Free",
+                  somePromised && "Promised",
+                  "Up",
+                  "% used",
+                  "Sheets",
+                  seeCosts && "Cost",
+                ].map(
+                  (heading) =>
+                    heading && (
+                      <th key={heading} className="px-2 py-1.5 text-right font-medium">
+                        {heading}
+                      </th>
+                    ),
+                )}
               </tr>
             </thead>
             <tbody>

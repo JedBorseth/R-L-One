@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { checkedBy } from "../shared/atOnce.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
 import { invalidState, notFound } from "../shared/refusals.ts";
 import { CustomerRepo } from "./CustomerRepo.ts";
@@ -44,13 +45,16 @@ export class ContactRepo extends Context.Service<ContactRepo>()("rl-one/ContactR
       readonly limit?: number;
       readonly offset?: number;
     }) {
-      yield* customers.ensureExists(input.customerCode);
       const { limit, offset } = pageOf(input);
       return yield* sql`
           ${select} WHERE customer_code = ${input.customerCode}
           ORDER BY surname, forename, id
           LIMIT ${limit} OFFSET ${offset}
-        `.pipe(Effect.flatMap(decodeContacts), Effect.orDie);
+        `.pipe(
+        Effect.flatMap(decodeContacts),
+        Effect.orDie,
+        checkedBy(customers.ensureExists(input.customerCode)),
+      );
     });
 
     const create = Effect.fn("ContactRepo.create")(function* (input: CreateContactInput) {

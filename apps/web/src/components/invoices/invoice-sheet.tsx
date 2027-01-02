@@ -15,6 +15,7 @@ import {
   ExternalLinkIcon,
   FilePlus2Icon,
   LockIcon,
+  type LucideIcon,
   MailCheckIcon,
   PrinterIcon,
   SendIcon,
@@ -34,12 +35,8 @@ import { describeCause } from "@/lib/errors";
 import { dateTime, formatDate, formatMoneyIn, formatNumber, formatRate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { invoiceAtom } from "@/rpc/invoices";
-import { ChangedSinceExportNote } from "./changed-since-export";
-import { DepositsNotIssued } from "./deposit-not-issued";
 import { InvoiceActions } from "./invoice-actions";
 import { HandOffButton } from "./invoice-batch";
-import { InvoiceChecks } from "./invoice-checks";
-import { InvoiceDeliveryWarning } from "./invoice-delivery-warning";
 import {
   goodsBackLabel,
   InvoiceStatusBadge,
@@ -52,18 +49,10 @@ import {
   taxedGoods,
   typeMeta,
 } from "./invoice-meta";
-import { InvoiceTaxWarning } from "./invoice-tax-warning";
-import { TermsMissing } from "./invoice-terms-note";
+import { InvoiceNotes } from "./invoice-notes";
 import { invoiceOriginMarks, palletsMatch, printedTaxes } from "./invoice-wording";
 import { sendText } from "./mark-sent";
-import { NotDeliveredNote } from "./not-delivered-note";
-import { SignedBolNote } from "./signed-bol";
 
-/**
- * One invoice or credit note in a side sheet: header, bill-to, lines, tax summary,
- * totals, the issue → post hand-off, credit notes and voiding. "Mark sent" only records that it
- * went: invoices never go to customers from RL One itself (company policy).
- */
 export function InvoiceSheet({
   invoiceNo,
   onOpenInvoice,
@@ -91,29 +80,21 @@ function InvoiceSheetBody({
   readonly invoiceNo: number;
   readonly onOpenInvoice: (invoiceNo: number) => void;
 }) {
-  const result = useAtomValue(invoiceAtom(invoiceNo));
-  return AsyncResult.builder(result)
+  const message = (title: string, description: string) => (
+    <>
+      <SheetTitle className="sr-only">Invoice {invoiceNo}</SheetTitle>
+      <EmptyMessage icon={CircleAlertIcon} title={title} description={description} />
+    </>
+  );
+  return AsyncResult.builder(useAtomValue(invoiceAtom(invoiceNo)))
     .onInitial(() => <SheetSkeleton invoiceNo={invoiceNo} />)
-    .onErrorTag("NotFound", () => (
-      <>
-        <SheetTitle className="sr-only">Invoice {invoiceNo}</SheetTitle>
-        <EmptyMessage
-          icon={CircleAlertIcon}
-          title={`No invoice ${invoiceNo}`}
-          description="It may have been voided and removed. Close this panel and refresh the list."
-        />
-      </>
-    ))
-    .onFailure((cause) => (
-      <>
-        <SheetTitle className="sr-only">Invoice {invoiceNo}</SheetTitle>
-        <EmptyMessage
-          icon={CircleAlertIcon}
-          title="Couldn't load this invoice"
-          description={describeCause(cause)}
-        />
-      </>
-    ))
+    .onErrorTag("NotFound", () =>
+      message(
+        `No invoice ${invoiceNo}`,
+        "It may have been voided and removed. Close this panel and refresh the list.",
+      ),
+    )
+    .onFailure((cause) => message("Couldn't load this invoice", describeCause(cause)))
     .onSuccess((invoice) => <InvoiceView invoice={invoice} onOpenInvoice={onOpenInvoice} />)
     .render();
 }
@@ -128,18 +109,17 @@ function InvoiceView({
   const { can } = useAccess();
   const credit = invoice.type === "credit_note";
   const originMarks = invoiceOriginMarks(invoice);
-  const docLabel = typeMeta[invoice.type].label;
 
   return (
     <div className="flex min-h-full flex-col">
-      {/* Header */}
       <div className="border-b px-6 pt-6 pb-5">
         <div className="flex items-center gap-2 pr-8">
           <InvoiceTypeBadge type={invoice.type} />
           <InvoiceStatusBadge status={invoice.status} />
         </div>
         <SheetTitle className="mt-3 flex items-baseline gap-2 text-xl font-semibold tracking-[-0.02em]">
-          {docLabel} <span className="font-mono text-lg font-medium">{invoice.invoiceNo}</span>
+          {typeMeta[invoice.type].label}{" "}
+          <span className="font-mono text-lg font-medium">{invoice.invoiceNo}</span>
         </SheetTitle>
         <SheetDescription className="mt-0.5">
           {invoice.customerName} · {formatDate(invoice.invoiceDate)}
@@ -186,16 +166,8 @@ function InvoiceView({
       </div>
 
       <div className="flex flex-1 flex-col gap-7 px-6 py-6">
-        <ChangedSinceExportNote invoice={invoice} />
-        <InvoiceChecks invoice={invoice} />
-        <SignedBolNote invoice={invoice} />
-        <InvoiceTaxWarning invoice={invoice} />
-        <TermsMissing rows={[invoice]} />
-        <DepositsNotIssued rows={[invoice]} />
-        <InvoiceDeliveryWarning invoice={invoice} />
-        <NotDeliveredNote rows={[invoice]} supplierOnly />
+        <InvoiceNotes invoice={invoice} />
 
-        {/* Facts + bill to */}
         <div className="grid gap-6 sm:grid-cols-[1fr_1fr]">
           <BillTo invoice={invoice} />
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
@@ -210,25 +182,23 @@ function InvoiceView({
             {invoice.onAccount && (
               <>
                 <Fact label="Credits">On account, not checked against an invoice</Fact>
-                <Fact label="Old invoice">{invoice.oldInvoiceNo || <Muted>None given</Muted>}</Fact>
+                <Fact label="Old invoice" none="None given">
+                  {invoice.oldInvoiceNo}
+                </Fact>
               </>
             )}
-            <Fact label="Customer PO">{invoice.customerPo || <Muted>None</Muted>}</Fact>
+            <Fact label="Customer PO" none="None">
+              {invoice.customerPo}
+            </Fact>
             <Fact label="Sales order">
-              {invoice.salesOrderNo !== null ? (
-                <OrderLink orderNo={invoice.salesOrderNo} />
-              ) : (
-                <Muted>—</Muted>
-              )}
+              {invoice.salesOrderNo !== null && <OrderLink orderNo={invoice.salesOrderNo} />}
             </Fact>
             <Fact label="BOL">
-              {invoice.despatchNo !== null ? (
-                <DespatchLink despatchNo={invoice.despatchNo} />
-              ) : (
-                <Muted>—</Muted>
-              )}
+              {invoice.despatchNo !== null && <DespatchLink despatchNo={invoice.despatchNo} />}
             </Fact>
-            <Fact label="Rep">{invoice.rep?.name ?? <Muted>None</Muted>}</Fact>
+            <Fact label="Rep" none="None">
+              {invoice.rep?.name}
+            </Fact>
             {invoice.goodsBack !== null && (
               <Fact label="Goods back">{goodsBackLabel[invoice.goodsBack]}</Fact>
             )}
@@ -292,7 +262,6 @@ function InvoiceView({
   );
 }
 
-/** Another document's number, opened in this sheet. */
 const OpenInvoice = ({
   invoiceNo,
   onOpen,
@@ -309,18 +278,24 @@ const OpenInvoice = ({
   </button>
 );
 
-function Fact({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+function Fact({
+  label,
+  none = "—",
+  children,
+}: {
+  readonly label: string;
+  readonly none?: string;
+  readonly children: ReactNode;
+}) {
   return (
     <>
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 truncate text-right sm:text-left">{children}</dd>
+      <dd className="min-w-0 truncate text-right sm:text-left">
+        {children || <span className="text-muted-foreground/70">{none}</span>}
+      </dd>
     </>
   );
 }
-
-const Muted = ({ children }: { readonly children: ReactNode }) => (
-  <span className="text-muted-foreground/70">{children}</span>
-);
 
 function SectionTitle({
   children,
@@ -337,7 +312,6 @@ function SectionTitle({
   );
 }
 
-/** Who it is billed to: the account's address, as it was at issue once it is issued. */
 function BillTo({ invoice }: { readonly invoice: InvoiceDetail }) {
   const { name, lines, city, region, postcode } = invoice.invoiceAddress;
   return (
@@ -378,12 +352,18 @@ function Lines({
         <table className={cn("w-full text-sm whitespace-nowrap", condensedTable)}>
           <thead>
             <tr className="bg-muted/40 text-muted-foreground text-xs">
-              <th className="h-8 px-3 text-left font-medium">Item</th>
-              <th className="h-8 w-1/2 px-3 text-left font-medium">Description</th>
-              <th className="h-8 px-3 text-right font-medium">Qty</th>
-              <th className="h-8 px-3 text-right font-medium">Price</th>
-              <th className="h-8 px-3 text-right font-medium">Tax</th>
-              <th className="h-8 px-3 text-right font-medium">Amount</th>
+              {[
+                ["Item", "text-left"],
+                ["Description", "w-1/2 text-left"],
+                ["Qty", "text-right"],
+                ["Price", "text-right"],
+                ["Tax", "text-right"],
+                ["Amount", "text-right"],
+              ].map(([name, className]) => (
+                <th key={name} className={cn("h-8 px-3 font-medium", className)}>
+                  {name}
+                </th>
+              ))}
               {accounts && (
                 <th className="h-8 px-3 text-left font-medium" title="Not printed">
                   Account
@@ -453,7 +433,6 @@ function Lines({
   );
 }
 
-/** What a line is for, with what adjusted its price and the pallets it came off beside it. */
 function LineDescription({ line }: { readonly line: InvoiceLine }) {
   const notes = [
     line.isCharge && line.partNo ? "Charge" : null,
@@ -486,48 +465,40 @@ function Totals({ invoice }: { readonly invoice: InvoiceDetail }) {
   // Staff without prices.view get no amounts: the tax lines would only be dashes. Each tax
   // reads as the printed invoice does: GST and PST apart, with what it was charged on.
   const taxes = invoice.taxTotal === null ? [] : printedTaxes(invoice.taxes);
+  const amount = (value: number | null, className?: string) => (
+    <SignedMoney value={value} credit={credit} currency={invoice} className={className} />
+  );
   return (
     <section>
       <SectionTitle>Summary</SectionTitle>
       <dl className="space-y-2 text-sm">
-        <Row label="Goods">
-          <SignedMoney value={invoice.goodsTotal} credit={credit} currency={invoice} />
-        </Row>
+        <Row label="Goods">{amount(invoice.goodsTotal)}</Row>
         {taxes.map((t) => (
           <Row
             key={`${t.name}-${t.ratePct}-${t.registrationNo}`}
             label={
               <span>
                 {invoiceTaxLabel(t)}
-                {t.taxCodes.length > 0 && (
-                  <span className="text-muted-foreground/70 ml-1.5 text-xs">
-                    {t.taxCodes.join(", ")}
-                  </span>
-                )}
-                {taxedGoods(t) !== null && (
-                  <span className="text-muted-foreground/70 ml-1.5 text-xs">
-                    on {formatMoneyIn(t.goodsValue, invoice)}
-                  </span>
-                )}
+                {[
+                  t.taxCodes.join(", "),
+                  taxedGoods(t) !== null && `on ${formatMoneyIn(t.goodsValue, invoice)}`,
+                ]
+                  .filter(Boolean)
+                  .map((note) => (
+                    <span key={String(note)} className="text-muted-foreground/70 ml-1.5 text-xs">
+                      {note}
+                    </span>
+                  ))}
               </span>
             }
           >
-            <SignedMoney value={t.taxValue} credit={credit} currency={invoice} />
+            {amount(t.taxValue)}
           </Row>
         ))}
-        {taxes.length > 1 && (
-          <Row label="Total tax">
-            <SignedMoney value={invoice.taxTotal} credit={credit} currency={invoice} />
-          </Row>
-        )}
+        {taxes.length > 1 && <Row label="Total tax">{amount(invoice.taxTotal)}</Row>}
         <div className="border-t pt-2">
           <Row label={<span className="text-foreground font-medium">Total</span>}>
-            <SignedMoney
-              value={invoice.total}
-              credit={credit}
-              currency={invoice}
-              className="text-foreground font-semibold"
-            />
+            {amount(invoice.total, "text-foreground font-semibold")}
           </Row>
         </div>
       </dl>
@@ -544,62 +515,42 @@ function Row({ label, children }: { readonly label: ReactNode; readonly children
   );
 }
 
+interface Step {
+  readonly label: string;
+  readonly icon: LucideIcon;
+  readonly at: Date | null;
+  readonly detail?: string | null;
+  readonly state: "done" | "current" | "todo";
+}
+
 function Timeline({ invoice }: { readonly invoice: InvoiceDetail }) {
   const voided = invoice.status === "void";
-  const steps: Array<{
-    key: string;
-    label: string;
-    icon: typeof FilePlus2Icon;
-    at: Date | null;
-    detail?: string | undefined;
-    state: "done" | "current" | "todo";
-  }> = [
-    { key: "raised", label: "Raised", icon: FilePlus2Icon, at: invoice.createdAt, state: "done" },
-    ...(voided && invoice.issuedAt
-      ? [
-          {
-            key: "issued",
-            label: "Issued",
-            icon: SendIcon,
-            at: invoice.issuedAt,
-            state: "done" as const,
-          },
-        ]
-      : []),
-    voided
-      ? { key: "void", label: "Voided", icon: CircleSlashIcon, at: null, state: "done" }
-      : {
-          key: "issued",
-          label: "Issued",
-          icon: SendIcon,
-          at: invoice.issuedAt,
-          state: invoice.issuedAt ? "done" : "current",
-        },
-    ...invoice.sends.slice(0, 1).map((send) => ({
-      key: "sent",
+  const sent = invoice.sends[0];
+  const all: ReadonlyArray<Step | false | undefined> = [
+    { label: "Raised", icon: FilePlus2Icon, at: invoice.createdAt, state: "done" },
+    (!voided || invoice.issuedAt !== null) && {
+      label: "Issued",
+      icon: SendIcon,
+      at: invoice.issuedAt,
+      state: invoice.issuedAt ? "done" : "current",
+    },
+    voided && { label: "Voided", icon: CircleSlashIcon, at: null, state: "done" },
+    sent && {
       label: invoice.sends.length > 1 ? `Sent (${invoice.sends.length} times)` : "Sent",
       icon: MailCheckIcon,
-      at: send.sentAt,
-      detail: [sendText(send), send.sentBy].filter(Boolean).join(" · "),
-      state: "done" as const,
-    })),
-    ...(voided
-      ? []
-      : [
-          {
-            key: "posted",
-            label: "Posted to QuickBooks",
-            icon: BookCheckIcon,
-            at: invoice.postedAt,
-            detail: invoice.postingRef ? `Ref ${invoice.postingRef}` : undefined,
-            state: invoice.postedAt
-              ? ("done" as const)
-              : invoice.issuedAt
-                ? ("current" as const)
-                : ("todo" as const),
-          },
-        ]),
+      at: sent.sentAt,
+      detail: [sendText(sent), sent.sentBy].filter(Boolean).join(" · "),
+      state: "done",
+    },
+    !voided && {
+      label: "Posted to QuickBooks",
+      icon: BookCheckIcon,
+      at: invoice.postedAt,
+      detail: invoice.postingRef && `Ref ${invoice.postingRef}`,
+      state: invoice.postedAt ? "done" : invoice.issuedAt ? "current" : "todo",
+    },
   ];
+  const steps = all.filter((step) => !!step);
   return (
     <section>
       <SectionTitle>Accounting</SectionTitle>
@@ -607,7 +558,7 @@ function Timeline({ invoice }: { readonly invoice: InvoiceDetail }) {
         {steps.map((step, i) => {
           const Icon = step.icon;
           return (
-            <li key={step.key} className="relative flex gap-3 pb-4 last:pb-0">
+            <li key={step.label} className="relative flex gap-3 pb-4 last:pb-0">
               {i < steps.length - 1 && (
                 <span
                   className={cn(
@@ -638,7 +589,7 @@ function Timeline({ invoice }: { readonly invoice: InvoiceDetail }) {
                     ? dateTime(step.at)
                     : step.state === "current"
                       ? "Waiting on accounting"
-                      : step.key === "void"
+                      : step.state === "done"
                         ? "Cancelled"
                         : "Not yet"}
                   {step.detail && ` · ${step.detail}`}

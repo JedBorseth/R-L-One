@@ -8,15 +8,16 @@ import {
 import { referenceCodeKinds } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { Choice } from "@/components/choice";
 import { ConfirmDialog } from "@/components/confirm";
-import { type Column, DataTable } from "@/components/data-table";
+import type { Column } from "@/components/data-table";
+import { submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
-import { ErrorMessage, QueryView } from "@/components/query-view";
+import { ErrorMessage } from "@/components/query-view";
 import {
   type AttributeDraft,
   AttributeFields,
@@ -28,8 +29,16 @@ import {
 import { IncomeAccountRules } from "@/components/setup/income-account-rules";
 import { OperatorAccounts } from "@/components/setup/operator-accounts";
 import { OutsideProcessContracts } from "@/components/setup/outside-process-contracts";
+import {
+  buttonsColumn,
+  column,
+  figures,
+  LabelledInput,
+  ListOf,
+  mono,
+  statusColumn,
+} from "@/components/setup/setup-parts";
 import { StaffInput } from "@/components/staff-input";
-import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -38,6 +47,7 @@ import { changedFields } from "@/lib/changed-fields";
 import { describeExit } from "@/lib/errors";
 import { formatInteger } from "@/lib/format";
 import { boolean, literal, searchParams } from "@/lib/search-params";
+import { useSave } from "@/lib/use-save";
 import { keys, RlOneClient } from "@/rpc-client";
 
 // From the plain list, not the schema: a type naming the schema keeps it in the entry chunk.
@@ -92,7 +102,6 @@ export const Route = createFileRoute("/_staff/setup/codes")({
   component: CodesPage,
 });
 
-/** Code tables whose codes stand for one of our own people, named in the description. */
 const PERSON_KINDS: ReadonlySet<Kind> = new Set(["rep", "operator", "buyer"]);
 
 /** The code table whose description is a block of text: the note put on a purchase order. */
@@ -149,54 +158,35 @@ function CodesPage() {
   );
 
   const columns: ReadonlyArray<Column<ReferenceCode>> = [
-    {
-      header: "Code",
-      cell: (c) => <span className="font-mono">{c.code}</span>,
-      sort: (c) => c.code,
-    },
+    column("Code", (c) => c.code, mono),
     kind === NOTE_KIND
-      ? {
-          header: "Note text",
-          cell: (c) => <span className="whitespace-pre-line">{c.description || "—"}</span>,
-          sort: (c) => c.description,
-        }
-      : {
-          header: "Description",
-          cell: (c) => <OneLine className="max-w-80">{c.description}</OneLine>,
-          sort: (c) => c.description,
-        },
-    {
-      header: "Details",
-      cell: (c) => (
-        <OneLine className="text-muted-foreground max-w-md text-xs">
-          {describeAttributes(c.kind, c.attributes)}
-        </OneLine>
-      ),
-      sort: (c) => describeAttributes(c.kind, c.attributes),
-    },
-    { header: "Sort", cell: (c) => c.sortOrder, numeric: true, sort: (c) => c.sortOrder },
-    {
-      header: "Status",
-      cell: (c) => <StatusBadge status={c.active ? "live" : "inactive"} />,
-      sort: (c) => (c.active ? 0 : 1),
-    },
-    ...(canEdit || canRetire
-      ? [
-          {
-            header: "",
-            cell: (c: ReferenceCode) => (
-              <div className="flex justify-end gap-2">
-                {canEdit && (
-                  <Button variant="outline" size="sm" onClick={() => edit(c)}>
-                    Edit
-                  </Button>
-                )}
-                {canRetire && <ActiveButton code={c} />}
-              </div>
-            ),
-          },
-        ]
-      : []),
+      ? column(
+          "Note text",
+          (c) => c.description,
+          (note) => <span className="whitespace-pre-line">{note || "—"}</span>,
+        )
+      : column(
+          "Description",
+          (c) => c.description,
+          (description) => <OneLine className="max-w-80">{description}</OneLine>,
+        ),
+    column(
+      "Details",
+      (c) => describeAttributes(c.kind, c.attributes),
+      (details) => <OneLine className="text-muted-foreground max-w-md text-xs">{details}</OneLine>,
+    ),
+    figures("Sort", (c) => c.sortOrder, String),
+    statusColumn,
+    ...buttonsColumn<ReferenceCode>(canEdit || canRetire, (c) => (
+      <>
+        {canEdit && (
+          <Button variant="outline" size="sm" onClick={() => edit(c)}>
+            Edit
+          </Button>
+        )}
+        {canRetire && <ActiveButton code={c} />}
+      </>
+    )),
   ];
 
   return (
@@ -230,17 +220,13 @@ function CodesPage() {
         </div>
       )}
       <Section title={kindLabels[kind]}>
-        <QueryView atom={atom}>
-          {(codes) => (
-            <DataTable
-              rows={codes}
-              columns={columns}
-              rowKey={(c) => c.code}
-              onRowClick={canEdit ? edit : undefined}
-              empty="No codes in this table yet."
-            />
-          )}
-        </QueryView>
+        <ListOf
+          atom={atom}
+          columns={columns}
+          rowKey={(c) => c.code}
+          onEdit={canEdit && edit}
+          empty="No codes in this table yet."
+        />
       </Section>
       {kind === "operator" && <OperatorAccounts />}
       {kind === "income_account" && <IncomeAccountRules />}
@@ -267,7 +253,6 @@ function ActiveButton({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const findUses = useAtomSet(usesAtom, { mode: "promiseExit" });
-  // What uses it, while the dialog asks.
   const [uses, setUses] = useState<ReadonlyArray<ReferenceCodeUse>>([]);
   const [asking, setAsking] = useState(false);
   const save = async () => {
@@ -325,59 +310,41 @@ function CodeForm({
   draft: Draft;
   setDraft: (draft: Draft) => void;
 }) {
-  const upsert = useAtomSet(upsertAtom, { mode: "promiseExit" });
-  const [error, setError] = useState<string | null>(null);
+  const save = useSave(upsertAtom, [keys.referenceCodes]);
   const [saved, setSaved] = useState<string | null>(null);
   const [retired, setRetired] = useState<ReferenceCode | null>(null);
-  const [pending, setPending] = useState(false);
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const submit = async () => {
     setSaved(null);
     const code = draft.code.trim();
     if (!CODE_PATTERN.test(code)) {
-      setError("Codes are 1–20 characters: letters, digits, spaces and _ . / -");
-      return;
+      return save.refuse("Codes are 1–20 characters: letters, digits, spaces and _ . / -");
     }
     const sortText = draft.sortOrder.trim();
     const sortOrder = sortText === "" ? undefined : Number(sortText);
     if (sortOrder !== undefined && !Number.isInteger(sortOrder)) {
-      setError("Sort order is a whole number.");
-      return;
+      return save.refuse("Sort order is a whole number.");
     }
     const built = buildAttributes(kind, draft.attributes);
-    if ("error" in built) {
-      setError(built.error);
-      return;
-    }
+    if ("error" in built) return save.refuse(built.error);
     const { opened } = draft;
     const seen = opened && buildAttributes(kind, attributeDraftOf(opened.attributes));
-    setError(null);
     setRetired(null);
-    setPending(true);
     const fields = {
       description: draft.description.trim(),
       ...(sortOrder !== undefined ? { sortOrder } : {}),
     };
-    const exit = await upsert({
-      payload: {
-        kind,
-        code,
-        ...(opened ? changedFields(fields, opened) : { create: true, ...fields }),
-        ...(built.attributes ? { attributes: built.attributes } : {}),
-        ...(built.attributes && seen && "attributes" in seen && seen.attributes
-          ? { seenAttributes: seen.attributes }
-          : {}),
-      },
-      reactivityKeys: [keys.referenceCodes],
+    const done = await save.run({
+      kind,
+      code,
+      ...(opened ? changedFields(fields, opened) : { create: true, ...fields }),
+      ...(built.attributes ? { attributes: built.attributes } : {}),
+      ...(built.attributes && seen && "attributes" in seen && seen.attributes
+        ? { seenAttributes: seen.attributes }
+        : {}),
     });
-    setPending(false);
-    const message = describeExit(exit);
-    if (message) {
-      setError(message);
-      return;
-    }
-    if (Exit.isSuccess(exit) && !exit.value.active) setRetired(exit.value);
+    if (!done) return;
+    if (!done.value.active) setRetired(done.value);
     else setSaved(`Saved ${code}.`);
     setDraft(emptyDraft);
   };
@@ -394,16 +361,16 @@ function CodeForm({
           : "A code already in the table is refused. To change one, use Edit on its row."
       }
     >
-      <form onSubmit={submit} className="grid gap-4">
+      <form onSubmit={submits(submit)} className="grid gap-4">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <Labelled id="code-code" label="Code" className="sm:w-40">
-            <Input
-              id="code-code"
-              value={draft.code}
-              disabled={editing}
-              onChange={(e) => setDraft({ ...draft, code: e.target.value })}
-            />
-          </Labelled>
+          <LabelledInput
+            id="code-code"
+            label="Code"
+            className="sm:w-40"
+            value={draft.code}
+            disabled={editing}
+            onValue={(code) => setDraft({ ...draft, code })}
+          />
           <Labelled
             id="code-description"
             label={kind === NOTE_KIND ? "Note text" : "Description"}
@@ -431,15 +398,15 @@ function CodeForm({
               />
             )}
           </Labelled>
-          <Labelled id="code-sort" label="Sort order" className="sm:w-28">
-            <Input
-              id="code-sort"
-              inputMode="numeric"
-              value={draft.sortOrder}
-              onChange={(e) => setDraft({ ...draft, sortOrder: e.target.value })}
-            />
-          </Labelled>
-          <Button type="submit" disabled={pending}>
+          <LabelledInput
+            id="code-sort"
+            label="Sort order"
+            className="sm:w-28"
+            inputMode="numeric"
+            value={draft.sortOrder}
+            onValue={(sortOrder) => setDraft({ ...draft, sortOrder })}
+          />
+          <Button type="submit" disabled={save.busy}>
             Save
           </Button>
           {(draft.code || draft.description || draft.sortOrder) && (
@@ -454,9 +421,9 @@ function CodeForm({
           onChange={(attributes) => setDraft({ ...draft, attributes })}
         />
       </form>
-      {error && (
+      {save.error && (
         <div className="mt-3">
-          <ErrorMessage message={error} />
+          <ErrorMessage message={save.error} />
         </div>
       )}
       {retired && (

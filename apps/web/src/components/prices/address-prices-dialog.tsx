@@ -12,10 +12,6 @@ import { customerPricesAtom } from "@/rpc/customer-prices";
 import { CustomerPriceTable } from "./customer-price-table";
 import { EditPricesFormBody } from "./edit-prices-dialog";
 
-/**
- * "Prices" on a delivery address: the deliver-to prices of the address, each editable, and a
- * new one for any part the customer has a default price list for.
- */
 export function AddressPricesButton({ address }: { readonly address: DeliveryAddress }) {
   const [open, setOpen] = useState(false);
   const label = `#${address.number} ${address.name || "Unnamed address"}`;

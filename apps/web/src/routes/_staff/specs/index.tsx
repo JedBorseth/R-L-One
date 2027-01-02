@@ -29,6 +29,7 @@ import { type TableSearch, tableSearch } from "@/components/data-table/url-state
 import { CheckboxFilter } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { fillColumn, OneLine } from "@/components/one-line";
+import { NameAndCode } from "@/components/purchasing/cells";
 import { ItemTabs } from "@/components/specs/item-tabs";
 import { NewSpecButton } from "@/components/specs/new-spec-dialog";
 import { SpecAiConversion } from "@/components/specs/spec-ai-conversion";
@@ -149,18 +150,7 @@ const columns = columnHelper.columns([
   columnHelper.accessor("customerName", {
     id: "customer",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
-    cell: (info) => (
-      <div
-        data-whole=""
-        className="flex max-w-[190px] items-baseline gap-2"
-        title={info.getValue()}
-      >
-        <span className="truncate font-medium">{info.getValue()}</span>
-        <span className="text-muted-foreground font-mono text-[11.5px]">
-          {info.row.original.customerCode}
-        </span>
-      </div>
-    ),
+    cell: (info) => <NameAndCode name={info.getValue()} code={info.row.original.customerCode} />,
     filterFn: "oneOf",
     meta: { label: "Customer", facet: {} },
   }),

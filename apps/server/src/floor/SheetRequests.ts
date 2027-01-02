@@ -27,6 +27,7 @@ import {
 } from "../production/rows.ts";
 import { shippedOut } from "../production/shippedOut.ts";
 import { actorId } from "../shared/Actor.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { oneOr } from "../shared/sqlParts.ts";
@@ -176,17 +177,14 @@ export class SheetRequests extends Context.Service<SheetRequests>()("rl-one/floo
     const forMachine = Effect.fn("SheetRequests.forMachine")(function* (machineCode: string) {
       const line = yield* floor.line(machineCode);
       const today = businessDate();
-      const [on, rows] = yield* Effect.all(
-        [
-          isOn(line.code),
-          requests(
-            sql`r.machine_code = ${line.code}
-                AND (r.status IN ('requested', 'on_the_way')
-                     OR (r.requested_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date = ${today}::date)`,
-          ),
-        ],
-        { concurrency: "unbounded" },
-      );
+      const [on, rows] = yield* atOnce([
+        isOn(line.code),
+        requests(
+          sql`r.machine_code = ${line.code}
+              AND (r.status IN ('requested', 'on_the_way')
+                   OR (r.requested_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date = ${today}::date)`,
+        ),
+      ]);
       return new MachineSheetRequests({ machineCode: line.code, on, requests: rows });
     });
 
@@ -311,63 +309,60 @@ export class SheetRequests extends Context.Service<SheetRequests>()("rl-one/floo
     const board = Effect.gen(function* () {
       const today = businessDate();
       const lineOf = "coalesce(m.planning_resource_code, m.code)";
-      const [lines, timers, nextIds, open] = yield* Effect.all(
-        [
-          // Every active line's own machine, in the planning board's order.
-          sql`
-              SELECT m.code, m.description,
-                     EXISTS (SELECT 1 FROM sheet_request_machines sm WHERE sm.machine_code = m.code)
-                       AS "on"
-              FROM machines m
-              WHERE m.active AND m.code = ${sql.literal(lineOf)}
-                AND m.code NOT IN ${sql.literal(NOT_MACHINES)}
-              ORDER BY m.planning_seq NULLS LAST, m.code
-            `.pipe(readLines),
-          sql`
-              SELECT ${sql.literal(lineOf)} AS line, t.job_operation_id AS "operationId", t.kind,
-                     t.started_at AS "startedAt",
-                     EXISTS (SELECT 1 FROM production_timer_pauses pz
-                             WHERE pz.timer_id = t.id AND pz.ended_at IS NULL) AS paused,
-                     coalesce(nullif(op.description, ''), op.code) AS "operatorName"
-              FROM production_timers t
-              JOIN machines m ON m.code = t.machine_code
-              JOIN reference_codes op ON op.kind = 'operator' AND op.code = t.operator_code
-              WHERE t.stopped_at IS NULL
-              ORDER BY t.started_at, t.id
-            `.pipe(readTimers),
-          // What runs next on each line, as its tablet orders it, the running steps left out.
-          sql`
-              SELECT x.line, x.id AS "operationId" FROM (
-                SELECT ${sql.literal(lineOf)} AS line, o.id,
-                       row_number() OVER (
-                         PARTITION BY ${sql.literal(lineOf)}
-                         ORDER BY o.planned_on > ${today}::date, ${sql.literal(shippedOut("w"))},
-                                  o.planned_on, o.sequence_on_day NULLS LAST, o.wo_no, o.seq
-                       ) AS n
-                FROM job_operations o
-                JOIN works_orders w ON w.wo_no = o.wo_no
-                JOIN machines m ON m.code = o.machine_code
-                WHERE o.planned_on <= ${today}::date + ${UPCOMING_DAYS}::int
-                  AND o.completed_at IS NULL
-                  AND w.status IN ('open', 'in_progress')
-                  AND o.machine_code NOT IN ${sql.literal(NOT_MACHINES)}
-                  AND ${sql.literal(IN_HOUSE)}
-                  AND NOT EXISTS (SELECT 1 FROM production_timers rt
-                                  WHERE rt.job_operation_id = o.id AND rt.stopped_at IS NULL)
-              ) x
-              WHERE x.n <= ${NEXT_PER_LINE}
-              ORDER BY x.line, x.n
-            `.pipe(readNext),
-          // Board or work for a step that is done, or a job that was cancelled, is not wanted
-          // any more; its pallets and scrap still have to go.
-          requests(sql`
-            (r.status IN ('requested', 'on_the_way')
-             AND (r.kind NOT IN ('sheets', 'work') OR r.wo_no IS NULL
-                  OR (w.status IN ('open', 'in_progress') AND o.completed_at IS NULL)))
-            OR coalesce(r.delivered_at, r.cancelled_at) > now() - interval '2 hours'`),
-        ],
-        { concurrency: "unbounded" },
-      );
+      const [lines, timers, nextIds, open] = yield* atOnce([
+        // Every active line's own machine, in the planning board's order.
+        sql`
+            SELECT m.code, m.description,
+                   EXISTS (SELECT 1 FROM sheet_request_machines sm WHERE sm.machine_code = m.code)
+                     AS "on"
+            FROM machines m
+            WHERE m.active AND m.code = ${sql.literal(lineOf)}
+              AND m.code NOT IN ${sql.literal(NOT_MACHINES)}
+            ORDER BY m.planning_seq NULLS LAST, m.code
+          `.pipe(readLines),
+        sql`
+            SELECT ${sql.literal(lineOf)} AS line, t.job_operation_id AS "operationId", t.kind,
+                   t.started_at AS "startedAt",
+                   EXISTS (SELECT 1 FROM production_timer_pauses pz
+                           WHERE pz.timer_id = t.id AND pz.ended_at IS NULL) AS paused,
+                   coalesce(nullif(op.description, ''), op.code) AS "operatorName"
+            FROM production_timers t
+            JOIN machines m ON m.code = t.machine_code
+            JOIN reference_codes op ON op.kind = 'operator' AND op.code = t.operator_code
+            WHERE t.stopped_at IS NULL
+            ORDER BY t.started_at, t.id
+          `.pipe(readTimers),
+        // What runs next on each line, as its tablet orders it, the running steps left out.
+        sql`
+            SELECT x.line, x.id AS "operationId" FROM (
+              SELECT ${sql.literal(lineOf)} AS line, o.id,
+                     row_number() OVER (
+                       PARTITION BY ${sql.literal(lineOf)}
+                       ORDER BY o.planned_on > ${today}::date, ${sql.literal(shippedOut("w"))},
+                                o.planned_on, o.sequence_on_day NULLS LAST, o.wo_no, o.seq
+                     ) AS n
+              FROM job_operations o
+              JOIN works_orders w ON w.wo_no = o.wo_no
+              JOIN machines m ON m.code = o.machine_code
+              WHERE o.planned_on <= ${today}::date + ${UPCOMING_DAYS}::int
+                AND o.completed_at IS NULL
+                AND w.status IN ('open', 'in_progress')
+                AND o.machine_code NOT IN ${sql.literal(NOT_MACHINES)}
+                AND ${sql.literal(IN_HOUSE)}
+                AND NOT EXISTS (SELECT 1 FROM production_timers rt
+                                WHERE rt.job_operation_id = o.id AND rt.stopped_at IS NULL)
+            ) x
+            WHERE x.n <= ${NEXT_PER_LINE}
+            ORDER BY x.line, x.n
+          `.pipe(readNext),
+        // Board or work for a step that is done, or a job that was cancelled, is not wanted
+        // any more; its pallets and scrap still have to go.
+        requests(sql`
+          (r.status IN ('requested', 'on_the_way')
+           AND (r.kind NOT IN ('sheets', 'work') OR r.wo_no IS NULL
+                OR (w.status IN ('open', 'in_progress') AND o.completed_at IS NULL)))
+          OR coalesce(r.delivered_at, r.cancelled_at) > now() - interval '2 hours'`),
+      ]);
       const ids = [
         ...new Set([...timers.map((t) => t.operationId), ...nextIds.map((n) => n.operationId)]),
       ];

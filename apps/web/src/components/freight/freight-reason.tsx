@@ -9,10 +9,7 @@ export const needsFreightReason = (
   amount: number | null | undefined,
 ) => terms != null && othersPayFreight(terms) && (amount ?? 0) > 0;
 
-/**
- * Warns that somebody else pays the carrier of a load whose invoice is to bill freight, and asks
- * why it is billed all the same.
- */
+/** For a load somebody else pays the carrier of. */
 export function FreightReason({
   terms,
   value,

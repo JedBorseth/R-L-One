@@ -4,7 +4,6 @@ import { MachineSetupLink } from "@/components/production/no-speed";
 import { money, qty } from "@/lib/format";
 import type { ReportNote } from "./report-notes";
 
-/** A warning line above a report's table: what its figures leave out. */
 export function ReportWarning({ children }: { readonly children: ReactNode }) {
   return (
     <div
@@ -34,7 +33,6 @@ export const totalValueText = (valuation: {
     ? "Not costed"
     : money(valuation.totalValue);
 
-/** A report's notes on screen: a warning each, its machines linked to their setup. */
 export function ReportNotes({ notes }: { readonly notes: ReadonlyArray<ReportNote> }) {
   return notes.map(({ text, machines }) => (
     <ReportWarning key={text}>
@@ -50,7 +48,6 @@ export function ReportNotes({ notes }: { readonly notes: ReadonlyArray<ReportNot
   ));
 }
 
-/** Under a valuation's notes: list only the parts at no cost. */
 export function NoCostOnlyButton({
   noCostLines,
   noCostOnly,

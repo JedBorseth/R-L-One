@@ -12,7 +12,6 @@ import { PickAllBox, PickBox, usePicked } from "@/components/email/picked";
 import { FilterBar, SearchFilter } from "@/components/filters";
 import { PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
-
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -28,11 +27,8 @@ const MarkSentDialog = openedLater(() =>
 );
 
 /**
- * POs not sent (Trello card 117): one list of every open PO raised and not yet printed or
- * marked as sent to the supplier, whatever it buys, on the "To order" page. Filter by what it
- * buys (`?kind=`) or by PO number and supplier (`?q=`), print one or all shown, or mark one
- * as sent; either takes it off the list.
- * POs brought over from OrderlineBOX are left out: the old system sent them.
+ * Every open PO not yet printed or marked as sent (Trello card 117). POs brought over from
+ * OrderlineBOX are left out: the old system sent them.
  */
 export const Route = createFileRoute("/_staff/to-order/not-sent")({
   validateSearch: searchParams({ kind: literal(purchaseOrderKinds), q: string }),
@@ -114,7 +110,18 @@ function NotSentLoaded({ orders }: { readonly orders: ReadonlyArray<PurchaseOrde
   const present = purchaseOrderKinds.filter((k) => found.some((o) => o.kind === k));
   const setSearch = (patch: Partial<typeof search>) =>
     void navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
-  const setKind = (next: PurchaseOrderKind | undefined) => setSearch({ kind: next });
+  const ofKind = (k: PurchaseOrderKind | undefined, count: number, on: boolean) => (
+    <Button
+      key={k ?? "all"}
+      variant={on ? "secondary" : "outline"}
+      size="sm"
+      aria-pressed={on}
+      onClick={() => setSearch({ kind: count === 0 && on ? undefined : k })}
+    >
+      {k === undefined ? "All" : purchaseOrderKindLabels[k]}
+      <span className="text-muted-foreground tabular text-xs">{formatInteger(count)}</span>
+    </Button>
+  );
   // Only what is shown: a tick on a PO the filters hide does nothing.
   const ticked = shown.filter((o) => picked.has(o.poNo));
   const toPrint = (ticked.length > 0 ? ticked : shown).slice(0, PRINT_RUN).map((o) => o.poNo);
@@ -122,30 +129,10 @@ function NotSentLoaded({ orders }: { readonly orders: ReadonlyArray<PurchaseOrde
   const filter = (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset would announce as a form section.
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label="What it buys">
-      <KindButton
-        label="All"
-        count={found.length}
-        on={kind === undefined}
-        onClick={() => setKind(undefined)}
-      />
-      {present.map((k) => (
-        <KindButton
-          key={k}
-          label={purchaseOrderKindLabels[k]}
-          count={found.filter((o) => o.kind === k).length}
-          on={kind === k}
-          onClick={() => setKind(k)}
-        />
-      ))}
+      {ofKind(undefined, found.length, kind === undefined)}
+      {present.map((k) => ofKind(k, found.filter((o) => o.kind === k).length, kind === k))}
       {/* A filter for a kind with none left still shows, so it can be cleared. */}
-      {kind !== undefined && !present.includes(kind) && (
-        <KindButton
-          label={purchaseOrderKindLabels[kind]}
-          count={0}
-          on
-          onClick={() => setKind(undefined)}
-        />
-      )}
+      {kind !== undefined && !present.includes(kind) && ofKind(kind, 0, true)}
     </div>
   );
 
@@ -284,24 +271,5 @@ function NotSentLoaded({ orders }: { readonly orders: ReadonlyArray<PurchaseOrde
         )}
       </Panel>
     </>
-  );
-}
-
-function KindButton({
-  label,
-  count,
-  on,
-  onClick,
-}: {
-  readonly label: string;
-  readonly count: number;
-  readonly on: boolean;
-  readonly onClick: () => void;
-}) {
-  return (
-    <Button variant={on ? "secondary" : "outline"} size="sm" aria-pressed={on} onClick={onClick}>
-      {label}
-      <span className="text-muted-foreground tabular text-xs">{formatInteger(count)}</span>
-    </Button>
   );
 }

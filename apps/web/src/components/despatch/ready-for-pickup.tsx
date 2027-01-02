@@ -6,7 +6,6 @@ import { ClipboardCopyIcon, Loader2Icon, PackageCheckIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DialogHead } from "@/components/dialog-parts";
-
 import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { Labelled } from "@/components/field-box";

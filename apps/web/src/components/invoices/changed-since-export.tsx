@@ -16,7 +16,6 @@ import { invoicesKey, markInvoicesExportedMutation } from "@/rpc/invoices";
  * QuickBooks has the old values until someone keys the new ones.
  */
 
-/** Returns a function that notes these as corrected in QuickBooks; true when saved. */
 export function useMarkCorrected() {
   const mark = useAtomSet(markInvoicesExportedMutation, { mode: "promiseExit" });
   const [busy, setBusy] = useState(false);

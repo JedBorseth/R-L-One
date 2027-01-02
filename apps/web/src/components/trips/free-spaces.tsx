@@ -1,21 +1,29 @@
-import { type Trip, truckPallets } from "@rl-one/domain";
+import { type Trip, tripLabel, truckPallets } from "@rl-one/domain";
 import { freeSpaces } from "@/components/trips/trip-rows";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
-/** What a trip's truck still has room for, beside it in a menu. */
-export function FreeSpaces({
+/** A trip to choose from a menu, with what its truck still has room for. */
+export function TripItem({
   trip,
+  onSelect,
 }: {
-  readonly trip: Pick<Trip, "spotsUsed" | "floorSpots" | "stackHigh">;
+  readonly trip: Trip;
+  readonly onSelect: () => void;
 }) {
   return (
-    <span
-      className={cn(
-        "tabular text-xs",
-        trip.spotsUsed >= truckPallets(trip) ? "text-critical-ink" : "text-muted-foreground",
-      )}
-    >
-      {freeSpaces(trip)}
-    </span>
+    <DropdownMenuItem onSelect={onSelect}>
+      <span className="min-w-0 flex-1 truncate">
+        {tripLabel(trip.tripNo)} · {trip.truckName}
+      </span>
+      <span
+        className={cn(
+          "tabular text-xs",
+          trip.spotsUsed >= truckPallets(trip) ? "text-critical-ink" : "text-muted-foreground",
+        )}
+      >
+        {freeSpaces(trip)}
+      </span>
+    </DropdownMenuItem>
   );
 }

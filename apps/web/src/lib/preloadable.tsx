@@ -10,14 +10,25 @@ const close = (props: { onOpenChange?: (open: false) => void; onClose?: () => vo
   props.onClose?.();
 };
 
-/** Runs `task` once the browser has nothing better to do, and gives what calls it off. */
+/**
+ * Runs `task` once the page is drawn and the browser has nothing better to do, and gives what calls
+ * it off. A browser is idle too while a page waits for its answers, but what runs then holds up
+ * drawing them.
+ */
 export function whenIdle(task: () => void): () => void {
-  if (typeof window.requestIdleCallback === "function") {
+  let callOff = () => {};
+  const look = () => {
+    if (document.querySelector('[aria-busy="true"]')) return lookIn(300);
+    if (typeof window.requestIdleCallback !== "function") return task();
     const id = window.requestIdleCallback(task, { timeout: 5000 });
-    return () => window.cancelIdleCallback(id);
-  }
-  const id = window.setTimeout(task, 2000);
-  return () => window.clearTimeout(id);
+    callOff = () => window.cancelIdleCallback(id);
+  };
+  const lookIn = (ms: number) => {
+    const id = window.setTimeout(look, ms);
+    callOff = () => window.clearTimeout(id);
+  };
+  lookIn(1000);
+  return () => callOff();
 }
 
 /**
@@ -104,7 +115,7 @@ export function preloadable<P extends object>(
 /**
  * A `preloadable` for what a page opens only when asked, such as a dialog with much behind it: the
  * page draws without waiting for it. Closed (`open` false, or the record it is for null), it is
- * fetched when the browser is idle, and is then on the page as if it had come with it. Not in
+ * fetched once the page is drawn, and is then on the page as if it had come with it. Not in
  * driver mode, which keeps its files for when there is no signal (`lib/driver-page.ts`).
  */
 export const openedLater = <P extends object>(load: () => Promise<ComponentType<P>>) =>

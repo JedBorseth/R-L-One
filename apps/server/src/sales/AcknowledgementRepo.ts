@@ -19,6 +19,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { CONTACT_NAME } from "../shared/contactName.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
@@ -213,10 +214,14 @@ export class AcknowledgementRepo extends Context.Service<AcknowledgementRepo>()(
         `.pipe(readSettings);
 
         // Independent reads: side by side rather than six round trips one after another.
-        const [[header], lines, documents, charges, quotes, [settingsRow]] = yield* Effect.all(
-          [headerQuery, linesQuery, documentsQuery, chargesQuery, quotesQuery, settingsQuery],
-          { concurrency: "unbounded" },
-        );
+        const [[header], lines, documents, charges, quotes, [settingsRow]] = yield* atOnce([
+          headerQuery,
+          linesQuery,
+          documentsQuery,
+          chargesQuery,
+          quotesQuery,
+          settingsQuery,
+        ]);
         if (!header) return yield* notFound("SalesOrder", orderNo);
         const overUnderPct = quotingSettings(settingsRow?.value ?? {}).overUnderPct;
 

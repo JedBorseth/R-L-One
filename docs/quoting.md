@@ -1251,8 +1251,12 @@ each one loses.
   Die-cut. One with a die, or a step on a die cutter, goes to Die cut. A telescopic box or tray (a
   lid and a base, two pieces) and every other style need a person to pick.
 - *What goes across* (`moveCustomQuote`). Sizes, quantities, margins, print colours, the first
-  board line with its sheet and typed price ($ a sheet becomes the $/MSF it is), a flat die's number
+  board line with its sheet (below) and typed price ($ a sheet becomes the $/MSF it is), a flat die's number
   out, finished size and trim when it goes to Die cut, steps on a machine the type offers, tooling and freight billed apart, and tooling, extras and freight in the price.
+- *The sheet.* One that was only the Custom blank's size becomes the new type's own, which works out a
+  slightly bigger blank. A stock sheet, or one typed bigger, stays: a stock sheet at the number up it
+  gives, a typed one at its own number or fewer when it gives fewer. The dialog says what changed, and
+  when the new blank doesn't fit on the sheet.
 - *What does not* is named, never dropped silently: a second board line, a step the type has no
   machine for, set-up and speeds typed on the quote, overhead, a waste % of its own, tooling RL
   absorbs. The dialog lists them (`previewQuoteTypeChange`), History keeps them, and staff who don't
@@ -1551,7 +1555,9 @@ has its own board, so its stock sheet is chosen in its own section. Chipboard pa
   (`applyStyle`), so it follows the sizes, and a blank that doesn't fit is a warning. Without the
   flag (**Another size / number up**, and quotes saved before it) the typed number up stays.
 - **Custom quotes** have **Choose from stock…** on each board line priced from the price books
-  (`stockSheetOnLine`): the sheet's size, and the outs when the quote has a blank for that line.
+  (`stockSheetOnLine`): the sheet's size, and the outs when the quote has a blank for that line. An
+  RSC, HSC, FOL or Tray blank keeps its direction, as on the box type it can move to; a die cut and
+  the other styles may turn (`customBlankTurns`).
   Typing a sheet size clears the line's `stock`.
 - **The price** of corrugated cut from stock is still the price books', for the sheet's area ÷
   number up. Only hex takes the sheet's cost.

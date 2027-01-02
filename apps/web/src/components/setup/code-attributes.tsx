@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import {
   kgToLb,
   lbToKg,
@@ -12,11 +11,13 @@ import {
 import { quoteChargeKinds } from "@rl-one/domain/literals";
 import { ClientOnly } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { PlusIcon, XIcon } from "lucide-react";
+import type { ComponentProps, ReactNode } from "react";
 import { Choice } from "@/components/choice";
 import { Labelled } from "@/components/field-box";
+import { LabelledInput } from "@/components/setup/setup-parts";
+import { useListed } from "@/components/setup/use-listed";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -24,102 +25,57 @@ import { Label } from "@/components/ui/label";
 import { formatMoney, formatNumber, formatRate } from "@/lib/format";
 import { keys, RlOneClient } from "@/rpc-client";
 
-/**
- * The extra values some code tables carry (a unit's pricing quantity, a tax code's rate, a
- * classification's margin range and nominal, a delivery price, a pallet's weight, the default
- * warehouse, a customer location's customer, a cost centre's costing and budgets, an operation's flags, an outside process's
- * expense codes, the CRM task type raised to follow up a quote, a rep's email and phone, the default
- * income account, a charge item's account, price, unit, tax, commission and quote charges, a supplier charge's expense account), as the add/change form edits them. Other kinds keep whatever they hold:
- * the form leaves their attributes alone.
- */
-export type AttributeKind =
-  | "unit"
-  | "tax_code"
-  | "classification"
-  | "delivery"
-  | "pallet_type"
-  | "warehouse"
-  | "location"
-  | "cost_centre"
-  | "operation_code"
-  | "outside_process"
-  | "crm_task_type"
-  | "rep"
-  | "income_account"
-  | "charge_type"
-  | "supplier_charge";
+type Attributes = Readonly<Record<string, unknown>>;
 
-export const attributeKindOf = (kind: ReferenceCodeKind): AttributeKind | null => {
-  switch (kind) {
-    case "unit":
-    case "tax_code":
-    case "classification":
-    case "pallet_type":
-    case "warehouse":
-    case "location":
-    case "cost_centre":
-    case "operation_code":
-    case "outside_process":
-    case "crm_task_type":
-    case "rep":
-    case "income_account":
-    case "charge_type":
-    case "supplier_charge":
-      return kind;
-    case "delivery_code":
-    case "zone":
-      return "delivery";
-    default:
-      return null;
-  }
-};
+/** The values kept as typed, so a half-typed number is not lost. */
+const textNames = [
+  "unitType",
+  "perValue",
+  "ratePct",
+  "registrationNo",
+  "marginFromPct",
+  "marginToPct",
+  "nominal",
+  "price",
+  "priceUnit",
+  "customerCode",
+  "locationCode",
+  "materialPct",
+  "overheadPct",
+  "subcontractPct",
+  "dailyOrderBudget",
+  "dailyDespatchBudget",
+  "email",
+  "phone",
+  "commissionPct",
+  "incomeAccount",
+  "taxCode",
+] as const;
+type TextName = (typeof textNames)[number] | "weightLb";
 
-export interface TaxComponentDraft {
-  name: string;
-  ratePct: string;
-  registrationNo: string;
-}
+const flagNames = [
+  "isDefault",
+  "manualTime",
+  "multiOp",
+  "outsideProcess",
+  "defaultTask",
+  "noCommission",
+] as const;
+type FlagName = (typeof flagNames)[number];
 
-/** Every value as typed, so a half-typed number is not lost. */
-export interface AttributeDraft {
-  unitType: string;
-  perValue: string;
-  ratePct: string;
-  registrationNo: string;
-  components: Array<TaxComponentDraft>;
-  marginFromPct: string;
-  marginToPct: string;
-  nominal: string;
-  price: string;
-  priceUnit: string;
-  /** Pounds, kept in kilograms (`kgToLb`). */
-  weightLb: string;
-  isDefault: boolean;
-  customerCode: string;
-  locationCode: string;
-  materialPct: string;
-  overheadPct: string;
-  subcontractPct: string;
-  dailyOrderBudget: string;
-  dailyDespatchBudget: string;
-  manualTime: boolean;
-  multiOp: boolean;
-  outsideProcess: boolean;
-  expenseCodes: [string, string, string];
-  defaultTask: boolean;
-  email: string;
-  phone: string;
-  commissionPct: string;
-  /** A rep's other attributes, which the form neither shows nor changes. */
-  kept: Readonly<Record<string, unknown>>;
-  /** A charge item's income account and tax code; "" for none. */
-  incomeAccount: string;
-  taxCode: string;
-  noCommission: boolean;
-  quoteCharges: ReadonlyArray<QuoteChargeKind>;
-}
+const taxPartNames = ["name", "ratePct", "registrationNo"] as const;
+type TaxPart = Record<(typeof taxPartNames)[number], string>;
 
 type QuoteChargeKind = (typeof quoteChargeKinds)[number];
+
+export interface AttributeDraft extends Record<TextName, string>, Record<FlagName, boolean> {
+  components: ReadonlyArray<TaxPart>;
+  expenseCodes: ReadonlyArray<string>;
+  quoteCharges: ReadonlyArray<QuoteChargeKind>;
+  /** A rep's other attributes, which the form neither shows nor changes. */
+  kept: Attributes;
+}
+
 const quoteChargeNames: Record<QuoteChargeKind, string> = {
   plates: "Print plates",
   die: "Cutting die",
@@ -128,298 +84,548 @@ const quoteChargeNames: Record<QuoteChargeKind, string> = {
   freight: "Freight",
   other: "Anything else",
 };
-const isQuoteChargeKind = (kind: unknown): kind is QuoteChargeKind =>
-  quoteChargeKinds.some((known) => known === kind);
-const quoteChargesOf = (value: unknown): ReadonlyArray<QuoteChargeKind> =>
-  Array.isArray(value) ? value.filter(isQuoteChargeKind) : [];
-
-export const emptyAttributes: AttributeDraft = {
-  unitType: "quantity",
-  perValue: "1",
-  ratePct: "",
-  registrationNo: "",
-  components: [],
-  marginFromPct: "",
-  marginToPct: "",
-  nominal: "",
-  price: "",
-  priceUnit: "",
-  weightLb: "",
-  isDefault: false,
-  customerCode: "",
-  locationCode: "",
-  materialPct: "",
-  overheadPct: "",
-  subcontractPct: "",
-  dailyOrderBudget: "",
-  dailyDespatchBudget: "",
-  manualTime: false,
-  multiOp: false,
-  outsideProcess: false,
-  expenseCodes: ["", "", ""],
-  defaultTask: false,
-  email: "",
-  phone: "",
-  commissionPct: "",
-  kept: {},
-  incomeAccount: "",
-  taxCode: "",
-  noCommission: false,
-  quoteCharges: [],
-};
-
-const NO_UNIT = "__none";
 
 const unitTypes = [
-  { value: "quantity", label: "Quantity" },
-  { value: "measure", label: "Measure" },
-  { value: "weight", label: "Weight" },
-  { value: "volume", label: "Volume" },
-  { value: "pallet", label: "Pallet" },
-  { value: "pcent", label: "Percent" },
+  ["quantity", "Quantity"],
+  ["measure", "Measure"],
+  ["weight", "Weight"],
+  ["volume", "Volume"],
+  ["pallet", "Pallet"],
+  ["pcent", "Percent"],
 ] as const;
 
-/** The operation code flags, as the form and the table name them. */
 const operationFlags = [
   { key: "manualTime", label: "Manual time", hint: "Time is entered by hand, not timed" },
   { key: "multiOp", label: "Multi-op", hint: "Several can be booked at once" },
   { key: "outsideProcess", label: "Outside process", hint: "Done by a supplier" },
 ] as const;
 
-/** The cost centre's numbers, as the form and the table name them. */
-const costCentreNumbers = [
+const costCentreShares = [
   { key: "materialPct", label: "Material (%)", short: "material" },
   { key: "overheadPct", label: "Overhead (%)", short: "overhead" },
   { key: "subcontractPct", label: "Subcontract (%)", short: "subcontract" },
 ] as const;
 
+const costCentreBudgets = [
+  {
+    key: "dailyOrderBudget",
+    id: "code-order-budget",
+    label: "Daily order intake budget",
+    short: "Orders",
+  },
+  {
+    key: "dailyDespatchBudget",
+    id: "code-despatch-budget",
+    label: "Daily shipping budget",
+    short: "Shipping",
+  },
+] as const;
+
+const listOf = (value: unknown): ReadonlyArray<unknown> => (Array.isArray(value) ? value : []);
+
 const str = (value: unknown) =>
   typeof value === "number" ? String(value) : typeof value === "string" ? value : "";
 
-/** The draft for a stored code's attributes. */
-export function attributeDraftOf(attributes: Readonly<Record<string, unknown>>): AttributeDraft {
-  const components = Array.isArray(attributes.components)
-    ? (attributes.components as ReadonlyArray<Record<string, unknown>>).map((c) => ({
-        name: str(c.name),
-        ratePct: str(c.ratePct),
-        registrationNo: str(c.registrationNo),
-      }))
-    : [];
+const quoteChargesOf = (attributes: Attributes) =>
+  listOf(attributes.quoteCharges).filter((kind): kind is QuoteChargeKind =>
+    quoteChargeKinds.some((known) => known === kind),
+  );
+
+const each = <K extends string, V>(names: ReadonlyArray<K>, read: (name: K) => V) =>
+  Object.fromEntries(names.map((name) => [name, read(name)])) as Record<K, V>;
+
+export function attributeDraftOf(attributes: Attributes): AttributeDraft {
+  const { email: _email, phone: _phone, commissionPct: _commissionPct, ...kept } = attributes;
   return {
+    ...each(textNames, (name) => str(attributes[name])),
+    ...each(flagNames, (name) => attributes[name] === true),
     unitType: str(attributes.unitType) || "quantity",
     perValue: str(attributes.perValue) || "1",
-    ratePct: str(attributes.ratePct),
-    registrationNo: str(attributes.registrationNo),
-    components,
-    marginFromPct: str(attributes.marginFromPct),
-    marginToPct: str(attributes.marginToPct),
-    nominal: str(attributes.nominal),
-    price: str(attributes.price),
-    priceUnit: str(attributes.priceUnit),
     weightLb: typeof attributes.weightKg === "number" ? String(kgToLb(attributes.weightKg)) : "",
-    isDefault: attributes.isDefault === true,
-    customerCode: str(attributes.customerCode),
-    locationCode: str(attributes.locationCode),
-    materialPct: str(attributes.materialPct),
-    overheadPct: str(attributes.overheadPct),
-    subcontractPct: str(attributes.subcontractPct),
-    dailyOrderBudget: str(attributes.dailyOrderBudget),
-    dailyDespatchBudget: str(attributes.dailyDespatchBudget),
-    manualTime: attributes.manualTime === true,
-    multiOp: attributes.multiOp === true,
-    outsideProcess: attributes.outsideProcess === true,
-    expenseCodes: [0, 1, 2].map((i) =>
-      Array.isArray(attributes.expenseCodes) ? str(attributes.expenseCodes[i]) : "",
-    ) as [string, string, string],
-    defaultTask: attributes.defaultTask === true,
-    email: str(attributes.email),
-    phone: str(attributes.phone),
-    commissionPct: str(attributes.commissionPct),
-    kept: Object.fromEntries(
-      Object.entries(attributes).filter(
-        ([k]) => k !== "email" && k !== "phone" && k !== "commissionPct",
-      ),
+    components: listOf(attributes.components).map((part) =>
+      each(taxPartNames, (name) => str((part as Attributes)[name])),
     ),
-    incomeAccount: str(attributes.incomeAccount),
-    taxCode: str(attributes.taxCode),
-    noCommission: attributes.noCommission === true,
-    quoteCharges: quoteChargesOf(attributes.quoteCharges),
+    expenseCodes: [0, 1, 2].map((i) => str(listOf(attributes.expenseCodes)[i])),
+    quoteCharges: quoteChargesOf(attributes),
+    kept,
   };
 }
+
+export const emptyAttributes = attributeDraftOf({});
 
 /** A typed number: undefined when blank, NaN when not a number. */
 const numberOf = (text: string): number | undefined =>
   text.trim() === "" ? undefined : Number(text.trim());
 
-const isAmount = (n: number | undefined): n is number => n !== undefined && Number.isFinite(n);
+/** A typed number from 0 up: undefined when blank, null when it is anything else. */
+const amountOf = (text: string) => {
+  const n = numberOf(text);
+  return n === undefined || (Number.isFinite(n) && n >= 0) ? n : null;
+};
 
-type Built =
-  | { readonly attributes: Record<string, unknown> }
-  | { readonly error: string }
-  | { readonly attributes?: undefined };
+const sumOf = (parts: ReadonlyArray<TaxPart>) =>
+  parts.reduce((sum, c) => sum + (numberOf(c.ratePct) ?? 0), 0);
 
-const sumOf = (components: ReadonlyArray<TaxComponentDraft>) =>
-  components.reduce((sum, c) => sum + (numberOf(c.ratePct) ?? 0), 0);
+/** What of `values` there is to save: not a blank, an unticked box or an empty list. */
+const given = (values: Attributes): Attributes =>
+  Object.fromEntries(
+    Object.entries(values).filter(([, v]) => v === 0 || (Array.isArray(v) ? v.length > 0 : v)),
+  );
 
-/** The attributes to save for a kind, or the first thing wrong with the draft. */
-export function buildAttributes(kind: ReferenceCodeKind, draft: AttributeDraft): Built {
-  const attributeKind = attributeKindOf(kind);
-  let attributes: Record<string, unknown>;
-  switch (attributeKind) {
-    case null:
-      return {};
-    case "unit": {
-      const perValue = numberOf(draft.perValue);
-      if (!isAmount(perValue) || perValue < 0) {
-        return { error: "Enter how many one price covers (0 for a lot price)." };
-      }
-      attributes = { unitType: draft.unitType, perValue };
-      break;
-    }
-    case "tax_code": {
+/** To three decimals: Quebec's 9.975% is not 9.98%. */
+const percent = (n: unknown) => `${formatRate(Number(n))}%`;
+const money = (n: unknown) => formatMoney(Number(n));
+const priceWords = (a: Attributes) =>
+  a.price !== undefined &&
+  `${money(a.price)}${a.priceUnit ? ` ${unitPer(String(a.priceUnit))}` : ""}`;
+
+interface Form {
+  readonly value: AttributeDraft;
+  readonly set: (patch: Partial<AttributeDraft>) => void;
+}
+
+interface KindOfAttributes {
+  /** The attributes to save, or the first thing wrong with the draft. */
+  readonly build: (draft: AttributeDraft) => Attributes | string;
+  readonly describe: (attributes: Attributes) => ReadonlyArray<unknown>;
+  readonly fields: (form: Form) => ReactNode;
+}
+
+const TAX_TOO_HIGH = "A tax rate is at most 100%.";
+
+const deliveryPrice: KindOfAttributes = {
+  build: (draft) => {
+    const price = amountOf(draft.price);
+    if (price === null) return "Enter the delivery price, or leave it blank.";
+    return given({ price, priceUnit: draft.priceUnit.trim() });
+  },
+  describe: (a) => [priceWords(a)],
+  fields: (form) => (
+    <Row>
+      <NumberBox {...form} name="price" id="code-price" label="Delivery price" />
+      <CodeBox
+        {...form}
+        name="priceUnit"
+        id="code-price-unit"
+        label="Per"
+        className="sm:w-56"
+        atom={unitCodesAtom}
+        none="Whole delivery"
+      />
+    </Row>
+  ),
+};
+
+/** The code tables whose codes carry extra values. The form leaves the attributes of others alone. */
+const attributeKinds: Partial<Record<ReferenceCodeKind, KindOfAttributes>> = {
+  unit: {
+    build: ({ unitType, perValue }) => {
+      const per = amountOf(perValue);
+      return per == null
+        ? "Enter how many one price covers (0 for a lot price)."
+        : { unitType, perValue: per };
+    },
+    describe: (a) => {
+      if (a.unitType === undefined) return [];
+      const type = unitTypes.find(([value]) => value === a.unitType)?.[1] ?? String(a.unitType);
+      const per = priceUnitOf({ code: "", attributes: a }).perValue ?? 1;
+      return [`${type}, priced per ${per === 0 ? "lot" : formatNumber(per)}`];
+    },
+    fields: ({ value, set }) => (
+      <Row note="How many one price covers: 1 each, 100, 1000. 0 is a price for the whole lot. A unit that measures, such as a tonne, is always priced per 1.">
+        <Labelled id="code-unit-type" label="Measures" className="sm:w-40">
+          <Choice
+            value={value.unitType}
+            onChange={(unitType) => set({ unitType })}
+            options={unitTypes}
+            id="code-unit-type"
+            className="w-full"
+          />
+        </Labelled>
+        <LabelledInput
+          id="code-per-value"
+          label="Priced per"
+          className="sm:w-40"
+          inputMode="numeric"
+          value={value.perValue}
+          onValue={(perValue) => set({ perValue })}
+        />
+      </Row>
+    ),
+  },
+  tax_code: {
+    build: (draft) => {
       const components = [];
-      for (const c of draft.components) {
-        const rate = numberOf(c.ratePct);
-        if (c.name.trim() === "") return { error: "Name each part of the tax, e.g. GST." };
-        if (!isAmount(rate) || rate < 0) {
-          return { error: `Enter the rate of ${c.name.trim()}.` };
-        }
-        if (rate > 100) return { error: "A tax rate is at most 100%." };
-        components.push({
-          name: c.name.trim(),
-          ratePct: rate,
-          ...(c.registrationNo.trim() ? { registrationNo: c.registrationNo.trim() } : {}),
-        });
+      for (const part of draft.components) {
+        const name = part.name.trim();
+        const ratePct = amountOf(part.ratePct);
+        if (name === "") return "Name each part of the tax, e.g. GST.";
+        if (ratePct == null) return `Enter the rate of ${name}.`;
+        if (ratePct > 100) return TAX_TOO_HIGH;
+        components.push(given({ name, ratePct, registrationNo: part.registrationNo.trim() }));
       }
-      const ratePct = components.length > 0 ? sumOf(draft.components) : numberOf(draft.ratePct);
-      if (!isAmount(ratePct) || ratePct < 0) return { error: "Enter the tax rate." };
-      if (ratePct > 100) return { error: "A tax rate is at most 100%." };
-      attributes = {
-        ratePct,
-        ...(components.length === 0 && draft.registrationNo.trim()
-          ? { registrationNo: draft.registrationNo.trim() }
-          : {}),
-        ...(components.length > 0 ? { components } : {}),
-      };
-      break;
-    }
-    case "classification": {
-      const from = numberOf(draft.marginFromPct);
-      const to = numberOf(draft.marginToPct);
-      if (!isAmount(from) || !isAmount(to)) return { error: "Enter the margin range." };
-      if (from > to) return { error: "The margin range runs from the lower to the higher %." };
-      const nominal = draft.nominal.trim();
-      attributes = { marginFromPct: from, marginToPct: to, ...(nominal ? { nominal } : {}) };
-      break;
-    }
-    case "pallet_type": {
-      const weight = numberOf(draft.weightLb);
-      if (weight !== undefined && (!Number.isFinite(weight) || weight < 0)) {
-        return { error: "Enter the pallet's weight in pounds, or leave it blank." };
-      }
-      attributes = weight === undefined ? {} : { weightKg: lbToKg(weight) };
-      break;
-    }
-    case "warehouse":
-      attributes = draft.isDefault ? { isDefault: true } : {};
-      break;
-    case "location": {
-      const customer = draft.customerCode.trim().toUpperCase();
-      if (customer && !/^[A-Z0-9]{1,10}$/.test(customer)) {
-        return { error: "Enter the customer's account code, or leave it blank." };
-      }
-      attributes = customer ? { customerCode: customer } : {};
-      break;
-    }
-    case "cost_centre": {
-      attributes = draft.isDefault ? { isDefault: true } : {};
-      const location = draft.locationCode.trim();
-      if (location) attributes.locationCode = location;
-      const numbers = [
-        ...costCentreNumbers.map((n) => [n.key, n.label] as const),
-        ["dailyOrderBudget", "Daily order intake budget"] as const,
-        ["dailyDespatchBudget", "Daily shipping budget"] as const,
-      ];
-      for (const [key, label] of numbers) {
-        const value = numberOf(draft[key]);
-        if (value === undefined) continue;
-        if (!Number.isFinite(value) || value < 0) {
-          return { error: `${label.replace(" (%)", "")} is a number, 0 or more.` };
-        }
-        attributes[key] = value;
-      }
-      break;
-    }
-    case "operation_code":
-      attributes = Object.fromEntries(
-        operationFlags.filter((f) => draft[f.key]).map((f) => [f.key, true]),
+      const split = components.length > 0;
+      const ratePct = split ? sumOf(draft.components) : amountOf(draft.ratePct);
+      if (ratePct == null) return "Enter the tax rate.";
+      if (ratePct > 100) return TAX_TOO_HIGH;
+      return given({ ratePct, registrationNo: !split && draft.registrationNo.trim(), components });
+    },
+    describe: (a) => {
+      if (a.ratePct === undefined) return [];
+      const parts = (listOf(a.components) as ReadonlyArray<Attributes>).map(
+        (c) => `${String(c.name)} ${percent(c.ratePct)}`,
       );
-      break;
-    case "crm_task_type":
-      attributes = draft.defaultTask ? { defaultTask: true } : {};
-      break;
-    case "rep": {
+      return [`${percent(a.ratePct)}${parts.length > 0 ? ` (${parts.join(" + ")})` : ""}`];
+    },
+    fields: taxFields,
+  },
+  classification: {
+    build: (draft) => {
+      const from = numberOf(draft.marginFromPct) ?? Number.NaN;
+      const to = numberOf(draft.marginToPct) ?? Number.NaN;
+      if (!Number.isFinite(from) || !Number.isFinite(to)) return "Enter the margin range.";
+      if (from > to) return "The margin range runs from the lower to the higher %.";
+      return given({ marginFromPct: from, marginToPct: to, nominal: draft.nominal.trim() });
+    },
+    describe: (a) => [
+      a.marginFromPct !== undefined &&
+        `Margin ${percent(a.marginFromPct)} to ${percent(a.marginToPct)}`,
+      a.nominal && `Nominal ${String(a.nominal)}`,
+    ],
+    fields: (form) => (
+      <Row>
+        <NumberBox {...form} name="marginFromPct" id="code-margin-from" label="Margin from (%)" />
+        <NumberBox {...form} name="marginToPct" id="code-margin-to" label="Margin to (%)" />
+        <TextBox
+          {...form}
+          name="nominal"
+          id="code-nominal"
+          label="Nominal code"
+          className="sm:w-36"
+        />
+      </Row>
+    ),
+  },
+  pallet_type: {
+    build: (draft) => {
+      const weight = amountOf(draft.weightLb);
+      if (weight === null) return "Enter the pallet's weight in pounds, or leave it blank.";
+      return weight === undefined ? {} : { weightKg: lbToKg(weight) };
+    },
+    describe: (a) => [a.weightKg !== undefined && `${formatNumber(kgToLb(Number(a.weightKg)))} lb`],
+    fields: (form) => (
+      <Row note="What an empty pallet weighs.">
+        <NumberBox {...form} name="weightLb" id="code-weight" label="Weight (lb)" />
+      </Row>
+    ),
+  },
+  warehouse: {
+    build: ({ isDefault }) => given({ isDefault }),
+    describe: (a) => [a.isDefault === true && "Default"],
+    fields: (form) => (
+      <FlagBox
+        {...form}
+        name="isDefault"
+        id="code-default"
+        label="Default warehouse"
+        hint="Exactly one warehouse is the default; ticking this moves it here."
+      />
+    ),
+  },
+  location: {
+    build: (draft) => {
+      const customerCode = draft.customerCode.trim().toUpperCase();
+      return customerCode && !/^[A-Z0-9]{1,10}$/.test(customerCode)
+        ? "Enter the customer's account code, or leave it blank."
+        : given({ customerCode });
+    },
+    describe: (a) => [typeof a.customerCode === "string" && `At customer ${a.customerCode}`],
+    fields: ({ value, set }) => (
+      <Row note="For a location at a customer's own site: it holds only that customer's finished stock, and shipping does not pick from it. Leave blank for RL's own locations.">
+        <LabelledInput
+          id="code-customer"
+          label="Customer site of"
+          className="sm:w-40"
+          placeholder="Account code"
+          value={value.customerCode}
+          onValue={(code) => set({ customerCode: code.toUpperCase() })}
+        />
+      </Row>
+    ),
+  },
+  cost_centre: {
+    build: (draft) => {
+      const numbers: Record<string, number | undefined> = {};
+      for (const { key, label } of [...costCentreShares, ...costCentreBudgets]) {
+        const value = amountOf(draft[key]);
+        if (value === null) return `${label.replace(" (%)", "")} is a number, 0 or more.`;
+        numbers[key] = value;
+      }
+      const { isDefault, locationCode } = draft;
+      return given({ isDefault, locationCode: locationCode.trim(), ...numbers });
+    },
+    describe: (a) => [
+      a.isDefault === true && "Default",
+      a.locationCode && `Location ${String(a.locationCode)}`,
+      ...costCentreShares.map(
+        ({ key, short }) => a[key] !== undefined && `${percent(a[key])} ${short}`,
+      ),
+      ...costCentreBudgets.map(
+        ({ key, short }) => a[key] !== undefined && `${short} ${money(a[key])}/day`,
+      ),
+    ],
+    fields: (form) => (
+      <div className="grid gap-4">
+        <Row>
+          <CodeBox
+            {...form}
+            name="locationCode"
+            id="code-location"
+            label="Default stock location"
+            className="sm:w-56"
+            atom={locationCodesAtom}
+            none="None"
+          />
+          {costCentreShares.map(({ key, label }) => (
+            <NumberBox
+              {...form}
+              key={key}
+              name={key}
+              id={`code-${key}`}
+              label={label}
+              className="sm:w-32"
+            />
+          ))}
+        </Row>
+        <Row>
+          {costCentreBudgets.map(({ key, id, label }) => (
+            <NumberBox {...form} key={key} name={key} id={id} label={label} className="sm:w-48" />
+          ))}
+          <FlagBox
+            {...form}
+            name="isDefault"
+            id="code-default"
+            label="Default cost centre"
+            hint="One cost centre is the default; ticking this moves it here."
+          />
+        </Row>
+      </div>
+    ),
+  },
+  operation_code: {
+    build: ({ manualTime, multiOp, outsideProcess }) =>
+      given({ manualTime, multiOp, outsideProcess }),
+    describe: (a) => operationFlags.map(({ key, label }) => a[key] === true && label),
+    fields: (form) => (
+      <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-start">
+        {operationFlags.map(({ key, label, hint }) => (
+          <FlagBox {...form} key={key} name={key} id={`code-${key}`} label={label} hint={hint} />
+        ))}
+      </div>
+    ),
+  },
+  crm_task_type: {
+    build: ({ defaultTask }) => given({ defaultTask }),
+    describe: (a) => [a.defaultTask === true && "Initial default task"],
+    fields: (form) => (
+      <FlagBox
+        {...form}
+        name="defaultTask"
+        id="code-default-task"
+        label="Initial default task"
+        hint="Raised to follow a quote up when it is sent. One task type at most; ticking this moves it here."
+      />
+    ),
+  },
+  rep: {
+    build: (draft) => {
       const email = draft.email.trim();
-      const phone = draft.phone.trim();
       if (email && !/^[^\s@]+@[^\s@]+$/.test(email)) {
-        return { error: "Enter the rep's email as name@example.com, or leave it blank." };
+        return "Enter the rep's email as name@example.com, or leave it blank.";
       }
-      const commissionPct = numberOf(draft.commissionPct);
-      if (
-        commissionPct !== undefined &&
-        !(isAmount(commissionPct) && commissionPct >= 0 && commissionPct <= 100)
-      ) {
-        return { error: "Enter the commission as a percentage from 0 to 100, or leave it blank." };
+      const commissionPct = amountOf(draft.commissionPct);
+      if (commissionPct === null || (commissionPct ?? 0) > 100) {
+        return "Enter the commission as a percentage from 0 to 100, or leave it blank.";
       }
-      attributes = {
-        ...draft.kept,
-        ...(email ? { email } : {}),
-        ...(phone ? { phone } : {}),
-        ...(commissionPct !== undefined ? { commissionPct } : {}),
-      };
-      break;
-    }
-    case "income_account":
-      attributes = draft.isDefault ? { isDefault: true } : {};
-      break;
-    case "charge_type": {
-      const price = numberOf(draft.price);
-      if (price !== undefined && (!Number.isFinite(price) || price < 0)) {
-        return { error: "Enter the usual price, or leave it blank." };
-      }
-      attributes = {
-        ...(price !== undefined ? { price } : {}),
-        ...(draft.priceUnit.trim() ? { priceUnit: draft.priceUnit.trim() } : {}),
-        ...(draft.taxCode.trim() ? { taxCode: draft.taxCode.trim() } : {}),
-        ...(draft.incomeAccount.trim() ? { incomeAccount: draft.incomeAccount.trim() } : {}),
-        ...(draft.noCommission ? { noCommission: true } : {}),
-        ...(draft.quoteCharges.length > 0 ? { quoteCharges: draft.quoteCharges } : {}),
-      };
-      break;
-    }
-    case "supplier_charge": {
-      const nominal = draft.nominal.trim();
-      attributes = nominal ? { nominal } : {};
-      break;
-    }
-    case "outside_process": {
-      const codes = draft.expenseCodes.map((c) => c.trim()).filter(Boolean);
-      attributes = codes.length > 0 ? { expenseCodes: codes } : {};
-      break;
-    }
-    case "delivery": {
-      const price = numberOf(draft.price);
-      if (price !== undefined && (!Number.isFinite(price) || price < 0)) {
-        return { error: "Enter the delivery price, or leave it blank." };
-      }
-      const unit = draft.priceUnit.trim();
-      attributes = {
-        ...(price !== undefined ? { price } : {}),
-        ...(unit ? { priceUnit: unit } : {}),
-      };
-      break;
-    }
-  }
+      return { ...draft.kept, ...given({ email, phone: draft.phone.trim(), commissionPct }) };
+    },
+    describe: (a) => [
+      a.email,
+      a.phone,
+      a.commissionPct !== undefined && `Commission ${percent(a.commissionPct)}`,
+    ],
+    fields: (form) => (
+      <Row note="All optional. The email and phone print with their name on a quote. The commission is for the Sales by rep report only: blank shows no commission.">
+        <TextBox
+          {...form}
+          name="email"
+          id="code-email"
+          label="Email"
+          className="sm:w-64"
+          type="email"
+          autoComplete="off"
+          maxLength={120}
+        />
+        <TextBox
+          {...form}
+          name="phone"
+          id="code-phone"
+          label="Phone"
+          className="sm:w-44"
+          type="tel"
+          autoComplete="off"
+          maxLength={40}
+        />
+        <NumberBox
+          {...form}
+          name="commissionPct"
+          id="code-commission"
+          label="Commission %"
+          className="sm:w-32"
+        />
+      </Row>
+    ),
+  },
+  income_account: {
+    build: ({ isDefault }) => given({ isDefault }),
+    describe: (a) => [
+      a.isDefault === true && "Default: lines with no account of their own are charged here",
+    ],
+    fields: (form) => (
+      <FlagBox
+        {...form}
+        name="isDefault"
+        id="code-default"
+        label="Default income account"
+        hint="Every line with no account of its own, and none from the list below, is charged to it. One account is the default; ticking this moves it here."
+      />
+    ),
+  },
+  charge_type: {
+    build: (draft) => {
+      const price = amountOf(draft.price);
+      if (price === null) return "Enter the usual price, or leave it blank.";
+      return given({
+        price,
+        priceUnit: draft.priceUnit.trim(),
+        taxCode: draft.taxCode.trim(),
+        incomeAccount: draft.incomeAccount.trim(),
+        noCommission: draft.noCommission,
+        quoteCharges: draft.quoteCharges,
+      });
+    },
+    describe: (a) => {
+      const charges = quoteChargesOf(a).map((kind) => quoteChargeNames[kind]);
+      return [
+        priceWords(a),
+        a.taxCode && `Tax ${String(a.taxCode)}`,
+        `Account ${a.incomeAccount ? String(a.incomeAccount) : "(default)"}`,
+        a.noCommission === true && "No commission",
+        charges.length > 0 && `Quotes: ${charges.join(", ")}`,
+      ];
+    },
+    fields: (form) => (
+      <div className="grid gap-3">
+        <Row>
+          <CodeBox
+            {...form}
+            name="incomeAccount"
+            id="code-income-account"
+            label="Income account"
+            className="sm:w-64"
+            atom={incomeAccountCodesAtom}
+            none="The default account"
+          />
+          <NumberBox
+            {...form}
+            name="price"
+            id="code-price"
+            label="Usual price"
+            className="sm:w-32"
+          />
+          <CodeBox
+            {...form}
+            name="priceUnit"
+            id="code-price-unit"
+            label="Per"
+            className="sm:w-48"
+            atom={unitCodesAtom}
+            none="Each"
+          />
+          <CodeBox
+            {...form}
+            name="taxCode"
+            id="code-tax-code"
+            label="Tax code"
+            className="sm:w-48"
+            atom={taxCodesAtom}
+            none="The customer's"
+          />
+        </Row>
+        <p className="text-muted-foreground text-sm">
+          Picked on a manual invoice line, a charge item fills its description, price, unit and tax
+          code, and charges the line to its income account. Each stays editable on the line.
+        </p>
+        <FlagBox
+          {...form}
+          name="noCommission"
+          id="code-no-commission"
+          label="Earns no commission"
+          hint="Sales by rep leaves it out of the commission base, whatever its line is called."
+        />
+        <QuoteCharges {...form} />
+      </div>
+    ),
+  },
+  supplier_charge: {
+    build: (draft) => given({ nominal: draft.nominal.trim() }),
+    describe: (a) => [a.nominal && `Expense account ${String(a.nominal)}`],
+    fields: (form) => (
+      <TextBox
+        {...form}
+        name="nominal"
+        id="code-nominal"
+        label="Expense account"
+        className="sm:w-64"
+      >
+        <p className="text-muted-foreground text-xs">
+          As accounting keys it. Picking this charge on a supplier invoice fills it in.
+        </p>
+      </TextBox>
+    ),
+  },
+  outside_process: {
+    build: (draft) =>
+      given({ expenseCodes: draft.expenseCodes.map((c) => c.trim()).filter(Boolean) }),
+    describe: ({ expenseCodes }) => [
+      listOf(expenseCodes).length > 0 && `Expense ${listOf(expenseCodes).map(String).join(", ")}`,
+    ],
+    fields: ({ value, set }) => (
+      <Row note="The nominal codes its purchases post to.">
+        {value.expenseCodes.map((code, index) => (
+          <LabelledInput
+            key={index}
+            id={`code-expense-${index + 1}`}
+            label={<>Expense code {index + 1}</>}
+            className="sm:w-36"
+            value={code}
+            onValue={(next) => set({ expenseCodes: value.expenseCodes.with(index, next) })}
+          />
+        ))}
+      </Row>
+    ),
+  },
+  delivery_code: deliveryPrice,
+  zone: deliveryPrice,
+};
+
+export function buildAttributes(
+  kind: ReferenceCodeKind,
+  draft: AttributeDraft,
+): { readonly attributes?: Attributes } | { readonly error: string } {
+  const attributes = attributeKinds[kind]?.build(draft);
+  if (attributes === undefined) return {};
+  if (typeof attributes === "string") return { error: attributes };
   // The server checks the same schema; this catches anything the checks above missed.
   const decoded = Schema.decodeUnknownExit(referenceAttributesSchema(kind))(attributes, {
     onExcessProperty: "error",
@@ -427,131 +633,26 @@ export function buildAttributes(kind: ReferenceCodeKind, draft: AttributeDraft):
   return Exit.isSuccess(decoded) ? { attributes } : { error: "Check the values and try again." };
 }
 
-/** To three decimals: Quebec's 9.975% is not 9.98%. */
-const percent = (n: unknown) => `${formatRate(Number(n))}%`;
+/** An attribute of a kind the form doesn't know: "Some name: yes". */
+const describeOther = ([key, value]: [string, unknown]) => {
+  const name = key.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+  const shown =
+    typeof value === "boolean"
+      ? value
+        ? "yes"
+        : "no"
+      : typeof value === "object"
+        ? JSON.stringify(value)
+        : String(value);
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)}: ${shown}`;
+};
 
-/** A code's attributes in words, for the table. */
-export function describeAttributes(
-  kind: ReferenceCodeKind,
-  attributes: Readonly<Record<string, unknown>>,
-): string {
-  const a = attributes;
-  switch (attributeKindOf(kind)) {
-    case "unit": {
-      if (a.unitType === undefined) return "—";
-      const type = unitTypes.find((t) => t.value === a.unitType)?.label ?? String(a.unitType);
-      const per = priceUnitOf({ code: "", attributes: a }).perValue ?? 1;
-      return `${type}, ${per === 0 ? "priced per lot" : `priced per ${formatNumber(per)}`}`;
-    }
-    case "tax_code": {
-      if (a.ratePct === undefined) return "—";
-      const parts = Array.isArray(a.components)
-        ? (a.components as ReadonlyArray<Record<string, unknown>>).map(
-            (c) => `${String(c.name)} ${percent(c.ratePct)}`,
-          )
-        : [];
-      return parts.length > 0 ? `${percent(a.ratePct)} (${parts.join(" + ")})` : percent(a.ratePct);
-    }
-    case "classification":
-      return a.marginFromPct === undefined
-        ? a.nominal
-          ? `Nominal ${String(a.nominal)}`
-          : "—"
-        : `Margin ${percent(a.marginFromPct)} to ${percent(a.marginToPct)}${a.nominal ? ` · Nominal ${String(a.nominal)}` : ""}`;
-    case "pallet_type":
-      return a.weightKg === undefined ? "—" : `${formatNumber(kgToLb(Number(a.weightKg)))} lb`;
-    case "warehouse":
-      return a.isDefault === true ? "Default" : "—";
-    case "location":
-      return typeof a.customerCode === "string" ? `At customer ${a.customerCode}` : "—";
-    case "cost_centre": {
-      const parts = [
-        ...(a.isDefault === true ? ["Default"] : []),
-        ...(a.locationCode ? [`Location ${String(a.locationCode)}`] : []),
-        ...costCentreNumbers
-          .filter((n) => a[n.key] !== undefined)
-          .map((n) => `${percent(a[n.key])} ${n.short}`),
-        ...(a.dailyOrderBudget !== undefined
-          ? [`Orders ${formatMoney(Number(a.dailyOrderBudget))}/day`]
-          : []),
-        ...(a.dailyDespatchBudget !== undefined
-          ? [`Shipping ${formatMoney(Number(a.dailyDespatchBudget))}/day`]
-          : []),
-      ];
-      return parts.length === 0 ? "—" : parts.join(" · ");
-    }
-    case "operation_code": {
-      const flags = operationFlags.filter((f) => a[f.key] === true).map((f) => f.label);
-      return flags.length === 0 ? "—" : flags.join(" · ");
-    }
-    case "rep":
-      return (
-        [
-          a.email,
-          a.phone,
-          ...(a.commissionPct !== undefined ? [`Commission ${percent(a.commissionPct)}`] : []),
-        ]
-          .filter((v) => typeof v === "string")
-          .join(" · ") || "—"
-      );
-    case "crm_task_type":
-      return a.defaultTask === true ? "Initial default task" : "—";
-    case "income_account":
-      return a.isDefault === true
-        ? "Default: lines with no account of their own are charged here"
-        : "—";
-    case "charge_type": {
-      const parts = [
-        ...(a.price !== undefined
-          ? [
-              `${formatMoney(Number(a.price))}${a.priceUnit ? ` ${unitPer(String(a.priceUnit))}` : ""}`,
-            ]
-          : []),
-        ...(a.taxCode ? [`Tax ${String(a.taxCode)}`] : []),
-        `Account ${a.incomeAccount ? String(a.incomeAccount) : "(default)"}`,
-        ...(a.noCommission === true ? ["No commission"] : []),
-        ...(quoteChargesOf(a.quoteCharges).length > 0
-          ? [
-              `Quotes: ${quoteChargesOf(a.quoteCharges)
-                .map((k) => quoteChargeNames[k])
-                .join(", ")}`,
-            ]
-          : []),
-      ];
-      return parts.join(" · ");
-    }
-    case "supplier_charge":
-      return a.nominal ? `Expense account ${String(a.nominal)}` : "—";
-    case "outside_process":
-      return Array.isArray(a.expenseCodes) && a.expenseCodes.length > 0
-        ? `Expense ${(a.expenseCodes as ReadonlyArray<unknown>).map(String).join(", ")}`
-        : "—";
-    case "delivery":
-      return a.price === undefined
-        ? "—"
-        : `${formatMoney(Number(a.price))}${a.priceUnit ? ` ${unitPer(String(a.priceUnit))}` : ""}`;
-    default: {
-      const entries = Object.entries(a);
-      if (entries.length === 0) return "—";
-      return entries
-        .map(([key, value]) => {
-          const name = key.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
-          const shown =
-            typeof value === "boolean"
-              ? value
-                ? "yes"
-                : "no"
-              : typeof value === "object"
-                ? JSON.stringify(value)
-                : String(value);
-          return `${name.charAt(0).toUpperCase()}${name.slice(1)}: ${shown}`;
-        })
-        .join(" · ");
-    }
-  }
+export function describeAttributes(kind: ReferenceCodeKind, attributes: Attributes): string {
+  const words =
+    attributeKinds[kind]?.describe(attributes) ?? Object.entries(attributes).map(describeOther);
+  return words.filter(Boolean).join(" · ") || "—";
 }
 
-/** The inputs for the kind's attributes; nothing for kinds without typed attributes. */
 export function AttributeFields({
   kind,
   value,
@@ -561,393 +662,68 @@ export function AttributeFields({
   readonly value: AttributeDraft;
   readonly onChange: (value: AttributeDraft) => void;
 }) {
-  const set = (patch: Partial<AttributeDraft>) => onChange({ ...value, ...patch });
-  switch (attributeKindOf(kind)) {
-    case null:
-      return null;
-    case "unit":
-      return (
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <Labelled id="code-unit-type" label="Measures" className="sm:w-40">
-            <Choice
-              value={value.unitType}
-              onChange={(unitType) => set({ unitType })}
-              options={unitTypes.map((t) => [t.value, t.label])}
-              id="code-unit-type"
-              className="w-full"
-            />
-          </Labelled>
-          <Labelled id="code-per-value" label="Priced per" className="sm:w-40">
-            <Input
-              id="code-per-value"
-              inputMode="numeric"
-              value={value.perValue}
-              onChange={(e) => set({ perValue: e.target.value })}
-            />
-          </Labelled>
-          <p className="text-muted-foreground text-sm sm:pb-2">
-            How many one price covers: 1 each, 100, 1000. 0 is a price for the whole lot. A unit
-            that measures, such as a tonne, is always priced per 1.
-          </p>
-        </div>
-      );
-    case "tax_code":
-      return <TaxFields value={value} set={set} />;
-    case "pallet_type":
-      return (
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <Labelled id="code-weight" label="Weight (lb)" className="sm:w-36">
-            <Input
-              id="code-weight"
-              inputMode="decimal"
-              value={value.weightLb}
-              onChange={(e) => set({ weightLb: e.target.value })}
-            />
-          </Labelled>
-          <p className="text-muted-foreground text-sm sm:pb-2">What an empty pallet weighs.</p>
-        </div>
-      );
-    case "rep":
-      return (
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <Labelled id="code-email" label="Email" className="sm:w-64">
-            <Input
-              id="code-email"
-              type="email"
-              autoComplete="off"
-              maxLength={120}
-              value={value.email}
-              onChange={(e) => set({ email: e.target.value })}
-            />
-          </Labelled>
-          <Labelled id="code-phone" label="Phone" className="sm:w-44">
-            <Input
-              id="code-phone"
-              type="tel"
-              autoComplete="off"
-              maxLength={40}
-              value={value.phone}
-              onChange={(e) => set({ phone: e.target.value })}
-            />
-          </Labelled>
-          <Labelled id="code-commission" label="Commission %" className="sm:w-32">
-            <Input
-              id="code-commission"
-              inputMode="decimal"
-              value={value.commissionPct}
-              onChange={(e) => set({ commissionPct: e.target.value })}
-            />
-          </Labelled>
-          <p className="text-muted-foreground text-sm sm:pb-2">
-            All optional. The email and phone print with their name on a quote. The commission is
-            for the Sales by rep report only: blank shows no commission.
-          </p>
-        </div>
-      );
-    case "crm_task_type":
-      return (
-        <FlagField
-          id="code-default-task"
-          label="Initial default task"
-          hint="Raised to follow a quote up when it is sent. One task type at most; ticking this moves it here."
-          checked={value.defaultTask}
-          onChange={(defaultTask) => set({ defaultTask })}
-        />
-      );
-    case "income_account":
-      return (
-        <FlagField
-          id="code-default"
-          label="Default income account"
-          hint="Every line with no account of its own, and none from the list below, is charged to it. One account is the default; ticking this moves it here."
-          checked={value.isDefault}
-          onChange={(isDefault) => set({ isDefault })}
-        />
-      );
-    case "supplier_charge":
-      return (
-        <Labelled id="code-nominal" label="Expense account" className="sm:w-64">
-          <Input
-            id="code-nominal"
-            value={value.nominal}
-            onChange={(e) => set({ nominal: e.target.value })}
-          />
-          <p className="text-muted-foreground text-xs">
-            As accounting keys it. Picking this charge on a supplier invoice fills it in.
-          </p>
-        </Labelled>
-      );
-    case "charge_type":
-      return (
-        <div className="grid gap-3">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-            <Labelled id="code-income-account" label="Income account" className="sm:w-64">
-              <ClientOnly
-                fallback={<Input id="code-income-account" disabled value={value.incomeAccount} />}
-              >
-                <CodeSelect
-                  id="code-income-account"
-                  atom={incomeAccountCodesAtom}
-                  none="The default account"
-                  value={value.incomeAccount}
-                  onChange={(incomeAccount) => set({ incomeAccount })}
-                />
-              </ClientOnly>
-            </Labelled>
-            <Labelled id="code-price" label="Usual price" className="sm:w-32">
-              <Input
-                id="code-price"
-                inputMode="decimal"
-                value={value.price}
-                onChange={(e) => set({ price: e.target.value })}
-              />
-            </Labelled>
-            <Labelled id="code-price-unit" label="Per" className="sm:w-48">
-              <ClientOnly
-                fallback={
-                  <Input id="code-price-unit" disabled value={unitChoice(value.priceUnit)} />
-                }
-              >
-                <CodeSelect
-                  id="code-price-unit"
-                  atom={unitCodesAtom}
-                  none="Each"
-                  value={value.priceUnit}
-                  onChange={(priceUnit) => set({ priceUnit })}
-                />
-              </ClientOnly>
-            </Labelled>
-            <Labelled id="code-tax-code" label="Tax code" className="sm:w-48">
-              <ClientOnly fallback={<Input id="code-tax-code" disabled value={value.taxCode} />}>
-                <CodeSelect
-                  id="code-tax-code"
-                  atom={taxCodesAtom}
-                  none="The customer's"
-                  value={value.taxCode}
-                  onChange={(taxCode) => set({ taxCode })}
-                />
-              </ClientOnly>
-            </Labelled>
-          </div>
-          <p className="text-muted-foreground text-sm">
-            Picked on a manual invoice line, a charge item fills its description, price, unit and
-            tax code, and charges the line to its income account. Each stays editable on the line.
-          </p>
-          <FlagField
-            id="code-no-commission"
-            label="Earns no commission"
-            hint="Sales by rep leaves it out of the commission base, whatever its line is called."
-            checked={value.noCommission}
-            onChange={(noCommission) => set({ noCommission })}
-          />
-          <fieldset className="grid gap-2">
-            <legend className="mb-1 text-sm font-medium">One-time charges of a quote</legend>
-            <div className="flex flex-wrap gap-x-5 gap-y-2">
-              {quoteChargeKinds.map((kind) => (
-                <div key={kind} className="flex items-center gap-2">
-                  <Checkbox
-                    id={`code-quote-${kind}`}
-                    checked={value.quoteCharges.includes(kind)}
-                    onCheckedChange={(next) =>
-                      set({
-                        quoteCharges: quoteChargeKinds.filter((k) =>
-                          k === kind ? next === true : value.quoteCharges.includes(k),
-                        ),
-                      })
-                    }
-                  />
-                  <Label htmlFor={`code-quote-${kind}`} className="font-normal">
-                    {quoteChargeNames[kind]}
-                  </Label>
-                </div>
-              ))}
-            </div>
-            <p className="text-muted-foreground text-xs">
-              An order made from a quote bills these as this charge item. Each belongs to one item:
-              ticking it here takes it off the other.
-            </p>
-          </fieldset>
-        </div>
-      );
-    case "warehouse":
-      return (
-        <FlagField
-          id="code-default"
-          label="Default warehouse"
-          hint="Exactly one warehouse is the default; ticking this moves it here."
-          checked={value.isDefault}
-          onChange={(isDefault) => set({ isDefault })}
-        />
-      );
-    case "location":
-      return (
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <Labelled id="code-customer" label="Customer site of" className="sm:w-40">
-            <Input
-              id="code-customer"
-              placeholder="Account code"
-              value={value.customerCode}
-              onChange={(e) => set({ customerCode: e.target.value.toUpperCase() })}
-            />
-          </Labelled>
-          <p className="text-muted-foreground text-sm sm:pb-2">
-            For a location at a customer's own site: it holds only that customer's finished stock,
-            and shipping does not pick from it. Leave blank for RL's own locations.
-          </p>
-        </div>
-      );
-    case "cost_centre":
-      return (
-        <div className="grid gap-4">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-            <Labelled id="code-location" label="Default stock location" className="sm:w-56">
-              <ClientOnly
-                fallback={<Input id="code-location" disabled value={value.locationCode} />}
-              >
-                <LocationSelect
-                  id="code-location"
-                  none="None"
-                  value={value.locationCode}
-                  onChange={(locationCode) => set({ locationCode })}
-                />
-              </ClientOnly>
-            </Labelled>
-            {costCentreNumbers.map((n) => (
-              <Labelled key={n.key} id={`code-${n.key}`} label={n.label} className="sm:w-32">
-                <Input
-                  id={`code-${n.key}`}
-                  inputMode="decimal"
-                  value={value[n.key]}
-                  onChange={(e) => set({ [n.key]: e.target.value })}
-                />
-              </Labelled>
-            ))}
-          </div>
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-            <Labelled id="code-order-budget" label="Daily order intake budget" className="sm:w-48">
-              <Input
-                id="code-order-budget"
-                inputMode="decimal"
-                value={value.dailyOrderBudget}
-                onChange={(e) => set({ dailyOrderBudget: e.target.value })}
-              />
-            </Labelled>
-            <Labelled id="code-despatch-budget" label="Daily shipping budget" className="sm:w-48">
-              <Input
-                id="code-despatch-budget"
-                inputMode="decimal"
-                value={value.dailyDespatchBudget}
-                onChange={(e) => set({ dailyDespatchBudget: e.target.value })}
-              />
-            </Labelled>
-            <FlagField
-              id="code-default"
-              label="Default cost centre"
-              hint="One cost centre is the default; ticking this moves it here."
-              checked={value.isDefault}
-              onChange={(isDefault) => set({ isDefault })}
-            />
-          </div>
-        </div>
-      );
-    case "operation_code":
-      return (
-        <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-start">
-          {operationFlags.map((f) => (
-            <FlagField
-              key={f.key}
-              id={`code-${f.key}`}
-              label={f.label}
-              hint={f.hint}
-              checked={value[f.key]}
-              onChange={(checked) => set({ [f.key]: checked })}
-            />
-          ))}
-        </div>
-      );
-    case "outside_process":
-      return (
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          {value.expenseCodes.map((code, index) => (
-            <Labelled
-              key={index}
-              id={`code-expense-${index + 1}`}
-              label={<>Expense code {index + 1}</>}
-              className="sm:w-36"
-            >
-              <Input
-                id={`code-expense-${index + 1}`}
-                value={code}
-                onChange={(e) =>
-                  set({
-                    expenseCodes: value.expenseCodes.map((c, i) =>
-                      i === index ? e.target.value : c,
-                    ) as [string, string, string],
-                  })
-                }
-              />
-            </Labelled>
-          ))}
-          <p className="text-muted-foreground text-sm sm:pb-2">
-            The nominal codes its purchases post to.
-          </p>
-        </div>
-      );
-    case "classification":
-      return (
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <Labelled id="code-margin-from" label="Margin from (%)" className="sm:w-36">
-            <Input
-              id="code-margin-from"
-              inputMode="decimal"
-              value={value.marginFromPct}
-              onChange={(e) => set({ marginFromPct: e.target.value })}
-            />
-          </Labelled>
-          <Labelled id="code-margin-to" label="Margin to (%)" className="sm:w-36">
-            <Input
-              id="code-margin-to"
-              inputMode="decimal"
-              value={value.marginToPct}
-              onChange={(e) => set({ marginToPct: e.target.value })}
-            />
-          </Labelled>
-          <Labelled id="code-nominal" label="Nominal code" className="sm:w-36">
-            <Input
-              id="code-nominal"
-              value={value.nominal}
-              onChange={(e) => set({ nominal: e.target.value })}
-            />
-          </Labelled>
-        </div>
-      );
-    case "delivery":
-      return (
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <Labelled id="code-price" label="Delivery price" className="sm:w-36">
-            <Input
-              id="code-price"
-              inputMode="decimal"
-              value={value.price}
-              onChange={(e) => set({ price: e.target.value })}
-            />
-          </Labelled>
-          <Labelled id="code-price-unit" label="Per" className="sm:w-56">
-            <ClientOnly
-              fallback={<Input id="code-price-unit" disabled value={unitChoice(value.priceUnit)} />}
-            >
-              <UnitSelect value={value.priceUnit} onChange={(priceUnit) => set({ priceUnit })} />
-            </ClientOnly>
-          </Labelled>
-        </div>
-      );
-  }
+  return attributeKinds[kind]?.fields({
+    value,
+    set: (patch) => onChange({ ...value, ...patch }),
+  });
+}
+
+/** Boxes side by side, and what they mean beside them. */
+function Row({ note, children }: { readonly note?: string; readonly children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+      {children}
+      {note !== undefined && <p className="text-muted-foreground text-sm sm:pb-2">{note}</p>}
+    </div>
+  );
+}
+
+function TextBox({
+  value,
+  set,
+  name,
+  ...input
+}: Form & { readonly name: TextName } & Omit<
+    ComponentProps<typeof LabelledInput>,
+    "value" | "onValue"
+  >) {
+  return <LabelledInput {...input} value={value[name]} onValue={(text) => set({ [name]: text })} />;
+}
+
+const NumberBox = (props: ComponentProps<typeof TextBox>) => (
+  <TextBox className="sm:w-36" inputMode="decimal" {...props} />
+);
+
+function FlagBox({
+  value,
+  set,
+  name,
+  id,
+  label,
+  hint,
+}: Form & {
+  readonly name: FlagName;
+  readonly id: string;
+  readonly label: string;
+  readonly hint: string;
+}) {
+  return (
+    <div className="flex items-start gap-2 sm:pb-2">
+      <Checkbox
+        id={id}
+        checked={value[name]}
+        onCheckedChange={(next) => set({ [name]: next === true })}
+      />
+      <div className="grid gap-0.5">
+        <Label htmlFor={id}>{label}</Label>
+        <span className="text-muted-foreground text-xs">{hint}</span>
+      </div>
+    </div>
+  );
 }
 
 const unitCodesAtom = RlOneClient.query("listReferenceCodes", { kind: "unit" });
-const locationCodesAtom = RlOneClient.query("listReferenceCodes", {
-  kind: "location",
-});
+const locationCodesAtom = RlOneClient.query("listReferenceCodes", { kind: "location" });
 const taxCodesAtom = RlOneClient.query(
   "listReferenceCodes",
   { kind: "tax_code" },
@@ -959,56 +735,34 @@ const incomeAccountCodesAtom = RlOneClient.query(
   { reactivityKeys: [keys.referenceCodes] },
 );
 
-/** A tick box with its label and a line saying what it means. */
-function FlagField({
-  id,
-  label,
-  hint,
-  checked,
-  onChange,
-}: {
-  readonly id: string;
-  readonly label: string;
-  readonly hint: string;
-  readonly checked: boolean;
-  readonly onChange: (checked: boolean) => void;
-}) {
-  return (
-    <div className="flex items-start gap-2 sm:pb-2">
-      <Checkbox id={id} checked={checked} onCheckedChange={(next) => onChange(next === true)} />
-      <div className="grid gap-0.5">
-        <Label htmlFor={id}>{label}</Label>
-        <span className="text-muted-foreground text-xs">{hint}</span>
-      </div>
-    </div>
-  );
-}
-
-/** One of the active stock locations, or none. */
-function LocationSelect(props: {
-  readonly id: string;
-  readonly none: string;
-  readonly value: string;
-  readonly onChange: (value: string) => void;
-}) {
-  return <CodeSelect {...props} atom={locationCodesAtom} />;
-}
-
-/** One of the active codes `atom` lists, or none (`none` names what none means). */
-function CodeSelect({
-  id,
-  atom,
-  none,
-  value,
-  onChange,
-}: {
+interface CodeBoxProps extends Form {
+  readonly name: TextName;
   readonly id: string;
   readonly atom: typeof locationCodesAtom;
   readonly none: string;
-  readonly value: string;
-  readonly onChange: (value: string) => void;
-}) {
-  const listed = AsyncResult.getOrElse(useAtomValue(atom), () => []);
+}
+
+function CodeBox({
+  label,
+  className,
+  ...choice
+}: CodeBoxProps & { readonly label: string; readonly className: string }) {
+  const { id, atom, name, value } = choice;
+  const shown = atom === unitCodesAtom ? unitChoice(value[name]) : value[name];
+  return (
+    <Labelled id={id} label={label} className={className}>
+      <ClientOnly fallback={<Input id={id} disabled value={shown} />}>
+        <CodeSelect {...choice} />
+      </ClientOnly>
+    </Labelled>
+  );
+}
+
+const NO_CODE = "__none";
+
+function CodeSelect({ id, atom, none, name, value: draft, set }: CodeBoxProps) {
+  const value = draft[name];
+  const listed = useListed(atom);
   const ofUnits = atom === unitCodesAtom;
   const codes = ofUnits ? unitsOnce(listed, value) : listed;
   const nameOf = (c: { readonly code: string; readonly description?: string }) =>
@@ -1016,10 +770,10 @@ function CodeSelect({
   const known = codes.some((c) => c.code === value);
   return (
     <Choice
-      value={value === "" ? NO_UNIT : value}
-      onChange={(next) => onChange(next === NO_UNIT ? "" : next)}
+      value={value === "" ? NO_CODE : value}
+      onChange={(next) => set({ [name]: next === NO_CODE ? "" : next })}
       options={[
-        [NO_UNIT, none],
+        [NO_CODE, none],
         value !== "" && !known && [value, nameOf({ code: value })],
         ...codes.map((c) => [c.code, nameOf(c)] as const),
       ]}
@@ -1029,124 +783,111 @@ function CodeSelect({
   );
 }
 
-function UnitSelect({
-  value,
-  onChange,
-}: {
-  readonly value: string;
-  readonly onChange: (value: string) => void;
-}) {
-  const units = AsyncResult.getOrElse(useAtomValue(unitCodesAtom), () => []);
-  const known = units.some((u) => u.code === value);
+function QuoteCharges({ value: { quoteCharges }, set }: Form) {
   return (
-    <Choice
-      value={value === "" ? NO_UNIT : value}
-      onChange={(next) => onChange(next === NO_UNIT ? "" : next)}
-      options={[
-        [NO_UNIT, "Whole delivery"],
-        value !== "" && !known && [value, unitChoice(value)],
-        ...unitsOnce(units, value).map((u) => [u.code, unitChoice(u)] as const),
-      ]}
-      id="code-price-unit"
-      className="w-full"
-    />
+    <fieldset className="grid gap-2">
+      <legend className="mb-1 text-sm font-medium">One-time charges of a quote</legend>
+      <div className="flex flex-wrap gap-x-5 gap-y-2">
+        {quoteChargeKinds.map((kind) => (
+          <div key={kind} className="flex items-center gap-2">
+            <Checkbox
+              id={`code-quote-${kind}`}
+              checked={quoteCharges.includes(kind)}
+              onCheckedChange={(next) =>
+                set({
+                  quoteCharges: quoteChargeKinds.filter((k) =>
+                    k === kind ? next === true : quoteCharges.includes(k),
+                  ),
+                })
+              }
+            />
+            <Label htmlFor={`code-quote-${kind}`} className="font-normal">
+              {quoteChargeNames[kind]}
+            </Label>
+          </div>
+        ))}
+      </div>
+      <p className="text-muted-foreground text-xs">
+        An order made from a quote bills these as this charge item. Each belongs to one item:
+        ticking it here takes it off the other.
+      </p>
+    </fieldset>
   );
 }
 
-function TaxFields({
-  value,
-  set,
-}: {
-  readonly value: AttributeDraft;
-  readonly set: (patch: Partial<AttributeDraft>) => void;
-}) {
-  const split = value.components.length > 0;
-  const setComponent = (index: number, patch: Partial<TaxComponentDraft>) =>
-    set({
-      components: value.components.map((c, i) => (i === index ? { ...c, ...patch } : c)),
-    });
+const taxPartBoxes = [
+  { name: "name", id: "name", label: "name", className: "sm:w-32" },
+  { name: "ratePct", id: "rate", label: "rate (%)", className: "sm:w-28", inputMode: "decimal" },
+  {
+    name: "registrationNo",
+    id: "registration",
+    label: "registration no.",
+    className: "sm:w-64",
+  },
+] as const;
+
+function taxFields(form: Form) {
+  const { value, set } = form;
+  const { components } = value;
+  const split = components.length > 0;
   return (
     <div className="grid gap-4">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-        <Labelled id="code-rate" label="Rate (%)" className="sm:w-32">
-          <Input
-            id="code-rate"
-            inputMode="decimal"
-            disabled={split}
-            value={split ? formatRate(sumOf(value.components)) : value.ratePct}
-            onChange={(e) => set({ ratePct: e.target.value })}
-          />
-        </Labelled>
+      <Row>
+        <LabelledInput
+          id="code-rate"
+          label="Rate (%)"
+          className="sm:w-32"
+          inputMode="decimal"
+          disabled={split}
+          value={split ? formatRate(sumOf(components)) : value.ratePct}
+          onValue={(ratePct) => set({ ratePct })}
+        />
         {!split && (
-          <Labelled id="code-registration" label="Registration no." className="sm:w-64">
-            <Input
-              id="code-registration"
-              value={value.registrationNo}
-              onChange={(e) => set({ registrationNo: e.target.value })}
-            />
-          </Labelled>
+          <TextBox
+            {...form}
+            name="registrationNo"
+            id="code-registration"
+            label="Registration no."
+            className="sm:w-64"
+          />
         )}
-        {value.components.length < 3 && (
+        {components.length < 3 && (
           <Button
             variant="outline"
-            onClick={() =>
-              set({
-                components: [...value.components, { name: "", ratePct: "", registrationNo: "" }],
-              })
-            }
+            onClick={() => set({ components: [...components, each(taxPartNames, () => "")] })}
           >
             <PlusIcon />
             {split ? "Add a part" : "Split into parts"}
           </Button>
         )}
-      </div>
+      </Row>
       {split && (
         <div className="grid gap-3">
           <p className="text-muted-foreground text-sm">
             Invoices print each part on its own line; the rate is their total.
           </p>
-          {value.components.map((c, index) => {
+          {components.map((part, index) => {
             const n = index + 1;
             return (
               <div key={index} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                <Labelled id={`code-part-${n}-name`} label={<>Part {n} name</>} className="sm:w-32">
-                  <Input
-                    id={`code-part-${n}-name`}
-                    placeholder={["GST", "PST", "HST"][index]}
-                    value={c.name}
-                    onChange={(e) => setComponent(index, { name: e.target.value })}
+                {taxPartBoxes.map(({ name, id, label, ...box }) => (
+                  <LabelledInput
+                    {...box}
+                    key={name}
+                    id={`code-part-${n}-${id}`}
+                    label={`Part ${n} ${label}`}
+                    placeholder={name === "name" ? ["GST", "PST", "HST"][index] : undefined}
+                    value={part[name]}
+                    onValue={(text) =>
+                      set({ components: components.with(index, { ...part, [name]: text }) })
+                    }
                   />
-                </Labelled>
-                <Labelled
-                  id={`code-part-${n}-rate`}
-                  label={<>Part {n} rate (%)</>}
-                  className="sm:w-28"
-                >
-                  <Input
-                    id={`code-part-${n}-rate`}
-                    inputMode="decimal"
-                    value={c.ratePct}
-                    onChange={(e) => setComponent(index, { ratePct: e.target.value })}
-                  />
-                </Labelled>
-                <Labelled
-                  id={`code-part-${n}-registration`}
-                  label={<>Part {n} registration no.</>}
-                  className="sm:w-64"
-                >
-                  <Input
-                    id={`code-part-${n}-registration`}
-                    value={c.registrationNo}
-                    onChange={(e) => setComponent(index, { registrationNo: e.target.value })}
-                  />
-                </Labelled>
+                ))}
                 <Button
                   variant="ghost"
                   size="icon"
                   aria-label={`Remove part ${n}`}
-                  onClick={() =>
-                    set({ components: value.components.filter((_, i) => i !== index) })
-                  }
+                  onClick={() => set({ components: components.toSpliced(index, 1) })}
                 >
                   <XIcon />
                 </Button>

@@ -58,9 +58,11 @@ die cutting process's own number out, and the sheets of an item (`ItemOverLayout
 - **A Custom quote is held to the blank on its screen**: the one the box's size makes now, whatever it
   was when a sheet was last ordered to it, or the piece its die cuts. A quote that
   shows neither (style Custom, or a die-cut sheet typed by hand) is held to nothing.
-- **"Cut from the … sheet" on a Custom quote is stricter than the question**: it fills in a plain grid,
-  all one way round, since a box's flute has to run one way (`customOutsOnSheet`). A 20 × 28 blank on
-  48 × 96 fills in 6, and 7 typed isn't asked about.
+- **What a Custom quote fills in is stricter than the question**: on RSC, HSC, FOL and Tray, **Cut from
+  the … sheet**, **Choose from stock…** and **Take the new blank** count a plain grid, the blank's width
+  across the sheet's, since a box's flutes have to run up its sides (`customOutsOnSheet`,
+  `customBlankTurns`). A 20 × 28 blank on 48 × 96 fills in 6, and 7 typed isn't asked about. A slotted
+  quote's typed number up is held to the same looser rule.
 - One a sheet is never asked about, nor a number with no sheet size to hold it to (a laminated box's
   number out before it has a sheet). A sheeter quote has no number a sheet to type.
 - **The box says so** as it is typed ("The layout fits 3 a sheet"), from `CalcResult.overLayout`. The
@@ -73,6 +75,11 @@ die cutting process's own number out, and the sheets of an item (`ItemOverLayout
   changed after **Suggest blank** filled the blank in, so the item would get the new size with the old
   blank. The quote keeps it, since its price was given on that sheet, and warns until somebody clicks
   **Take the new blank**.
+- **Converting also asks about a blank that doesn't fit on its sheet** (`isSheetTooSmall`), on every quote
+  type: one a sheet is no number anybody typed, so the rule above is silent. The quote warns of it
+  before then. A box's blank keeps its direction; pads, die cut and a Custom quote's other styles may turn.
+  A pad or die cut that doesn't fit the stock sheet chosen for it, and a partition's pieces, are asked
+  about too; several whole partitions a sheet stay a question of the number.
 - **Sheets follow what is kept**: the sheets to order, the item and the job all divide by it. A job
   sheet leaves out the drawing of a sheet that can't be cut so.
 

@@ -8,10 +8,9 @@ import { cn } from "@/lib/utils";
 import { type CategoryPoint, chartColor } from "./charts";
 
 /**
- * Parts of a whole as a ring. Its own module, because only this chart needs the library's
- * polar marks. Parts take `--chart-1..` in the order of `data`, so a part keeps its colour
- * when another is empty. Put the label, count and share of each part beside it as text: the
- * ring carries no labels.
+ * Parts of a whole as a ring, without labels: put each part's beside it as text. Its own module,
+ * because only this chart needs the library's polar marks. A part keeps its colour when another
+ * is empty.
  */
 export function DonutChart({
   data,

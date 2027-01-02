@@ -35,7 +35,6 @@ import { RecordFiles } from "@/components/app/record-files";
 import { Choice } from "@/components/choice";
 import { DataTable } from "@/components/data-table";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-
 import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { signOff } from "@/components/email/sign-off";
@@ -64,7 +63,6 @@ import {
   requestQuantity,
   requestText,
 } from "@/components/purchasing/request-item";
-
 import { SupplierDetails } from "@/components/purchasing/supplier-details";
 import { SupplierList } from "@/components/purchasing/supplier-list";
 import {
@@ -73,7 +71,6 @@ import {
   itemsToSend,
   RequestItemsEditor,
 } from "@/components/purchasing/supplier-request-items";
-
 import { Refusal } from "@/components/refusal";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";

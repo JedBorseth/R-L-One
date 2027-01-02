@@ -1,4 +1,3 @@
-import { useAtomSet } from "@effect/atom-react";
 import {
   type CustomerPrice,
   type DeliverToPricing,
@@ -10,9 +9,8 @@ import {
   recostedPrice,
   shownPriceEach,
 } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { CalculatorIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { PriceInput } from "@/components/price-input";
@@ -31,9 +29,9 @@ import {
 } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
-import { describeExit } from "@/lib/errors";
 import { dateTime, each as eachText, formatMoneyIn, qty } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
+import { useSave } from "@/lib/use-save";
 import {
   approveDeliverToPricesAtom,
   customerPricesKey,
@@ -42,11 +40,8 @@ import {
 import { deliverToLabel } from "./edit-prices-dialog";
 
 /**
- * "Margins" on a deliver-to price list (OrderlineBOX `PCKt015a` from `PCKt001dd`): each band's
- * cost from the item's costing, with its allowance (markup) and margin. Typing an allowance or
- * a margin works the price out, typing a price works them out; Recost moves each price onto
- * today's cost at the allowance it was approved at; Approve saves the prices and the costs they
- * were set against. Needs `costs.view` to show and `prices.edit` to approve.
+ * OrderlineBOX `PCKt015a`: each band's cost, allowance (markup) and margin. Typing one works the
+ * price out; Recost moves each price onto today's cost at the allowance it was approved at.
  */
 export function DeliverToPricingButton({ price }: { readonly price: CustomerPrice }) {
   const access = useAccess();
@@ -98,7 +93,6 @@ function PricingBody({
   onDone,
 }: {
   readonly pricing: DeliverToPricing;
-  /** The list's bands, which say when an approved increase on them starts. */
   readonly bands: CustomerPrice["bands"];
   readonly onDone: () => void;
 }) {
@@ -106,42 +100,27 @@ function PricingBody({
   const [prices, setPrices] = useState<ReadonlyArray<string>>(() =>
     pricing.bands.map((b) => String(shownPriceEach(b.priceEach, pricing.priceUnitPer))),
   );
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const approve = useAtomSet(approveDeliverToPricesAtom, { mode: "promiseExit" });
-  const parsed = useMemo(
-    () =>
-      prices.map((p, i) =>
-        p.trim() === ""
-          ? Number.NaN
-          : keptPriceEach(Number(p), [pricing.bands[i]!.priceEach], pricing.priceUnitPer),
-      ),
-    [prices, pricing.bands, pricing.priceUnitPer],
+  const approve = useSave(approveDeliverToPricesAtom, [customerPricesKey]);
+  const parsed = prices.map((p, i) =>
+    p.trim() === ""
+      ? Number.NaN
+      : keptPriceEach(Number(p), [pricing.bands[i]!.priceEach], pricing.priceUnitPer),
   );
   const setAt = (i: number, value: string) =>
     setPrices((all) => all.map((p, j) => (j === i ? value : p)));
 
   const onApprove = async () => {
     if (parsed.some((p) => !Number.isFinite(p) || p < 0)) {
-      setError("Enter a price for every band.");
+      approve.refuse("Enter a price for every band.");
       return;
     }
-    setSaving(true);
-    setError(null);
-    const exit = await approve({
-      payload: {
-        customerPriceId: pricing.customerPriceId,
-        bands: pricing.bands.map((b, i) => ({ fromQty: b.fromQty, priceEach: parsed[i]! })),
-      },
-      reactivityKeys: [customerPricesKey],
+    const approved = await approve.run({
+      customerPriceId: pricing.customerPriceId,
+      bands: pricing.bands.map((b, i) => ({ fromQty: b.fromQty, priceEach: parsed[i]! })),
     });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Deliver-to prices approved for ${pricing.partNo}`);
-      onDone();
-    } else {
-      setError(describeExit(exit));
-    }
+    if (!approved) return;
+    toast.success(`Deliver-to prices approved for ${pricing.partNo}`);
+    onDone();
   };
 
   return (
@@ -225,7 +204,7 @@ function PricingBody({
             ? `Approved ${dateTime(pricing.approvedAt)}${pricing.approvedBy ? ` by ${pricing.approvedBy}` : ""}.`
             : "Not approved against cost since the prices last changed."}
         </p>
-        {error && <p className="text-destructive text-sm">{error}</p>}
+        {approve.error && <p className="text-destructive text-sm">{approve.error}</p>}
       </div>
       <DialogButtons
         className="border-t px-6 py-4"
@@ -246,14 +225,14 @@ function PricingBody({
         locked={!pricing.bands.some((b) => b.approvedCostEach !== null && b.costEach !== null)}
         cancel="Recost"
         save="Approve prices"
-        disabled={saving}
-        onSave={() => void onApprove()}
+        disabled={approve.busy}
+        onSave={onApprove}
       />
     </>
   );
 }
 
-/** A percentage typed in place; the price follows when it is committed (Enter or leaving). */
+/** The price follows once it is committed (Enter or leaving). */
 function PercentInput({
   label,
   value,

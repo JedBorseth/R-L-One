@@ -199,7 +199,7 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   every width from a tablet up, in both densities, in lists, panels and dialogs alike. The shared
   tables see to it: no cell wraps (`styles.css`), and a table too wide for its box gives way in
   the order written at the top of `data-table/fit.ts` (text cut short, reference columns left
-  out, then scrolling sideways in its own box). What is cut short has the whole of it in its
+  out, names on two lines, then scrolling sideways in its own box). What is cut short has the whole of it in its
   tooltip by itself: `title` is only for saying more than the cell does.
   - **A date or a number is never cut.** Half of one reads as another ("160,00" for 160,000), so
     dates, times, quantities, money, percentages, sizes, codes and document numbers are whole at
@@ -223,16 +223,27 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
     table's own style sheet (`useFitToWidth`), so paper has every column (sideways, and scaled to
     the page where they are too wide for it: `fitPaper`) and a sort draws none
     again: give each cell of a hand-written table its `data-col`, and a cell over several columns
-    the ids of those it is over (`data-over`). A name (`customerColumn`, `CustomerCell`, `SupplierCell`, `NameAndCode`) is cut
-    after every other column of text. `data-aside="note"` is for words beside a value that can go
+    the ids of those it is over (`data-over`).
+  - **A column that can go never costs a name its letters.** A name (`customerColumn`,
+    `CustomerCell`, `SupplierCell`, `NameAndCode`, or the one text in a column headed Customer,
+    Supplier or Name) stays whole while there is a reference column to leave out. Then it goes onto
+    two lines, as a Description does, which keeps at least its first two dozen letters (the style
+    and the size); only after every other column that can go is one cut. Nothing for a list to set.
+    The sweep fails on a name cut to fewer than sixteen letters.
+  - `data-aside="note"` is for words beside a value that can go
     before a column does ("in 5 days"); `data-aside="last"` for the Canadian figure beside a US$
     one (`moneyIn`, `components/money-in.tsx`), which goes after it. Long text is `<OneLine>`
     (`components/one-line.tsx`), or `<OneLine fill>` in a `fillColumn` for the column that takes
     the room the others leave.
   - `data-many-lines` on a `<table>` lets it off: only a sheet that is filled in or read like a
-    page, such as a price grid. `manyLines` on a plain table's column lets its cells off: only
-    Board to order, whose lines are worked through one by one and have more on them than any screen
-    is wide, so the order is under the job and the customer's PO under their name. Phones wrap, since nothing there can be pointed at, but
+    page, such as a price grid. `manyLines` on a column lets its cells off, two
+    lines at most (give it a `min-w-…` that does it): for the words a column is there for, which no
+    screen may cut: the machine a job is at, a flag, a town, what a job waits for, a status, a
+    decision, a reason. One line each is a means; reading the list is the end. In a cell that stays
+    on one line `data-kept` does the same for a few words. The browser sweep checks it by the
+    column's heading (`readFor` in `apps/e2e/tests/one-line.ts`): add a new such column there. Board
+    to order has more on a row than any screen is wide, so there the order is under the job and the
+    customer's PO under their name. Phones wrap, since nothing there can be pointed at, but
     never inside a word (a longer name ends in "…"), and paper prints the text in full. So does a touch screen (`useTouchScreen`): the forklift's jobs are
     big rows of two or three lines, read at arm's length, with no tooltip for what would be cut.
     A date or a number is never cut there either.
@@ -525,8 +536,11 @@ the box it was in (`AlertDialogContent`). A page that is a form starts in its fi
 `useLongForm(saving, { starts: true })`, or `ref={startHere}` on a panel that opens to be edited. Not
 on a touch screen: see below.
 
-**Screens for a finger or a scanner.** The shop floor's tablet, the forklift's, the driver's phone and
-the stocktake count call `useTouchScreen` (`lib/touch-screen.ts`), and the two rules above differ there:
+**Screens for a finger or a scanner.** The shop floor's tablet, the forklift's two screens (Forklift and
+Deliveries coming in), the driver's phone and the stocktake count call `useTouchScreen`
+(`lib/touch-screen.ts`), and the two rules above differ there. A page the office opens too calls it
+with whether it came from such a screen (the labels and production tags printed from the tablet), and
+a window they share needs nothing: it goes by the page it is opened on.
 
 - A dialog opens with the focus on the window itself, in no box and on no button: no keyboard covers
   what there is to press, and a scanner's Enter presses nothing. The one box that gets the cursor is
@@ -536,7 +550,7 @@ the stocktake count call `useTouchScreen` (`lib/touch-screen.ts`), and the two r
   box before it), never one that was tapped or that the screen put the focus on. Letters and digits
   do nothing outside a box: no shortcut, no typing ahead in a list.
 - Enter in a scan target, on any screen, is the scan's own (look it up), never "on to the next box",
-  and a save under way doesn't hold that box.
+  and a save under way doesn't hold that box. What is in one is no work to lose: closing asks nothing.
 - The first tap into a box for a number marks what is in it, whoever put it there, so typing replaces
   it: 12 tapped and typed over 9 is 12, not 912. Tapped again, it gets the cursor (below). The
   shared number box does it (`components/ui/input.tsx`), so a screen has nothing to add. The shop

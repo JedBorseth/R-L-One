@@ -4,6 +4,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
@@ -35,15 +36,17 @@ export const CustomerSheetHandlers = CustomerSheetRpcs.toLayer(
     });
 
     const read = Effect.fn("customerSheets.read")(function* (woNo: number) {
-      const job = yield* findJob(woNo);
-      const receipts = yield* sql`
-        SELECT r.id, r.sheets, r.description, r.reference, r.location_code AS "locationCode",
-               r.received_on::text AS "receivedOn",
-               (SELECT u.name FROM auth_user u WHERE u.id = r.created_by) AS "createdByName"
-        FROM customer_sheet_receipts r
-        WHERE r.wo_no = ${woNo} AND r.removed_at IS NULL
-        ORDER BY r.received_on, r.id
-      `.pipe(readReceipts);
+      const [job, receipts] = yield* atOnce([
+        findJob(woNo),
+        sql`
+          SELECT r.id, r.sheets, r.description, r.reference, r.location_code AS "locationCode",
+                 r.received_on::text AS "receivedOn",
+                 (SELECT u.name FROM auth_user u WHERE u.id = r.created_by) AS "createdByName"
+          FROM customer_sheet_receipts r
+          WHERE r.wo_no = ${woNo} AND r.removed_at IS NULL
+          ORDER BY r.received_on, r.id
+        `.pipe(readReceipts),
+      ]);
       return new JobCustomerSheets({
         woNo,
         labourOnly: job.labourOnly,

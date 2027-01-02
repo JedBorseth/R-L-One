@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { copyStyle } from "../estimating/copyStyle.ts";
 import { decodeRows } from "../estimating/sqlSupport.ts";
+import { atOnce } from "../shared/atOnce.ts";
 
 /**
  * The RL One style a quote's style words mean (docs/quoting.md, "The quote's style on its
@@ -251,19 +252,16 @@ export const keptStyle = (
 };
 
 export const readStyles = Effect.fn("readStyles")(function* (sql: SqlClient.SqlClient) {
-  const [styles, flutes] = yield* Effect.all(
-    [
-      decodeStyles(sql`
-        SELECT id, style_no AS "styleNo", flute_code AS "fluteCode", description, live,
-               non_corrugated AS "nonCorrugated", blank_layout AS "blankLayout"
-        FROM styles ORDER BY style_no, flute_code
-      `),
-      decodeFlutes(sql`
-        SELECT code, description, board_flutes AS "boardFlutes" FROM flutes
-      `),
-    ],
-    { concurrency: "unbounded" },
-  );
+  const [styles, flutes] = yield* atOnce([
+    decodeStyles(sql`
+      SELECT id, style_no AS "styleNo", flute_code AS "fluteCode", description, live,
+             non_corrugated AS "nonCorrugated", blank_layout AS "blankLayout"
+      FROM styles ORDER BY style_no, flute_code
+    `),
+    decodeFlutes(sql`
+      SELECT code, description, board_flutes AS "boardFlutes" FROM flutes
+    `),
+  ]);
   return { styles, flutes };
 });
 

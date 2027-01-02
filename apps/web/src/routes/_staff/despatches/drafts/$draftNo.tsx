@@ -11,7 +11,6 @@ import { CircleSlashIcon, PackageCheckIcon, PrinterIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
-
 import { draftLabel } from "@/components/despatch/model";
 import { ShippingStopBadges } from "@/components/despatch/shipping-stops";
 import { draftedRest } from "@/components/despatch/short-choice";

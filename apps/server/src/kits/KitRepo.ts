@@ -40,6 +40,7 @@ import {
 } from "../production/kitRows.ts";
 import { receiptReference } from "../production/rows.ts";
 import { actorId } from "../shared/Actor.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { useEmptyPallets } from "../shared/EmptyPalletUse.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
@@ -202,7 +203,7 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
           WHERE s.item_no = ${ref.specNo}
         `.pipe(readVersions, oneOr(notFound("Spec", itemNumber(ref.specNo, ref.versionNo))));
 
-      const rows = yield* sql`
+      const components = sql`
           SELECT c.seq, cs.item_no AS "specNo", cv.version_no AS "versionNo", cv.status,
                  bp.id AS "partId",
                  coalesce(bp.part_no, item_number(cs.item_no, cv.version_no))
@@ -229,7 +230,7 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
           ORDER BY c.seq
         `.pipe(readComponents);
 
-      const usedIn = yield* sql`
+      const kits = sql`
           SELECT ks.item_no AS "specNo", kv.version_no AS "versionNo", kv.description,
                  c.qty_per_kit::float8 AS "qtyPerKit"
           FROM spec_components c
@@ -238,6 +239,7 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
           WHERE c.component_spec_id = ${version.specId} AND NOT ks.archived
           ORDER BY ks.item_no
         `.pipe(rowsAs(KitUse));
+      const [rows, usedIn] = yield* atOnce([components, kits]);
 
       const quantities =
         rows.length === 0

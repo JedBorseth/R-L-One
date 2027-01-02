@@ -23,6 +23,7 @@ import type * as Statement from "effect/sql/Statement";
 import { LEFTOVERS_FROM } from "../production/rows.ts";
 import { countOf } from "../purchasing/orderNotes.ts";
 import { actorId } from "../shared/Actor.ts";
+import { atOnce, checkedBy } from "../shared/atOnce.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
@@ -543,15 +544,16 @@ export class BoardLotRepo extends Context.Service<BoardLotRepo>()("rl-one/stock/
     }, atomic(sql));
 
     const jobTrim = Effect.fn("BoardLotRepo.jobTrim")(function* (woNo: number) {
-      yield* jobStatus(woNo);
-      const rackTrim = yield* sql`
+      const rackTrim = sql`
           SELECT rt.id, rt.wo_no AS "woNo", rt.po_ref AS "poRef", rt.note,
                  (SELECT u.name FROM auth_user u WHERE u.id = rt.created_by) AS "createdByName",
                  rt.created_at AS "createdAt"
           FROM job_rack_trim rt WHERE rt.wo_no = ${woNo}
           ORDER BY rt.created_at, rt.id
         `.pipe(readRack);
-      return new JobTrim({ rackTrim, movedToTrim: yield* moves(woNo) });
+      return new JobTrim(
+        yield* atOnce({ rackTrim, movedToTrim: moves(woNo) }).pipe(checkedBy(jobStatus(woNo))),
+      );
     });
 
     const markRackTrim = Effect.fn("BoardLotRepo.markRackTrim")(function* (

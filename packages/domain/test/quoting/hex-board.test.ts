@@ -93,8 +93,8 @@ describe("hex board", () => {
   it("puts a custom quote's line on the sheet, costed at the sheet's cost, for the item too", () => {
     const line = { ...newCustomBoardLine("ZZ pad"), board: hex1 };
     // 24 × 16 on 48 × 96 is 12 out; with no blank the outs typed stay.
-    expect(stockSheetOnLine(line, sheet, { w: 24, l: 16 }).outs).toBe(12);
-    const used = stockSheetOnLine({ ...line, outs: 4 }, sheet, null);
+    expect(stockSheetOnLine(line, sheet, { w: 24, l: 16 }, true).outs).toBe(12);
+    const used = stockSheetOnLine({ ...line, outs: 4 }, sheet, null, true);
     expect(used).toMatchObject({ sheetW: 48, sheetL: 96, outs: 4 });
     const inputs = {
       ...(QUOTE_ENGINES.custom.defaults(ctx) as CustomInputs),

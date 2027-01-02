@@ -1,15 +1,12 @@
-import { intText, numOr } from "./common.ts";
+import { ceilInt, intText, isRecord, numOr } from "./common.ts";
 import type { BaseInputs, QuoteEngine } from "./types.ts";
 
 /**
- * Pieces per pallet on the quote types that work out no pallet (docs/quoting.md, "Pallets"):
- * laminated, sheeter, kitted and custom quotes. Box and partition quotes lay their own pallet
- * out and keep its quantity there. Typed on the quote, it says how many pallets each quantity
- * takes, so what a charge per pallet comes to, and goes on the item, which pallet tickets and
- * Pallets to order count by. It does not change the unit price.
+ * Pieces per pallet, typed on the quote types that work out no pallet (docs/quoting.md, "Pallets").
+ * It says how many pallets each quantity takes, for a charge per pallet and for the item, and does
+ * not change the unit price.
  */
 
-/** Types whose form asks for the pieces per pallet. */
 export const TYPED_PALLET_TYPES: ReadonlySet<string> = new Set([
   "lamination",
   "custom_lamination",
@@ -18,20 +15,13 @@ export const TYPED_PALLET_TYPES: ReadonlySet<string> = new Set([
   "custom",
 ]);
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
-/**
- * Pieces per pallet as a result has it, worked out or typed; null when it says none. Reads
- * stored results tolerantly (`unknown` JSON).
- */
+/** Worked out or typed; null when it says none. Reads stored results tolerantly. */
 export const perPalletOfResult = (result: unknown): number | null => {
   if (!isRecord(result)) return null;
   const n = isRecord(result.pallet) ? result.pallet.perPallet : result.piecesPerPallet;
   return typeof n === "number" && n > 0 ? n : null;
 };
 
-/** `engine` with the pieces per pallet a person types. */
 export const withPiecesPerPallet = <I extends BaseInputs>(
   engine: QuoteEngine<I>,
 ): QuoteEngine<I> => ({
@@ -51,7 +41,7 @@ export const withPiecesPerPallet = <I extends BaseInputs>(
         ...c,
         values: {
           ...c.values,
-          pallets: c.qty > 0 ? Math.ceil(c.qty / perPallet - 1e-9) : null,
+          pallets: c.qty > 0 ? ceilInt(c.qty / perPallet) : null,
         },
       })),
       rows: [

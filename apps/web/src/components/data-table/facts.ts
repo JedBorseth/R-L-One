@@ -47,11 +47,28 @@ export const factLength = (text: string, as?: SetAs): number => {
 /** On an element that is a fact and nothing else: `styles.css` keeps it from shrinking. */
 const FACT = "data-fact";
 
-/** Whether the heading of the column `cell` is in says it is one of words. */
-export const isWorded = (cell: Element) => {
+/** What the column `cell` is in is headed. */
+export const headingOf = (cell: Element) => {
   const rows = cell.closest("table")?.tHead?.rows;
   const heading = rows?.[rows.length - 1]?.cells[(cell as HTMLTableCellElement).cellIndex];
-  return WORDED.test(heading?.textContent ?? "");
+  return heading?.textContent?.trim() ?? "";
+};
+
+/** Whether the heading of the column `cell` is in says it is one of words. */
+export const isWorded = (cell: Element) => WORDED.test(headingOf(cell));
+
+/** Headings of columns that say whose a row is, or what it is called. */
+const NAMED = /^(customer|supplier|mill|(customer |supplier )?name)$/i;
+
+/**
+ * Marks the one piece of text in `cell`, in a column of names, as a name (`data-name`), which keeps
+ * its room when a table is too wide (`fit.ts`): a list says so itself only where more is in the cell.
+ */
+const markName = (cell: Element) => {
+  const text = cell.querySelector(".truncate");
+  if (!text || cell.querySelector("[data-name]") || cell.closest("[data-many-lines]")) return;
+  if (text.textContent !== cell.textContent || !NAMED.test(headingOf(cell))) return;
+  text.setAttribute("data-name", "");
 };
 
 /** What `el`'s own text is set as, in `cell`. */
@@ -85,6 +102,7 @@ function* textIn(cell: Element) {
  * ("ea", "in") at most.
  */
 const markFacts = (cell: Element) => {
+  markName(cell);
   for (const old of cell.querySelectorAll(`[${FACT}]`)) old.removeAttribute(FACT);
   for (const { text, parent } of textIn(cell)) {
     if (parent === cell || factLength(text, setAs(parent, cell)) < text.length) continue;
@@ -129,8 +147,11 @@ export type Fact = {
   readonly last: boolean;
 };
 
-/** A box to type in, a menu, a button or a badge: whole, as what it says is. */
-const CONTROL = "input, select, textarea, button, [role=combobox], [data-slot=badge]";
+/**
+ * A box to type in, a menu, a button or a badge: whole, as what it says is. So are the few words a
+ * column is for (`data-kept`): "Job sheet not printed", "Ask supplier for credit".
+ */
+const CONTROL = "input, select, textarea, button, [role=combobox], [data-slot=badge], [data-kept]";
 
 /** Every fact in `cells`, and every control. */
 export const factsIn = (cells: Iterable<Element>): ReadonlyArray<Fact> => {

@@ -67,6 +67,7 @@ import {
   aiUnreviewedSql,
   withoutAiColumns,
 } from "../shared/AiConversions.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { ItemNumbers, References, StockLedger } from "../shared/index.ts";
 import { itemFlutes } from "../shared/itemFlutes.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
@@ -552,7 +553,7 @@ export class SpecRepo extends Context.Service<SpecRepo>()("rl-one/specs/SpecRepo
             SELECT v.id, ${sql.literal(VERSION_ORDERED("v"))} AS ordered ${of}
           `.pipe(Effect.orDie);
       const [[row], [again]] = lock
-        ? yield* Effect.all([found, orderedNow(named)], { concurrency: "unbounded" })
+        ? yield* atOnce([found, orderedNow(named)])
         : [yield* found, []];
       if (!row) {
         const key = itemNumber(ref.specNo, ref.versionNo);
@@ -711,14 +712,13 @@ export class SpecRepo extends Context.Service<SpecRepo>()("rl-one/specs/SpecRepo
       });
 
     const withHistory = (version: SpecWithoutHistory) =>
-      Effect.gen(function* () {
-        return new SpecDetail({
-          ...version,
-          usdPrices: yield* usdPricesOf(sql, prices, version),
-          lastOrder: yield* lastOrderOf(sql, version.specNo),
-          ...(yield* priceHistoryOf(sql, version.specNo, version.customerCode)),
-        });
-      });
+      atOnce({
+        usdPrices: usdPricesOf(sql, prices, version),
+        lastOrder: lastOrderOf(sql, version.specNo),
+        history: priceHistoryOf(sql, version.specNo, version.customerCode),
+      }).pipe(
+        Effect.map(({ history, ...also }) => new SpecDetail({ ...version, ...also, ...history })),
+      );
 
     const detail = Effect.fn("SpecRepo.detail")(function* (versionId: number) {
       const found = yield* readVersion(sql`v.id = ${versionId}`);
@@ -950,16 +950,13 @@ export class SpecRepo extends Context.Service<SpecRepo>()("rl-one/specs/SpecRepo
         ["priceUnitCode", "unit", input.priceUnitCode],
       ]);
       if (input.priceUnitCode !== undefined) yield* requirePieceUnit(sql, input.priceUnitCode);
-      yield* Effect.all(
-        [
-          checkStyle(input.styleId),
-          checkSupplierMaterial(input.supplierMaterialId),
-          checkBoardPart(input.stockBoardPartId),
-          checkSupplierMaterial(input.innerSupplierMaterialId),
-          checkBoardPart(input.innerStockBoardPartId),
-        ],
-        { concurrency: "unbounded" },
-      );
+      yield* atOnce([
+        checkStyle(input.styleId),
+        checkSupplierMaterial(input.supplierMaterialId),
+        checkBoardPart(input.stockBoardPartId),
+        checkSupplierMaterial(input.innerSupplierMaterialId),
+        checkBoardPart(input.innerStockBoardPartId),
+      ]);
       if (input.deliveryAddressId != null) {
         const owner = yield* ownerOf("DeliveryAddress", input.deliveryAddressId);
         if (owner !== customerCode) {
@@ -1009,58 +1006,55 @@ export class SpecRepo extends Context.Service<SpecRepo>()("rl-one/specs/SpecRepo
         }
       }
       // Read together, in one trip, and judged in turn below.
-      const [twoBoards, [inner], halfSheet, halfDie, , [pieces]] = yield* Effect.all(
-        [
-          sql`
-          SELECT 1 FROM spec_versions
-          WHERE id = ${versionId}
-            AND supplier_material_id IS NOT NULL AND stock_board_part_id IS NOT NULL
-        `.pipe(Effect.orDie),
-          sql<{
-            innerSleeve: boolean;
-            material: number | null;
-            part: number | null;
-            ownWidth: number;
-            ownLength: number;
-          }>`
-          SELECT inner_sleeve AS "innerSleeve", inner_supplier_material_id AS material,
-                 inner_stock_board_part_id AS part,
-                 inner_blank_width_16ths AS "ownWidth", inner_blank_length_16ths AS "ownLength"
-          FROM spec_versions WHERE id = ${versionId}
-        `.pipe(Effect.orDie),
-          sql`
-          SELECT 1 FROM spec_versions
-          WHERE id = ${versionId} AND (sheet_deckle_16ths = 0) <> (sheet_chop_16ths = 0)
-        `.pipe(Effect.orDie),
-          sql`
-          SELECT 1 FROM spec_versions
-          WHERE id = ${versionId} AND (die_width_16ths = 0) <> (die_length_16ths = 0)
-        `.pipe(Effect.orDie),
-          // An item that is not die cut has no die-cut type.
-          sql`
-          UPDATE spec_versions SET die_cut_type = NULL
-          WHERE id = ${versionId} AND NOT die_cut AND die_cut_type IS NOT NULL
-        `.pipe(Effect.orDie),
-          sql<{
-            components: number;
-            partition: boolean;
-            second: boolean;
-            third: boolean;
-          }>`
-          SELECT (SELECT count(*) FROM style_components sc WHERE sc.style_id = v.style_id)::int
-                   AS components,
-                 (v.partition_pieces IS NOT NULL) AS partition,
-                 (v.blank2_width_16ths > 0 OR v.blank2_length_16ths > 0
-                  OR v.number_out_deckle2 > 1 OR v.number_out_chop2 > 1
-                  OR cardinality(v.component2_mill_scores_16ths) > 0
-                  OR cardinality(v.component2_cross_scores_16ths) > 0) AS second,
-                 (cardinality(v.component3_mill_scores_16ths) > 0
-                  OR cardinality(v.component3_cross_scores_16ths) > 0) AS third
-          FROM spec_versions v WHERE v.id = ${versionId}
-        `.pipe(Effect.orDie),
-        ],
-        { concurrency: "unbounded" },
-      );
+      const [twoBoards, [inner], halfSheet, halfDie, , [pieces]] = yield* atOnce([
+        sql`
+        SELECT 1 FROM spec_versions
+        WHERE id = ${versionId}
+          AND supplier_material_id IS NOT NULL AND stock_board_part_id IS NOT NULL
+      `.pipe(Effect.orDie),
+        sql<{
+          innerSleeve: boolean;
+          material: number | null;
+          part: number | null;
+          ownWidth: number;
+          ownLength: number;
+        }>`
+        SELECT inner_sleeve AS "innerSleeve", inner_supplier_material_id AS material,
+               inner_stock_board_part_id AS part,
+               inner_blank_width_16ths AS "ownWidth", inner_blank_length_16ths AS "ownLength"
+        FROM spec_versions WHERE id = ${versionId}
+      `.pipe(Effect.orDie),
+        sql`
+        SELECT 1 FROM spec_versions
+        WHERE id = ${versionId} AND (sheet_deckle_16ths = 0) <> (sheet_chop_16ths = 0)
+      `.pipe(Effect.orDie),
+        sql`
+        SELECT 1 FROM spec_versions
+        WHERE id = ${versionId} AND (die_width_16ths = 0) <> (die_length_16ths = 0)
+      `.pipe(Effect.orDie),
+        // An item that is not die cut has no die-cut type.
+        sql`
+        UPDATE spec_versions SET die_cut_type = NULL
+        WHERE id = ${versionId} AND NOT die_cut AND die_cut_type IS NOT NULL
+      `.pipe(Effect.orDie),
+        sql<{
+          components: number;
+          partition: boolean;
+          second: boolean;
+          third: boolean;
+        }>`
+        SELECT (SELECT count(*) FROM style_components sc WHERE sc.style_id = v.style_id)::int
+                 AS components,
+               (v.partition_pieces IS NOT NULL) AS partition,
+               (v.blank2_width_16ths > 0 OR v.blank2_length_16ths > 0
+                OR v.number_out_deckle2 > 1 OR v.number_out_chop2 > 1
+                OR cardinality(v.component2_mill_scores_16ths) > 0
+                OR cardinality(v.component2_cross_scores_16ths) > 0) AS second,
+               (cardinality(v.component3_mill_scores_16ths) > 0
+                OR cardinality(v.component3_cross_scores_16ths) > 0) AS third
+        FROM spec_versions v WHERE v.id = ${versionId}
+      `.pipe(Effect.orDie),
+      ]);
       if (twoBoards.length > 0) {
         return yield* invalid("Board is either a supplier material or a stock board, not both");
       }
@@ -1271,10 +1265,10 @@ export class SpecRepo extends Context.Service<SpecRepo>()("rl-one/specs/SpecRepo
     ) {
       return yield* transaction(
         Effect.gen(function* () {
-          yield* Effect.all(
-            [requireCustomer(input.customerCode), checkDesign(input.customerCode, input)],
-            { concurrency: "unbounded" },
-          );
+          yield* atOnce([
+            requireCustomer(input.customerCode),
+            checkDesign(input.customerCode, input),
+          ]);
           const createdBy = yield* actorId;
           const { specId, itemNo, versionNo, isNew } = yield* placeItem(
             input.customerCode,

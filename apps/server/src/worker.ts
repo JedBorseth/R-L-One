@@ -81,10 +81,11 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
     const analytics = yield* analyticsFromConfig;
 
     // Built once per isolate, not on every request. This is safe on Workers because the layers hold
-    // no per-request state, and the SqlClient only opens its pool when a statement runs, once per
-    // request and against that request's Scope (`@alchemy.run/sql` keys it on the execution Scope),
-    // so no socket outlives the request that opened it. The Scope here is never closed: workerd has
-    // no teardown hook, and these layers register no finalizers.
+    // no per-request state, and the SqlClient only opens its pool when a statement runs, against
+    // the Scope it runs in (`@alchemy.run/sql` keys it on that), so no socket outlives the request
+    // that opened it. The RPC server gives each call a Scope: calls sent together don't share a
+    // pool. The Scope here is never closed: workerd has no teardown hook, and these layers register
+    // no finalizers.
     const services = yield* Layer.buildWithScope(
       Layer.mergeAll(
         RpcHandlers,

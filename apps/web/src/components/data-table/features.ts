@@ -142,6 +142,8 @@ declare module "@tanstack/react-table" {
      * Leave it out for a column the screen is no use without.
      */
     priority?: FitPriority;
+    /** Its cells may have two lines: see `Column.manyLines` (`components/data-table.tsx`). */
+    manyLines?: boolean;
     /** Extra classes for this column's cells. */
     cellClassName?: string;
     /** Offer a faceted filter for this column in the toolbar. */

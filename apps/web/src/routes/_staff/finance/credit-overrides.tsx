@@ -1,7 +1,5 @@
-import { useAtomSet } from "@effect/atom-react";
 import type { CreditOverride, CreditOverrideKind } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -17,14 +15,15 @@ import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
+import { column, lastColumn, useConfirmed } from "@/components/setup/setup-parts";
 import { StatusBadge, statusText } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
+import { useSave } from "@/lib/use-save";
 import {
   cancelCreditOverrideMutation,
   createCreditOverrideMutation,
@@ -32,10 +31,8 @@ import {
   creditOverridesKey,
 } from "@/rpc/finance";
 
-const overrideSearch = searchParams({ customer: string });
-
 export const Route = createFileRoute("/_staff/finance/credit-overrides")({
-  validateSearch: overrideSearch,
+  validateSearch: searchParams({ customer: string }),
   component: CreditOverridesPage,
 });
 
@@ -51,31 +48,35 @@ const statusMeta: Record<CreditOverride["status"], { label: string; tone: Tone }
   cancelled: { label: "Cancelled", tone: "neutral" },
 };
 
+const KINDS: Record<CreditOverrideKind, string> = {
+  order: "One order",
+  despatch: "One shipment",
+};
+
 /**
- * PCKs017 Override Credit Check: an account on stop gets one order or one despatch through,
- * with the reason kept. Checking balances against the credit limit waits on accounting's
- * figures (go-live questionnaire A15).
+ * PCKs017. Checking balances against the credit limit waits on accounting's figures (go-live
+ * questionnaire A15).
  */
 function CreditOverridesPage() {
   const search = Route.useSearch();
   const { canCall } = useAccess();
   const [adding, setAdding] = useState(false);
   const [cancelling, setCancelling] = useState<CreditOverride | null>(null);
-  const cancel = useAtomSet(cancelCreditOverrideMutation, { mode: "promiseExit" });
+  const cancel = useConfirmed(cancelCreditOverrideMutation, [creditOverridesKey]);
   const canAdd = canCall("createCreditOverride");
 
   const columns: ReadonlyArray<Column<CreditOverride>> = [
-    {
-      header: "Code",
-      sort: (o) => o.customerCode,
-      cell: (o) => <CustomerLink code={o.customerCode} />,
-    },
-    {
-      header: "Customer",
-      className: "w-1/6",
-      sort: (o) => o.customerName,
-      cell: (o) => <OneLine fill>{o.customerName}</OneLine>,
-    },
+    column(
+      "Code",
+      (o) => o.customerCode,
+      (code) => <CustomerLink code={code} />,
+    ),
+    column(
+      "Customer",
+      (o) => o.customerName,
+      (name) => <OneLine fill>{name}</OneLine>,
+      { className: "w-1/6" },
+    ),
     {
       header: "Credit",
       sort: (o) => o.creditStatus,
@@ -85,27 +86,23 @@ function CreditOverridesPage() {
     {
       header: "For",
       sort: (o) => o.kind,
-      csv: (o) => (o.kind === "order" ? "One order" : "One shipment"),
-      cell: (o) => (o.kind === "order" ? "One order" : "One shipment"),
+      csv: (o) => KINDS[o.kind],
+      cell: (o) => KINDS[o.kind],
     },
     {
       header: "Reason",
-      className: "w-1/4",
-      cell: (o) => <OneLine fill>{o.reason}</OneLine>,
+      manyLines: true,
+      className: "w-1/4 min-w-32",
+      cell: (o) => o.reason,
       csv: (o) => o.reason,
     },
-    {
-      header: "Given by",
-      priority: 2,
-      sort: (o) => o.createdBy,
-      cell: (o) => o.createdBy || "—",
-    },
-    {
-      header: "Given",
-      priority: 1,
-      sort: (o) => o.createdAt,
-      cell: (o) => dateTime(o.createdAt),
-    },
+    column(
+      "Given by",
+      (o) => o.createdBy,
+      (name) => name || "—",
+      { priority: 2 },
+    ),
+    column("Given", (o) => o.createdAt, dateTime, { priority: 1 }),
     {
       header: "Status",
       sort: (o) => statusMeta[o.status].label,
@@ -125,36 +122,27 @@ function CreditOverridesPage() {
           <DespatchLink despatchNo={o.usedRef} />
         ),
     },
-    {
-      header: "Cancelled",
-      priority: 3,
-      sort: (o) => o.cancelledAt,
-      cell: (o) => (o.cancelledAt ? dateTime(o.cancelledAt) : "—"),
-    },
-    {
-      header: "Cancelled by",
-      priority: 3,
-      sort: (o) => o.cancelledBy,
-      cell: (o) => o.cancelledBy || "—",
-    },
-    ...(canAdd
-      ? [
-          {
-            header: "",
-            cell: (o: CreditOverride) =>
-              o.status === "open" && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  aria-label={`Cancel override for ${o.customerCode}`}
-                  onClick={() => setCancelling(o)}
-                >
-                  Cancel
-                </Button>
-              ),
-          },
-        ]
-      : []),
+    column("Cancelled", (o) => o.cancelledAt, dateTime, { priority: 3 }),
+    column(
+      "Cancelled by",
+      (o) => o.cancelledBy,
+      (name) => name || "—",
+      { priority: 3 },
+    ),
+    ...lastColumn<CreditOverride>(
+      canAdd,
+      (o) =>
+        o.status === "open" && (
+          <Button
+            size="sm"
+            variant="outline"
+            aria-label={`Cancel override for ${o.customerCode}`}
+            onClick={() => setCancelling(o)}
+          >
+            Cancel
+          </Button>
+        ),
+    ),
   ];
 
   return (
@@ -196,14 +184,7 @@ function CreditOverridesPage() {
           description="Delete - are you sure? It will let nothing through. It stays on the list as cancelled."
           confirmLabel="Cancel override"
           cancelLabel="Keep it"
-          onConfirm={async () => {
-            const exit = await cancel({
-              payload: { id: cancelling.id },
-              reactivityKeys: [creditOverridesKey],
-            });
-            if (Exit.isSuccess(exit)) toast.success("Override cancelled");
-            return exit;
-          }}
+          onConfirm={() => cancel({ id: cancelling.id }, "Override cancelled")}
         />
       )}
     </Page>
@@ -241,48 +222,27 @@ function AddOverrideForm({
   readonly initialCustomer: string;
   readonly onDone: () => void;
 }) {
-  const create = useAtomSet(createCreditOverrideMutation, { mode: "promiseExit" });
+  const save = useSave(createCreditOverrideMutation, [creditOverridesKey]);
   // A code from the URL that could not be an account's is not shown as a chosen customer.
   const [startCode] = useState(/^[A-Z0-9]{1,10}$/.test(initialCustomer) ? initialCustomer : "");
   const [customerCode, setCustomerCode] = useState(startCode);
   const [kind, setKind] = useState<CreditOverrideKind>("order");
   const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  useSavingDialog(busy);
-  const [error, setError] = useState<string | null>(null);
-
+  useSavingDialog(save.busy);
   useDirtyDialog(customerCode !== startCode || kind !== "order" || reason.trim() !== "");
 
   const submit = async () => {
-    setError(null);
-    const code = customerCode;
-    if (code === "") {
-      setError("Choose the customer.");
-      return;
-    }
-    if (reason.trim() === "") {
-      setError("Say why the account is let through.");
-      return;
-    }
-    setBusy(true);
-    const exit = await create({
-      payload: { customerCode: code, kind, reason: reason.trim() },
-      reactivityKeys: [creditOverridesKey],
-    });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Override added for ${code}`);
-      onDone();
-    } else {
-      setError(describeExit(exit));
-    }
+    if (customerCode === "") return save.refuse("Choose the customer.");
+    if (reason.trim() === "") return save.refuse("Say why the account is let through.");
+    if (!(await save.run({ customerCode, kind, reason: reason.trim() }))) return;
+    toast.success(`Override added for ${customerCode}`);
+    onDone();
   };
 
   return (
     <form noValidate className="grid grid-cols-1 gap-4" onSubmit={submits(submit)}>
       {/* Customer has the dialog's width, so its name shows beside the code; a longer one is cut short. */}
       <Labelled id="override-customer" label="Customer" className="grid-cols-1">
-        {/* Found by name or code, as the old screen's customer search does (PCKs017). */}
         <CustomerPicker
           id="override-customer"
           value={customerCode || null}
@@ -295,10 +255,7 @@ function AddOverrideForm({
         <Choice
           value={kind}
           onChange={setKind}
-          options={[
-            ["order", "One order"],
-            ["despatch", "One shipment"],
-          ]}
+          options={Object.entries(KINDS) as ReadonlyArray<[CreditOverrideKind, string]>}
           id="override-kind"
           className="w-full"
         />
@@ -311,8 +268,13 @@ function AddOverrideForm({
           onChange={(e) => setReason(e.target.value)}
         />
       </Labelled>
-      <Refusal message={error} />
-      <DialogButtons onCancel={onDone} locked={busy} save="Add override" disabled={busy} />
+      <Refusal message={save.error} />
+      <DialogButtons
+        onCancel={onDone}
+        locked={save.busy}
+        save="Add override"
+        disabled={save.busy}
+      />
     </form>
   );
 }

@@ -2,7 +2,6 @@ import { useAtomSet } from "@effect/atom-react";
 import type { PriceIncreaseLetter } from "@rl-one/domain";
 import { MailIcon } from "lucide-react";
 import { useMemo, useState } from "react";
-
 import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { type EmailStep, EmailSteps } from "@/components/email/email-steps";
@@ -21,10 +20,7 @@ const DocumentEmailDialog = openedLater(() =>
   import("@/components/email/document-email-dialog").then((m) => m.DocumentEmailDialog),
 );
 
-/**
- * Email customers their price increase letters, one after another, each looked over and sent or
- * skipped. Only once the increase is approved: a draft's prices can still change.
- */
+/** Only once the increase is approved: a draft's prices can still change. */
 export function EmailLettersButton({
   letters,
 }: {
@@ -61,15 +57,8 @@ function EmailLetter({
 }) {
   const { user } = useAccess();
   const send = useAtomSet(emailPriceLetterMutation, { mode: "promiseExit" });
-  const company = useLetterhead();
-  const input = useMemo(
-    () =>
-      company === undefined
-        ? null
-        : { letters: [letter], signedBy: user.name, printedOn: todayIso(), company },
-    [letter, user.name, company],
-  );
-  const pdf = useMadePdf(input, makeLettersPdf);
+  const letters = useMemo(() => [letter], [letter]);
+  const { company, pdf } = useLettersPdf(letters, user.name);
   const { increaseId, customerCode, customerName } = letter;
   return (
     <DocumentEmailDialog
@@ -96,7 +85,19 @@ function EmailLetter({
   );
 }
 
-/** Who one customer's letter was emailed to. Hidden until someone has tried. */
+export function useLettersPdf(letters: ReadonlyArray<PriceIncreaseLetter>, signedBy: string) {
+  const company = useLetterhead();
+  const input = useMemo(
+    () =>
+      letters.length === 0 || company === undefined
+        ? null
+        : { letters, signedBy, printedOn: todayIso(), company },
+    [letters, signedBy, company],
+  );
+  return { company, pdf: useMadePdf(input, makeLettersPdf) };
+}
+
+/** Hidden until someone has tried. */
 export function LetterEmails({ letter }: { readonly letter: PriceIncreaseLetter }) {
   const emails = useDocumentEmails("price_increase", letter.increaseId, letter.customerCode);
   return emails.length === 0 ? null : (

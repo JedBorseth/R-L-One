@@ -14,7 +14,6 @@ import {
   inchesText,
   type JobWithoutBoard,
   type MaterialStockLine,
-  type PriceCurrency,
   type PurchaseOrder,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
@@ -30,9 +29,8 @@ import {
   LayersIcon,
   LightbulbIcon,
   Loader2Icon,
-  PackageCheckIcon,
 } from "lucide-react";
-import { type ReactNode, useId, useMemo, useState } from "react";
+import { type ChangeEvent, type ReactNode, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   Code,
@@ -45,7 +43,8 @@ import {
 } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { CheckboxFilter, DateFilter, FilterBar } from "@/components/filters";
+import { FieldBox, InputField } from "@/components/field-box";
+import { CheckboxFilter, FilterBar } from "@/components/filters";
 import {
   CustomerLink,
   JobLink,
@@ -55,18 +54,20 @@ import {
   SpecLink,
 } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
-import { PeriodFilter } from "@/components/period-filter";
 import { PriceInput } from "@/components/price-input";
 import {
   BoardDecisionStatusBadge,
   decisionText,
   NeededBy,
+  sheetsCovered,
 } from "@/components/purchasing/board-decisions";
 import { BoardPricesButton } from "@/components/purchasing/board-prices-button";
 import { BoughtInLinesToOrder } from "@/components/purchasing/bought-in-to-order";
 import { CustomerCell, NameCell } from "@/components/purchasing/cells";
+import { DateRangeFilter } from "@/components/purchasing/date-range-filter";
 import { FieldWarning } from "@/components/purchasing/field-warning";
 import { KitPartsToOrder } from "@/components/purchasing/kit-parts-to-order";
+import { RaisedOrders } from "@/components/purchasing/lines-to-buy";
 import { withMillScoresLabel } from "@/components/purchasing/mill-scores";
 import {
   afterRunText,
@@ -91,7 +92,6 @@ import { PartNo } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -104,13 +104,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useWideScreen } from "@/hooks/use-wide-screen";
 import { useAccess } from "@/lib/access";
-import { describeCause, describeExit } from "@/lib/errors";
+import { describeCause } from "@/lib/errors";
 import { fillsBox } from "@/lib/fills-box";
 import { date, formatMoneyIn, formatNumber, moneyUnit, qty } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
 import { cadTwin } from "@/lib/price-twin";
 import { day, searchParams } from "@/lib/search-params";
 import { sheetSizeText } from "@/lib/units";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import { whoCan } from "@/lib/who-can";
 import {
@@ -128,11 +129,9 @@ import {
 import { stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
 
-/** Board Shortages' due range (OrderlineBOX `PCKe009`): jobs due between two dates. */
-const boardToOrderSearch = searchParams({ from: day, to: day });
-
 export const Route = createFileRoute("/_staff/board-to-order")({
-  validateSearch: boardToOrderSearch,
+  // Board Shortages' due range (OrderlineBOX `PCKe009`): jobs due between two dates.
+  validateSearch: searchParams({ from: day, to: day }),
   component: BoardToOrderPage,
 });
 
@@ -151,6 +150,10 @@ const useDueRange = (): DueRange => {
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
+/** What was typed in a number box; undefined when it is blank. */
+const typedNumber = ({ target }: ChangeEvent<HTMLInputElement>) =>
+  target.value === "" ? undefined : target.valueAsNumber;
+
 /** What the buyer has made of one proposal. */
 interface Draft {
   readonly ticked: boolean;
@@ -163,13 +166,8 @@ interface Draft {
   readonly withMillScores: boolean;
 }
 
-/**
- * A proposal's key: its job, and its component (a spec's second component and a laminated
- * item's inner sleeve have their own).
- */
 const keyOf = (p: BoardProposal) => `${p.worksOrderNo}/${p.component}`;
 
-/** The component a proposal is for, as its badge says: null for the first. */
 const componentLabel = (p: BoardProposal) =>
   p.component === 1
     ? null
@@ -177,7 +175,7 @@ const componentLabel = (p: BoardProposal) =>
       ? "Inner sleeve"
       : `Component ${p.component}`;
 
-/** How a proposal is named in labels: "job 123", "job 123 component 2", "job 123 inner sleeve". */
+/** "job 123", "job 123 component 2", "job 123 inner sleeve". */
 const nameOf = (p: BoardProposal) => {
   const label = componentLabel(p);
   return label === null ? `job ${p.worksOrderNo}` : `job ${p.worksOrderNo} ${label.toLowerCase()}`;
@@ -219,30 +217,19 @@ function BoardToOrderPage() {
 function DueRangeFilter() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
   return (
     <FilterBar frozen={false}>
-      <DateFilter
-        label="Jobs due from"
-        value={search.from}
-        onChange={(from) => setSearch({ from })}
-      />
-      <DateFilter label="Jobs due to" value={search.to} onChange={(to) => setSearch({ to })} />
-      <PeriodFilter
+      <DateRangeFilter
+        label="Jobs due"
         from={search.from}
         to={search.to}
-        onChange={setSearch}
-        onClear={() => setSearch({ from: undefined, to: undefined })}
+        onChange={(range) => navigate({ search: (prev) => ({ ...prev, ...range }), replace: true })}
       />
     </FilterBar>
   );
 }
 
-/**
- * Board stock, on order, what open jobs need and what is left, per board part (OrderlineBOX's
- * Material Stock List, `PCKp015`, offered on Board Shortages): the stock report's board rows.
- */
+/** OrderlineBOX's Material Stock List (`PCKp015`), offered on Board Shortages. */
 function BoardStockPanel() {
   const canList = useAccess().canCall("materialStockList");
   const [stockBoardOnly, setStockBoardOnly] = useState(false);
@@ -282,8 +269,8 @@ function BoardStockTable({ stockBoardOnly }: { readonly stockBoardOnly: boolean 
       { reactivityKeys: [purchasingKey, stockKey] },
     ),
   );
-  const rows = AsyncResult.isSuccess(result) ? result.value : [];
   if (!AsyncResult.isSuccess(result)) return <Skeleton className="mx-5 h-24 rounded-lg" />;
+  const rows = result.value;
   if (rows.length === 0) {
     return (
       <p className="text-muted-foreground px-5 py-3 text-sm">
@@ -303,6 +290,16 @@ function BoardStockTable({ stockBoardOnly }: { readonly stockBoardOnly: boolean 
   );
 }
 
+const sheetsColumn = (
+  header: string,
+  of: (r: MaterialStockLine) => number,
+): Column<MaterialStockLine> => ({
+  header,
+  numeric: true,
+  cell: (r) => formatNumber(of(r)),
+  sort: of,
+});
+
 const boardStockColumns: ReadonlyArray<Column<MaterialStockLine>> = [
   {
     header: "Board",
@@ -316,12 +313,7 @@ const boardStockColumns: ReadonlyArray<Column<MaterialStockLine>> = [
     sort: (r) => r.partNo,
   },
   { header: "Grade", priority: 2, cell: (r) => r.grade ?? "—", sort: (r) => r.grade },
-  {
-    header: "On hand",
-    numeric: true,
-    cell: (r) => formatNumber(r.physical - r.setAside),
-    sort: (r) => r.physical - r.setAside,
-  },
+  sheetsColumn("On hand", (r) => r.physical - r.setAside),
   {
     header: "Set aside",
     priority: 2,
@@ -334,18 +326,8 @@ const boardStockColumns: ReadonlyArray<Column<MaterialStockLine>> = [
       ),
     sort: (r) => r.setAside,
   },
-  {
-    header: "On order",
-    numeric: true,
-    cell: (r) => formatNumber(r.onOrder),
-    sort: (r) => r.onOrder,
-  },
-  {
-    header: "Required",
-    numeric: true,
-    cell: (r) => formatNumber(r.required),
-    sort: (r) => r.required,
-  },
+  sheetsColumn("On order", (r) => r.onOrder),
+  sheetsColumn("Required", (r) => r.required),
   {
     header: "Available",
     numeric: true,
@@ -401,65 +383,30 @@ function JobsWithoutBoardList() {
   );
 }
 
-/** The columns that say whose job a row is for, on both lists of jobs. */
-const orderColumn = <T extends JobOf>(): Column<T> => ({
-  header: "Order",
-  priority: 2,
-  cell: (j) =>
-    j.salesOrderNo === null ? (
-      <OneLine />
-    ) : (
-      <OneLine
-        text={orderText({ customerPo: j.customerPo, orderNo: j.salesOrderNo, lineNo: j.lineNo })}
-        className="max-w-36"
-      >
-        <OrderRef link customerPo={j.customerPo} orderNo={j.salesOrderNo} lineNo={j.lineNo} />
-      </OneLine>
-    ),
-  sort: (j) => j.salesOrderNo,
-});
-
-const itemColumns = <T extends JobOf>(): ReadonlyArray<Column<T>> => [
-  {
-    header: "Customer",
-    priority: 0,
-    cell: (j) => <CustomerCell code={j.customerCode} name={j.customerName} />,
-    sort: (j) => j.customerName ?? j.customerCode,
-  },
+const itemColumns = <T,>(
+  jobOf: (row: T) => Pick<JobWithoutBoard, "specNo" | "versionNo" | "description" | "jobQuantity">,
+): ReadonlyArray<Column<T>> => [
   {
     header: "Item",
     priority: 2,
-    cell: (j) => <SpecLink specNo={j.specNo} versionNo={j.versionNo} />,
-    sort: (j) => j.specNo,
+    cell: (row) => <SpecLink specNo={jobOf(row).specNo} versionNo={jobOf(row).versionNo} />,
+    sort: (row) => jobOf(row).specNo,
   },
   {
     header: "Description",
     priority: 3,
     className: fillColumn,
-    cell: (j) => <OneLine fill text={j.description} />,
-    sort: (j) => j.description,
+    cell: (row) => <OneLine fill text={jobOf(row).description} />,
+    sort: (row) => jobOf(row).description,
   },
   {
     header: "Qty",
     priority: 2,
     numeric: true,
-    cell: (j) => qty(j.jobQuantity),
-    sort: (j) => j.jobQuantity,
+    cell: (row) => qty(jobOf(row).jobQuantity),
+    sort: (row) => jobOf(row).jobQuantity,
   },
 ];
-
-type JobOf = Pick<
-  JobWithoutBoard,
-  | "salesOrderNo"
-  | "customerPo"
-  | "lineNo"
-  | "customerCode"
-  | "customerName"
-  | "specNo"
-  | "versionNo"
-  | "description"
-  | "jobQuantity"
->;
 
 const withoutBoardColumns: ReadonlyArray<Column<JobWithoutBoard>> = [
   {
@@ -471,8 +418,26 @@ const withoutBoardColumns: ReadonlyArray<Column<JobWithoutBoard>> = [
     ),
     sort: (j) => j.worksOrderNo,
   },
-  orderColumn(),
-  ...itemColumns<JobWithoutBoard>(),
+  {
+    header: "Order",
+    priority: 2,
+    cell: (j) =>
+      j.salesOrderNo === null ? (
+        <OneLine />
+      ) : (
+        <OneLine text={orderText({ ...j, orderNo: j.salesOrderNo })} className="max-w-36">
+          <OrderRef link customerPo={j.customerPo} orderNo={j.salesOrderNo} lineNo={j.lineNo} />
+        </OneLine>
+      ),
+    sort: (j) => j.salesOrderNo,
+  },
+  {
+    header: "Customer",
+    priority: 0,
+    cell: (j) => <CustomerCell code={j.customerCode} name={j.customerName} />,
+    sort: (j) => j.customerName ?? j.customerCode,
+  },
+  ...itemColumns<JobWithoutBoard>((j) => j),
   { header: "Due", cell: (j) => date(j.jobDueOn), sort: (j) => j.jobDueOn },
 ];
 
@@ -494,11 +459,11 @@ function BoardToOrderContent() {
 }
 
 function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<BoardProposal> }) {
-  const raise = useAtomSet(raiseJobBoardPurchaseOrdersAtom, { mode: "promiseExit" });
+  const save = useSave(raiseJobBoardPurchaseOrdersAtom, [purchasingKey, stockKey], {
+    unknown: () => "Couldn't raise the board POs. Try again.",
+  });
   const canRaise = useAccess().canCall("raiseJobBoardPurchaseOrders");
   const [drafts, setDrafts] = useState<ReadonlyMap<string, Draft>>(new Map());
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [raised, setRaised] = useState<ReadonlyArray<PurchaseOrder>>([]);
   // Jobs sent for a board decision: the buyer sees it before ordering over it.
   const decisionsResult = useAtomValue(openBoardDecisionsAtom);
@@ -518,10 +483,6 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
     setDrafts((m) => new Map(m).set(keyOf(p), { ...draft(p), ...patch }));
   const jobCount = new Set(proposals.map((p) => p.worksOrderNo)).size;
 
-  const orderable = proposals.filter(canOrder);
-  const ticked = orderable.filter((p) => draft(p).ticked);
-
-  /** Each ticked line's MSF and value, by supplier: what each PO will be. */
   const lines = useMemo<ReadonlyArray<ProposalLine>>(
     () =>
       proposals.map((p) => {
@@ -544,54 +505,41 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
       }),
     [proposals, drafts],
   );
-  /** The MSF of the other ticked lines on the PO a ticked line is for. */
+  const ticked = lines.filter(isOrdered);
   const otherMsf = (l: ProposalLine) =>
     l.draft.ticked
-      ? lines
-          .filter(
-            (o) =>
-              o !== l &&
-              o.draft.ticked &&
-              canOrder(o.proposal) &&
-              o.option?.supplierCode === l.option?.supplierCode,
-          )
+      ? ticked
+          .filter((o) => o !== l && o.option?.supplierCode === l.option?.supplierCode)
           .reduce((sum, o) => sum + o.msf, 0)
       : 0;
   const pos = useMemo(() => {
     const bySupplier = new Map<
       string,
-      PriceCurrency & { name: string; lines: number; msf: number; value: number }
+      { option: BoardSupplierOption; lines: number; msf: number; value: number }
     >();
-    for (const l of lines) {
-      if (!l.draft.ticked || !canOrder(l.proposal) || !l.option) continue;
-      const po = bySupplier.get(l.option.supplierCode) ?? {
-        name: l.option.supplierName,
-        currencyCode: l.option.currencyCode,
-        exchangeRate: l.option.exchangeRate,
-        lines: 0,
-        msf: 0,
-        value: 0,
-      };
-      po.lines += 1;
-      po.msf += l.msf;
-      po.value += l.value ?? 0;
-      bySupplier.set(l.option.supplierCode, po);
+    for (const { option, msf, value } of lines.filter(isOrdered)) {
+      if (!option) continue;
+      const po = bySupplier.get(option.supplierCode) ?? { option, lines: 0, msf: 0, value: 0 };
+      bySupplier.set(option.supplierCode, {
+        option,
+        lines: po.lines + 1,
+        msf: po.msf + msf,
+        value: po.value + (value ?? 0),
+      });
     }
-    return [...bySupplier.entries()];
+    return [...bySupplier.values()];
   }, [lines]);
 
   const submit = async () => {
-    setError(null);
     const payload = [];
-    for (const l of lines) {
+    for (const l of ticked) {
       const p = l.proposal;
-      if (!l.draft.ticked || !canOrder(p)) continue;
-      if (!l.option) return setError(`Choose a supplier for ${nameOf(p)}.`);
+      if (!l.option) return save.refuse(`Choose a supplier for ${nameOf(p)}.`);
       const sheets = l.draft.sheets;
       if (!sheets || !Number.isInteger(sheets) || sheets <= 0) {
-        return setError(`Enter a whole number of sheets for ${nameOf(p)}.`);
+        return save.refuse(`Enter a whole number of sheets for ${nameOf(p)}.`);
       }
-      if (isBadPrice(l.draft.price)) return setError(`${nameOf(p)}: ${badPriceText}`);
+      if (isBadPrice(l.draft.price)) return save.refuse(`${nameOf(p)}: ${badPriceText}`);
       payload.push({
         worksOrderNo: p.worksOrderNo,
         component: p.component,
@@ -606,41 +554,18 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
         ...(p.millScores16ths.length > 0 ? { withMillScores: l.draft.withMillScores } : {}),
       });
     }
-    if (payload.length === 0) return setError("Tick the lines to order.");
-    setBusy(true);
-    const exit = await raise({
-      payload: { lines: payload },
-      reactivityKeys: [purchasingKey, stockKey],
-    });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      const nos = exit.value.map((po) => po.poNo).join(", ");
-      toast.success(`${exit.value.length === 1 ? "Board PO" : "Board POs"} ${nos} raised`);
-      setRaised(exit.value);
-      setDrafts(new Map());
-    } else {
-      setError(describeExit(exit, { unknown: () => "Couldn't raise the board POs. Try again." }));
-    }
+    if (payload.length === 0) return save.refuse("Tick the lines to order.");
+    const saved = await save.run({ lines: payload });
+    if (!saved) return;
+    const nos = saved.value.map((po) => po.poNo).join(", ");
+    toast.success(`${saved.value.length === 1 ? "Board PO" : "Board POs"} ${nos} raised`);
+    setRaised(saved.value);
+    setDrafts(new Map());
   };
 
   return (
     <>
-      {raised.length > 0 && (
-        <div
-          role="status"
-          className="bg-success-soft text-success-ink flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-4 py-3 text-sm"
-        >
-          <PackageCheckIcon className="size-4 shrink-0" />
-          <span>Raised:</span>
-          {raised.map((po) => (
-            <span key={po.poNo}>
-              <PurchaseOrderLink poNo={po.poNo}>PO {po.poNo}</PurchaseOrderLink> ({po.supplierName},{" "}
-              {formatMoneyIn(po.totalValue, po)})
-            </span>
-          ))}
-        </div>
-      )}
-
+      <RaisedOrders orders={raised} worth={(po) => formatMoneyIn(po.totalValue, po)} />
       {proposals.length === 0 ? (
         <Panel>
           <EmptyMessage
@@ -664,10 +589,12 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
                   setDrafts(
                     (m) =>
                       new Map(
-                        orderable.map((p) => [
-                          keyOf(p),
-                          { ...(m.get(keyOf(p)) ?? draftOf(p)), ticked: true },
-                        ]),
+                        proposals
+                          .filter(canOrder)
+                          .map((p) => [
+                            keyOf(p),
+                            { ...(m.get(keyOf(p)) ?? draftOf(p)), ticked: true },
+                          ]),
                       ),
                   )
                 }
@@ -698,26 +625,26 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
           </Panel>
 
           <div className="bg-card shadow-card sticky bottom-4 z-15 grid gap-3 rounded-xl p-4">
-            <Refusal message={error} />
+            <Refusal message={save.error} />
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-sm">
                 {pos.length === 0 ? (
                   <span className="text-muted-foreground">Tick the lines to order.</span>
                 ) : (
                   <ul className="grid gap-0.5 tabular">
-                    {pos.map(([code, po]) => (
-                      <li key={code}>
-                        <span className="font-medium">{po.name}</span>: {po.lines}{" "}
+                    {pos.map((po) => (
+                      <li key={po.option.supplierCode}>
+                        <span className="font-medium">{po.option.supplierName}</span>: {po.lines}{" "}
                         {po.lines === 1 ? "line" : "lines"}, {formatNumber(po.msf)} MSF,{" "}
-                        {formatMoneyIn(po.value, po)}
+                        {formatMoneyIn(po.value, po.option)}
                       </li>
                     ))}
                   </ul>
                 )}
               </div>
               {canRaise && (
-                <Button onClick={submit} disabled={busy || ticked.length === 0}>
-                  {busy && <Loader2Icon className="animate-spin" />}
+                <Button onClick={submit} disabled={save.busy || ticked.length === 0}>
+                  {save.busy && <Loader2Icon className="animate-spin" />}
                   {pos.length > 1 ? `Raise ${pos.length} board POs` : "Raise board PO"}
                 </Button>
               )}
@@ -729,33 +656,30 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
   );
 }
 
-/** Sheets already on order, held or issued for the job. */
 const covered = (p: BoardProposal) => p.orderedSheets + p.heldSheets + p.issuedSheets;
 
-const hintTone: Record<BoardHint["kind"], string> = {
-  no_price: "text-critical-ink",
-  below_minimum: "text-warning-ink",
-  price_break: "text-success-ink",
-  cheaper_supplier: "text-success-ink",
-  stock_sheet: "text-success-ink",
-  tolerance: "text-muted-foreground",
+const inks = {
+  critical: "text-critical-ink",
+  warning: "text-warning-ink",
+  success: "text-success-ink",
 };
 
-/** A hint in a word or two, on the row. The shipping tolerance is on every line, so it has none. */
-const hintBadge: Record<BoardHint["kind"], { readonly tone: Tone; readonly text: string } | null> =
-  {
-    no_price: { tone: "critical", text: "No price" },
-    below_minimum: { tone: "warning", text: "Under minimum" },
-    price_break: { tone: "success", text: "Price break" },
-    cheaper_supplier: { tone: "success", text: "Cheaper supplier" },
-    stock_sheet: { tone: "success", text: "Stock sheets fit" },
-    tolerance: null,
-  };
+/** A hint on its row. The shipping tolerance is on every line, so it has none. */
+const hintBadge: Record<
+  BoardHint["kind"],
+  { readonly tone: keyof typeof inks; readonly text: string } | null
+> = {
+  no_price: { tone: "critical", text: "No price" },
+  below_minimum: { tone: "warning", text: "Under minimum" },
+  price_break: { tone: "success", text: "Price break" },
+  cheaper_supplier: { tone: "success", text: "Cheaper supplier" },
+  stock_sheet: { tone: "success", text: "Stock sheets fit" },
+  tolerance: null,
+};
 
 /** The hints that stop an order or cost money first. */
 const urgency: ReadonlyArray<Tone> = ["critical", "warning", "success", "info", "neutral"];
 
-/** A proposal with what the buyer has made of it, and what that comes to. */
 interface ProposalLine {
   readonly proposal: BoardProposal;
   readonly draft: Draft;
@@ -766,6 +690,8 @@ interface ProposalLine {
   readonly lastPaid: BoardSupplierOption["lastPaid"];
   readonly value: number | null;
 }
+
+const isOrdered = (l: ProposalLine) => l.draft.ticked && canOrder(l.proposal);
 
 interface HintedLine extends ProposalLine {
   readonly hints: ReadonlyArray<BoardHint>;
@@ -801,7 +727,6 @@ const tagOf = (p: BoardProposal) =>
       ? `${p.worksOrderNo}-sleeve`
       : `${p.worksOrderNo}-${p.component}`;
 
-/** A supplier's prices are in its own currency. */
 const moneyOf = (l: ProposalLine, v: number) => formatMoneyIn(v, l.option ?? HOME_PRICE_CURRENCY);
 
 interface FieldProps {
@@ -824,9 +749,7 @@ function PriceField({ line: l, withUnit, onChange }: FieldProps & { readonly wit
         aria-invalid={isBadPrice(l.draft.price) || undefined}
         placeholder={l.price === null ? "No price" : String(l.price)}
         value={l.draft.price ?? ""}
-        onChange={(e) =>
-          onChange({ price: e.target.value === "" ? undefined : e.target.valueAsNumber })
-        }
+        onChange={(e) => onChange({ price: typedNumber(e) })}
       />
       {withUnit && (
         <span className="text-muted-foreground text-xs">{moneyUnit(l.option?.currencyCode)}</span>
@@ -855,28 +778,18 @@ function DueField({
   );
 }
 
-/** What a job has of its board already, and how many sheets it is still short. */
 function CoveredText({ proposal: p }: { readonly proposal: BoardProposal }) {
   return (
     <span data-testid={`cover-${tagOf(p)}`} className="tabular">
-      {[
-        p.orderedSheets > 0 ? `${qty(p.orderedSheets)} on order` : "",
-        p.heldSheets > 0 ? `${qty(p.heldSheets)} held` : "",
-        p.issuedSheets > 0 ? `${qty(p.issuedSheets)} issued` : "",
-      ]
-        .filter(Boolean)
-        .join(", ")}
-      : <span className="text-warning-ink font-medium">{qty(p.sheets + p.freeSheets)} short</span>
+      {sheetsCovered(p.orderedSheets, p.heldSheets, p.issuedSheets)}:{" "}
+      <span className="text-warning-ink font-medium">{qty(p.sheets + p.freeSheets)} short</span>
     </span>
   );
 }
 
 /**
- * The board RL One proposes, one row a line: what the job needs, what the buyer orders of it, and
- * in "Check" what to look at first. It is worked through, not looked up in, and has more on a row
- * than any screen is wide: its cells have two lines (the job over its order, the customer over
- * their PO, the board over its sheet size), the one list whose rows do (docs/ui.md). A row opens to the hints in full, with their buttons,
- * whether its sheets are ordered with mill scores, and on a laptop its price and due date.
+ * Worked through, not looked up in, and more on a row than any screen is wide: the one list whose
+ * cells have two lines (docs/ui.md). A row opens to what it is too short for.
  */
 function ProposalTable({
   lines,
@@ -884,7 +797,6 @@ function ProposalTable({
   onChange,
 }: {
   readonly lines: ReadonlyArray<HintedLine>;
-  /** The open board decisions, by job. */
   readonly decisions: ReadonlyMap<number, BoardDecision>;
   readonly onChange: (proposal: BoardProposal, patch: Partial<Draft>) => void;
 }) {
@@ -893,7 +805,7 @@ function ProposalTable({
   const [usingStock, setUsingStock] = useState<BoardProposal | null>(null);
   /** Prices are each supplier's own currency: named in the heading when there is only one. */
   const currencies = [...new Set(lines.map((l) => l.option?.currencyCode ?? "CAD"))];
-  const columns: ReadonlyArray<Column<HintedLine>> = [
+  const columns: ReadonlyArray<Column<HintedLine> | false> = [
     {
       header: <span className="sr-only">Order</span>,
       className: "w-8",
@@ -963,9 +875,7 @@ function ProposalTable({
       ),
       sort: (l) => l.proposal.customerName ?? l.proposal.customerCode,
     },
-    ...itemColumns<BoardProposal>()
-      .filter((c) => c.header !== "Customer")
-      .map(ofProposal),
+    ...itemColumns<HintedLine>((l) => l.proposal),
     {
       header: "Board",
       manyLines: true,
@@ -1017,7 +927,7 @@ function ProposalTable({
     {
       header: "Supplier",
       manyLines: true,
-      cell: ({ proposal: p, draft: d }) =>
+      cell: ({ proposal: p, draft: d, option }) =>
         canOrder(p) && (
           <Select
             value={d.supplierCode}
@@ -1025,13 +935,11 @@ function ProposalTable({
           >
             <SelectTrigger
               aria-label={`Supplier for ${nameOf(p)}`}
-              title={p.suppliers.find((s) => s.supplierCode === d.supplierCode)?.supplierName}
+              title={option?.supplierName}
               // A long name goes onto a second line instead of being cut off.
               className="w-36 min-[1360px]:w-40 whitespace-normal text-left leading-tight data-[size=default]:h-auto data-[size=default]:min-h-(--control-h) py-1 *:data-[slot=select-value]:line-clamp-none 2xl:w-48 in-data-fit-tight:w-36"
             >
-              <SelectValue placeholder="Choose a supplier">
-                {p.suppliers.find((s) => s.supplierCode === d.supplierCode)?.supplierName}
-              </SelectValue>
+              <SelectValue placeholder="Choose a supplier">{option?.supplierName}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               {p.suppliers.map((s) => (
@@ -1060,43 +968,35 @@ function ProposalTable({
               className="w-18 tabular"
               aria-label={`Sheets for ${nameOf(p)}`}
               value={d.sheets ?? ""}
-              onChange={(e) =>
-                onChange(p, {
-                  sheets: e.target.value === "" ? undefined : e.target.valueAsNumber,
-                })
-              }
+              onChange={(e) => onChange(p, { sheets: typedNumber(e) })}
             />
             <FieldWarning inRow text={manyTimesText(d.sheets, p.sheets)} />
           </>
         ),
     },
-    ...(wide
-      ? [
-          {
-            header: currencies.length === 1 ? `${moneyUnit(currencies[0])} / MSF` : "Price / MSF",
-            sort: null,
-            // A price in US dollars has its Canadian one in a second box, under it.
-            manyLines: true,
-            cell: (l: HintedLine) =>
-              canOrder(l.proposal) && (
-                <PriceField
-                  line={l}
-                  withUnit={currencies.length > 1}
-                  onChange={(patch) => onChange(l.proposal, patch)}
-                />
-              ),
-          },
-          {
-            header: "Due",
-            sort: null,
-            manyLines: true,
-            cell: (l: HintedLine) =>
-              canOrder(l.proposal) && (
-                <DueField inRow line={l} onChange={(patch) => onChange(l.proposal, patch)} />
-              ),
-          },
-        ]
-      : []),
+    wide && {
+      header: currencies.length === 1 ? `${moneyUnit(currencies[0])} / MSF` : "Price / MSF",
+      sort: null,
+      // A price in US dollars has its Canadian one in a second box, under it.
+      manyLines: true,
+      cell: (l) =>
+        canOrder(l.proposal) && (
+          <PriceField
+            line={l}
+            withUnit={currencies.length > 1}
+            onChange={(patch) => onChange(l.proposal, patch)}
+          />
+        ),
+    },
+    wide && {
+      header: "Due",
+      sort: null,
+      manyLines: true,
+      cell: (l) =>
+        canOrder(l.proposal) && (
+          <DueField inRow line={l} onChange={(patch) => onChange(l.proposal, patch)} />
+        ),
+    },
     {
       header: "MSF",
       priority: 3,
@@ -1148,7 +1048,7 @@ function ProposalTable({
     <>
       <DataTable
         rows={lines}
-        columns={columns}
+        columns={columns.filter((column) => !!column)}
         rowKey={(l) => keyOf(l.proposal)}
         label="Board to order"
         // The buyer fills this in and ticks down it: no row waits to be scrolled to.
@@ -1176,19 +1076,6 @@ function ProposalTable({
   );
 }
 
-/** A job's column, of the proposal on a line. */
-const ofProposal = (column: Column<BoardProposal>): Column<HintedLine> => {
-  const { sort } = column;
-  return {
-    header: column.header,
-    cell: (l) => column.cell(l.proposal),
-    ...(column.priority !== undefined ? { priority: column.priority } : {}),
-    ...(column.numeric ? { numeric: true } : {}),
-    ...(column.className ? { className: column.className } : {}),
-    ...(sort ? { sort: (l: HintedLine) => sort(l.proposal) } : {}),
-  };
-};
-
 /** What to look at before ordering a line, the most urgent first. */
 const badgesOf = ({ proposal: p, draft: d, lastPaid, hints }: HintedLine) =>
   [
@@ -1209,7 +1096,6 @@ const checkRank = (line: HintedLine) => {
   return first ? urgency.indexOf(first.tone) : null;
 };
 
-/** What to look at before ordering a line, in a few words each; the row opens to them in full. */
 function Checks({
   line,
   decision,
@@ -1259,7 +1145,6 @@ function Labelled({ text, children }: { readonly text: string; readonly children
   );
 }
 
-/** What a line's row is too short for: the sheet, the open decision, mill scores and the hints. */
 function ProposalDetail({
   line,
   decision,
@@ -1372,48 +1257,60 @@ function ProposalDetail({
       )}
       {hints.length > 0 && (
         <ul className="grid gap-1.5" aria-label={`Hints for ${name}`}>
-          {hints.map((h) => (
-            <li key={h.kind} className={cn("flex items-start gap-2", hintTone[h.kind])}>
-              {h.kind === "tolerance" ? (
-                <InfoIcon className="mt-0.5 size-4 shrink-0" />
-              ) : (
-                <LightbulbIcon className="mt-0.5 size-4 shrink-0" />
-              )}
-              <span className="min-w-0">{h.message}</span>
-              {h.kind === "no_price" && <BoardPricesButton />}
-              {h.quantity !== null && h.quantity !== d.sheets && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-7 shrink-0"
-                  {...fillsBox}
-                  onClick={() => onChange({ sheets: h.quantity ?? undefined })}
-                >
-                  Order {qty(h.quantity)}
-                </Button>
-              )}
-              {h.kind === "cheaper_supplier" && h.supplierCode && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-7 shrink-0"
-                  onClick={() => onChange({ supplierCode: h.supplierCode ?? "", price: undefined })}
-                >
-                  Switch
-                </Button>
-              )}
-            </li>
-          ))}
+          {hints.map((h) => {
+            const tone = hintBadge[h.kind]?.tone;
+            const Icon = tone ? LightbulbIcon : InfoIcon;
+            return (
+              <li
+                key={h.kind}
+                className={cn(
+                  "flex items-start gap-2",
+                  tone ? inks[tone] : "text-muted-foreground",
+                )}
+              >
+                <Icon className="mt-0.5 size-4 shrink-0" />
+                <span className="min-w-0">{h.message}</span>
+                {h.kind === "no_price" && <BoardPricesButton />}
+                {h.quantity !== null && h.quantity !== d.sheets && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 shrink-0"
+                    {...fillsBox}
+                    onClick={() => onChange({ sheets: h.quantity ?? undefined })}
+                  >
+                    Order {qty(h.quantity)}
+                  </Button>
+                )}
+                {h.kind === "cheaper_supplier" && h.supplierCode && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 shrink-0"
+                    onClick={() =>
+                      onChange({ supplierCode: h.supplierCode ?? "", price: undefined })
+                    }
+                  >
+                    Switch
+                  </Button>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
   );
 }
 
-/**
- * Puts free sheets of the job's own size, left over from other jobs, aside for it: they come off
- * what is ordered.
- */
+const refusalOf = (exit: Exit.Exit<unknown, unknown>) => {
+  if (Exit.isSuccess(exit)) return null;
+  const e = Option.getOrUndefined(Cause.findErrorOption(exit.cause)) as
+    | { readonly message?: string }
+    | undefined;
+  return e?.message;
+};
+
 function HoldFreeSheets({ proposal: p }: { readonly proposal: BoardProposal }) {
   const hold = useAtomSet(holdFreeBoardForJobAtom, { mode: "promiseExit" });
   const canHold = useAccess().canCall("holdFreeBoardForJob");
@@ -1429,10 +1326,7 @@ function HoldFreeSheets({ proposal: p }: { readonly proposal: BoardProposal }) {
     if (Exit.isSuccess(exit)) {
       toast.success(`${qty(exit.value.sheets)} sheets held for ${nameOf(p)}`);
     } else {
-      const e = Option.getOrUndefined(Cause.findErrorOption(exit.cause)) as
-        | { readonly message?: string }
-        | undefined;
-      toast.error("Couldn't hold the sheets", { description: e?.message ?? "Try again." });
+      toast.error("Couldn't hold the sheets", { description: refusalOf(exit) ?? "Try again." });
     }
   };
   return (
@@ -1449,11 +1343,7 @@ function HoldFreeSheets({ proposal: p }: { readonly proposal: BoardProposal }) {
   );
 }
 
-/**
- * "Use stock board" on a Board to order line: the stock board picker for the job, and the
- * sheets it takes. Saving decides stock sheets for the job (a board decision, as on Board
- * decisions), so it leaves Board to order and its job sheet prints the stock sheet.
- */
+/** Saving is a board decision for stock sheets, so the job leaves Board to order. */
 function UseStockBoardDialog({
   proposal: p,
   onClose,
@@ -1462,12 +1352,14 @@ function UseStockBoardDialog({
   readonly onClose: () => void;
 }) {
   const id = useId();
-  const putOnStock = useAtomSet(stockBoardForJobAtom, { mode: "promiseExit" });
+  const save = useSave(
+    stockBoardForJobAtom,
+    [...boardDecisionKeys, stockKey],
+    (exit) => refusalOf(exit) ?? "Couldn't put the job on stock board. Try again.",
+  );
   const [use, setUse] = useState<StockSheetUse | undefined>(undefined);
   const [sheets, setSheets] = useState<number | undefined>(undefined);
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   // The blanks still short, as the item's sheet lays them out.
   const job = useMemo<StockBoardJob>(
     () => ({
@@ -1484,33 +1376,21 @@ function UseStockBoardDialog({
   );
 
   const submit = async () => {
-    setError(null);
-    if (!use) return setError("Choose the stock sheet.");
+    if (!use) return save.refuse("Choose the stock sheet.");
     if (!sheets || !Number.isInteger(sheets) || sheets <= 0) {
-      return setError("Enter a whole number of sheets.");
+      return save.refuse("Enter a whole number of sheets.");
     }
-    setBusy(true);
-    const exit = await putOnStock({
-      payload: {
-        woNo: p.worksOrderNo,
-        stockPartId: use.sheet.partId,
-        sheets,
-        ...(note.trim() ? { note: note.trim() } : {}),
-      },
-      reactivityKeys: [...boardDecisionKeys, stockKey],
+    const saved = await save.run({
+      woNo: p.worksOrderNo,
+      stockPartId: use.sheet.partId,
+      sheets,
+      ...(note.trim() ? { note: note.trim() } : {}),
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Job ${p.worksOrderNo} goes on stock board`, {
-        description: decisionText(exit.value),
-      });
-      onClose();
-    } else {
-      const e = Option.getOrUndefined(Cause.findErrorOption(exit.cause)) as
-        | { readonly message?: string }
-        | undefined;
-      setError(e?.message ?? "Couldn't put the job on stock board. Try again.");
-    }
+    if (!saved) return;
+    toast.success(`Job ${p.worksOrderNo} goes on stock board`, {
+      description: decisionText(saved.value),
+    });
+    onClose();
   };
 
   return (
@@ -1550,39 +1430,35 @@ function UseStockBoardDialog({
               already decided for this job.
             </p>
           )}
-          <Field className="max-w-40 gap-1.5">
-            <FieldLabel htmlFor={`${id}-sheets`}>Sheets to use</FieldLabel>
-            <Input
-              id={`${id}-sheets`}
-              type="number"
-              inputMode="numeric"
-              min={1}
-              step={1}
-              className="tabular"
-              value={sheets ?? ""}
-              onChange={(e) =>
-                setSheets(e.target.value === "" ? undefined : e.target.valueAsNumber)
-              }
-            />
-          </Field>
+          <InputField
+            id={`${id}-sheets`}
+            label="Sheets to use"
+            fieldClass="max-w-40 gap-1.5"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            step={1}
+            className="tabular"
+            value={sheets ?? ""}
+            onValue={(typed) => setSheets(typed === "" ? undefined : Number(typed))}
+          />
           <StockShortfall sheets={sheets} up={use?.up ?? 0} blanks={job.blanks} />
-          <Field className="gap-1.5">
-            <FieldLabel htmlFor={`${id}-note`}>Note for the office (optional)</FieldLabel>
+          <FieldBox id={`${id}-note`} label="Note for the office (optional)" className="gap-1.5">
             <Textarea
               id={`${id}-note`}
               value={note}
               maxLength={1000}
               onChange={(e) => setNote(e.target.value)}
             />
-          </Field>
-          <Refusal message={error} />
+          </FieldBox>
+          <Refusal message={save.error} />
           <DialogButtons
             className="bg-background sticky bottom-0 z-10 border-t py-3"
             onCancel={onClose}
-            locked={busy}
+            locked={save.busy}
             cancel="Back"
             save="Use stock sheets"
-            busy={busy}
+            busy={save.busy}
             disabled={!use}
             onSave={submit}
           />

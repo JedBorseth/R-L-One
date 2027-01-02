@@ -1,13 +1,10 @@
-import { useAtomSet } from "@effect/atom-react";
 import {
   type CompanySettings,
   MAX_BOARD_OVERAGE_PCT,
   MAX_YIELD_TOLERANCE_PCT,
 } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import { PlusIcon, Trash2Icon } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
 import { NeedsRole } from "@/components/app/needs-role";
 import { submits } from "@/components/dialog-parts";
@@ -16,19 +13,17 @@ import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { SavedFormGuard, useSavedValues } from "@/components/saved-form";
+import { TextareaBox, TextBox } from "@/components/setup/form-parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { changedFields } from "@/lib/changed-fields";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { companyKey, companySettingsAtom, updateCompanySettingsMutation } from "@/rpc/invoices";
 
-/**
- * RL Packaging's own details: the name, address and contact details printed under the logo
- * of every invoice and credit note (and as "Shipped from" on despatch notes), the tax
- * registration numbers in their footer, and how customers pay, under "Remit to".
- */
+/** What every invoice, credit note and despatch note prints about RL Packaging itself. */
 export const Route = createFileRoute("/_staff/setup/company")({ component: CompanyPage });
 
 function CompanyPage() {
@@ -45,29 +40,9 @@ function CompanyPage() {
   );
 }
 
-interface CompanyValues {
-  name: string;
-  addressLines: Array<string>;
-  city: string;
-  region: string;
-  postcode: string;
-  country: string;
-  phone: string;
-  email: string;
-  taxRegistrations: Array<{ name: string; number: string }>;
-  paymentInstructions: string;
-  usInvoiceOrigin: string;
-  usInvoiceMaker: string;
-  revenueTarget: string;
-  overagePct: string;
-  yieldTolerancePct: string;
-  inkCountDays: string;
-  prepayOrdersDefault: string;
-}
-
 const ADDRESS_LINES = 4;
 
-const valuesOf = (settings: CompanySettings): CompanyValues => ({
+const valuesOf = (settings: CompanySettings) => ({
   name: settings.name,
   addressLines: Array.from({ length: ADDRESS_LINES }, (_, i) => settings.addressLines[i] ?? ""),
   city: settings.city,
@@ -80,15 +55,19 @@ const valuesOf = (settings: CompanySettings): CompanyValues => ({
   paymentInstructions: settings.paymentInstructions,
   usInvoiceOrigin: settings.usInvoiceOrigin,
   usInvoiceMaker: settings.usInvoiceMaker,
-  revenueTarget:
-    settings.revenuePerLabourHourTarget === null ? "" : String(settings.revenuePerLabourHourTarget),
+  revenueTarget: String(settings.revenuePerLabourHourTarget ?? ""),
   overagePct: String(settings.stockBoardOveragePct),
   yieldTolerancePct: String(settings.yieldTolerancePct),
   inkCountDays: String(settings.inkCountDays),
   prepayOrdersDefault: String(settings.prepayOrdersDefault),
 });
+type CompanyValues = ReturnType<typeof valuesOf>;
 
-/** What the form saves, or a sentence saying what is wrong with it. */
+/** "5" or "5%" as a number; 0 when left empty. */
+const percent = (typed: string) => Number(typed.trim().replace(/%$/, "").trim());
+const within = (n: number, min: number, max: number) => n >= min && n <= max;
+const isWhole = (n: number, min: number, max: number) => Number.isInteger(n) && within(n, min, max);
+
 const companyFields = (value: CompanyValues, showTarget: boolean) => {
   if (value.name.trim() === "") {
     return { error: "The company needs a name." };
@@ -101,41 +80,27 @@ const companyFields = (value: CompanyValues, showTarget: boolean) => {
   }
   const targetText = value.revenueTarget.trim().replace(/^\$/, "").replaceAll(",", "");
   const target = targetText === "" ? null : Number(targetText);
-  if (target !== null && !(Number.isFinite(target) && target >= 1 && target <= 100_000)) {
+  if (target !== null && !within(target, 1, 100_000)) {
     return { error: "The revenue target is an amount per labour hour, such as 150." };
   }
-  const overageText = value.overagePct.trim().replace(/%$/, "").trim();
-  const overagePct = overageText === "" ? 0 : Number(overageText);
-  if (!(Number.isFinite(overagePct) && overagePct >= 0 && overagePct <= MAX_BOARD_OVERAGE_PCT)) {
+  const overagePct = percent(value.overagePct);
+  if (!within(overagePct, 0, MAX_BOARD_OVERAGE_PCT)) {
     return {
       error: `The stock board overage is a percentage from 0 to ${MAX_BOARD_OVERAGE_PCT}, such as 5.`,
     };
   }
-  const toleranceText = value.yieldTolerancePct.trim().replace(/%$/, "").trim();
-  const yieldTolerancePct = toleranceText === "" ? 0 : Number(toleranceText);
-  if (
-    !(
-      Number.isFinite(yieldTolerancePct) &&
-      yieldTolerancePct >= 0 &&
-      yieldTolerancePct <= MAX_YIELD_TOLERANCE_PCT
-    )
-  ) {
+  const yieldTolerancePct = percent(value.yieldTolerancePct);
+  if (!within(yieldTolerancePct, 0, MAX_YIELD_TOLERANCE_PCT)) {
     return {
       error: `The yield tolerance is a percentage from 0 to ${MAX_YIELD_TOLERANCE_PCT}, such as 5.`,
     };
   }
   const inkCountDays = Number(value.inkCountDays.trim());
-  if (!(Number.isInteger(inkCountDays) && inkCountDays >= 1 && inkCountDays <= 365)) {
+  if (!isWhole(inkCountDays, 1, 365)) {
     return { error: "Count ink every is a number of days from 1 to 365, such as 30." };
   }
   const prepayOrdersDefault = Number(value.prepayOrdersDefault.trim());
-  if (
-    !(
-      Number.isInteger(prepayOrdersDefault) &&
-      prepayOrdersDefault >= 1 &&
-      prepayOrdersDefault <= 99
-    )
-  ) {
+  if (!isWhole(prepayOrdersDefault, 1, 99)) {
     return { error: "First orders paid for before shipping is a number from 1 to 99, such as 2." };
   }
   return {
@@ -162,37 +127,52 @@ const companyFields = (value: CompanyValues, showTarget: boolean) => {
 };
 
 function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
-  const save = useAtomSet(updateCompanySettingsMutation, { mode: "promiseExit" });
+  const save = useSave(
+    updateCompanySettingsMutation,
+    [companyKey],
+    (exit) => describeExit(exit) ?? "The company details couldn't be saved.",
+  );
   const { can, canCall } = useAccess();
   // Accounts changes the tax registrations alone; everything else is an admin's.
   const canEditTax = canCall("updateCompanySettings");
   const canEdit = can("users.manage");
   // The target is a money figure; staff without `prices.view` neither see nor send it.
   const showTarget = can("prices.view");
-  const [error, setError] = useState<string | null>(null);
   const values = useSavedValues(valuesOf(settings));
   const form = useAppForm({
     defaultValues: values.opened,
     onSubmit: async ({ value }) => {
-      setError(null);
       const checked = companyFields(value, showTarget);
-      if ("error" in checked) return setError(checked.error);
+      if ("error" in checked) return save.refuse(checked.error ?? null);
       const before = companyFields(values.opened, showTarget);
-      const exit = await save({
-        payload: changedFields(checked.fields, "error" in before ? {} : before.fields),
-        reactivityKeys: [companyKey],
-      });
-      if (Exit.isSuccess(exit)) {
-        values.accept(form, valuesOf(exit.value));
-        toast.success("Company details saved");
-      } else setError(describeExit(exit) ?? "The company details couldn't be saved.");
+      const done = await save.run(changedFields(checked.fields, before.fields ?? {}));
+      if (!done) return;
+      values.accept(form, valuesOf(done.value));
+      toast.success("Company details saved");
     },
   });
+  const numberSection = (
+    title: string,
+    description: string,
+    name:
+      | "overagePct"
+      | "yieldTolerancePct"
+      | "inkCountDays"
+      | "prepayOrdersDefault"
+      | "revenueTarget",
+    label: string,
+    inputMode: "decimal" | "numeric",
+  ) => (
+    <Section title={title} description={description}>
+      <div className="max-w-xs">
+        <TextBox of={form} name={name} label={label} inputMode={inputMode} autoComplete="off" />
+      </div>
+    </Section>
+  );
 
   return (
     <form onSubmit={submits(() => form.handleSubmit())}>
       <SavedFormGuard form={form} values={values} what="The company details have" />
-      {/* Read-only for staff who can't change them (`updateCompanySettings`). */}
       {!canEdit && (
         <NeedsRole
           what={
@@ -207,29 +187,24 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
         <Section title="Name and address" description="Printed under the logo.">
           <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <form.AppField name="name">
-                {(f) => <f.TextField label="Company name" />}
-              </form.AppField>
+              <TextBox of={form} name="name" label="Company name" />
             </div>
-            {Array.from({ length: ADDRESS_LINES }, (_, i) => (
+            {values.opened.addressLines.map((_, i) => (
               <div key={i} className="sm:col-span-2">
-                <form.AppField name={`addressLines[${i}]`}>
-                  {(f) => <f.TextField label={`Address line ${i + 1}`} autoComplete="off" />}
-                </form.AppField>
+                <TextBox
+                  of={form}
+                  name={`addressLines[${i}]`}
+                  label={`Address line ${i + 1}`}
+                  autoComplete="off"
+                />
               </div>
             ))}
-            <form.AppField name="city">{(f) => <f.TextField label="City" />}</form.AppField>
-            <form.AppField name="region">
-              {(f) => <f.TextField label="Province or state" />}
-            </form.AppField>
-            <form.AppField name="postcode">
-              {(f) => <f.TextField label="Postal code" />}
-            </form.AppField>
-            <form.AppField name="country">{(f) => <f.TextField label="Country" />}</form.AppField>
-            <form.AppField name="phone">{(f) => <f.TextField label="Phone" />}</form.AppField>
-            <form.AppField name="email">
-              {(f) => <f.TextField label="Email" type="email" />}
-            </form.AppField>
+            <TextBox of={form} name="city" label="City" />
+            <TextBox of={form} name="region" label="Province or state" />
+            <TextBox of={form} name="postcode" label="Postal code" />
+            <TextBox of={form} name="country" label="Country" />
+            <TextBox of={form} name="phone" label="Phone" />
+            <TextBox of={form} name="email" label="Email" type="email" />
           </div>
         </Section>
       </fieldset>
@@ -294,15 +269,13 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
           description="Printed on invoices under Remit to, after the address above, with the due date from the customer's terms."
         >
           <div className="max-w-2xl">
-            <form.AppField name="paymentInstructions">
-              {(f) => (
-                <f.TextareaField
-                  label="How to pay"
-                  placeholder="e.g. Cheques payable to RL Packaging, or EFT to account …"
-                  rows={3}
-                />
-              )}
-            </form.AppField>
+            <TextareaBox
+              of={form}
+              name="paymentInstructions"
+              label="How to pay"
+              placeholder="e.g. Cheques payable to RL Packaging, or EFT to account …"
+              rows={3}
+            />
           </div>
         </Section>
 
@@ -311,104 +284,62 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
           description="Printed on every invoice whose goods ship to a United States address, with the weight per pallet. The origin is for goods of Canadian origin; goods from elsewhere say their own country. The maker is for goods made here. Left empty, that line isn't printed."
         >
           <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
-            <form.AppField name="usInvoiceOrigin">
-              {(f) => (
-                <f.TextField label="Origin" placeholder="Product of Canada" autoComplete="off" />
-              )}
-            </form.AppField>
-            <form.AppField name="usInvoiceMaker">
-              {(f) => (
-                <f.TextField label="Maker" placeholder="Manufactured by …" autoComplete="off" />
-              )}
-            </form.AppField>
+            <TextBox
+              of={form}
+              name="usInvoiceOrigin"
+              label="Origin"
+              placeholder="Product of Canada"
+              autoComplete="off"
+            />
+            <TextBox
+              of={form}
+              name="usInvoiceMaker"
+              label="Maker"
+              placeholder="Manufactured by …"
+              autoComplete="off"
+            />
           </div>
         </Section>
 
-        <Section
-          title="Issuing stock board"
-          description="A job cut from stock sheets is issued this many percent more sheets than it needs, rounded up, unless whoever issues it chooses another percent (0 to 10). Board bought for a job gets none. 0 issues exactly what jobs need."
-        >
-          <div className="max-w-xs">
-            <form.AppField name="overagePct">
-              {(f) => (
-                <f.TextField
-                  label="Stock board overage (%)"
-                  inputMode="decimal"
-                  autoComplete="off"
-                />
-              )}
-            </form.AppField>
-          </div>
-        </Section>
-
-        <Section
-          title="Checking finished jobs"
-          description="Booking a job's last to stock, and reconciling it, asks why when its good and scrap are further than this from what the board issued should give (sheets times the number up)."
-        >
-          <div className="max-w-xs">
-            <form.AppField name="yieldTolerancePct">
-              {(f) => (
-                <f.TextField label="Yield tolerance (%)" inputMode="decimal" autoComplete="off" />
-              )}
-            </form.AppField>
-          </div>
-        </Section>
-
-        <Section
-          title="Counting ink"
-          description="Ink to order flags an ink whose on hand has not been counted in this many days, so a wrong on hand doesn't give a wrong order."
-        >
-          <div className="max-w-xs">
-            <form.AppField name="inkCountDays">
-              {(f) => (
-                <f.TextField
-                  label="Count ink every (days)"
-                  inputMode="numeric"
-                  autoComplete="off"
-                />
-              )}
-            </form.AppField>
-          </div>
-        </Section>
-
-        <Section
-          title="New customers paying first"
-          description="A customer put on credit status Pro forma pays for this many of its first orders before they ship. Each customer's own number can be changed on its record; changing this one leaves them as they are."
-        >
-          <div className="max-w-xs">
-            <form.AppField name="prepayOrdersDefault">
-              {(f) => (
-                <f.TextField
-                  label="First orders paid for before shipping"
-                  inputMode="numeric"
-                  autoComplete="off"
-                />
-              )}
-            </form.AppField>
-          </div>
-        </Section>
-
-        {showTarget && (
-          <Section
-            title="Morning numbers"
-            description="The dashboard compares invoiced goods per labour hour booked, month to date, with this target. Leave it empty for no target."
-          >
-            <div className="max-w-xs">
-              <form.AppField name="revenueTarget">
-                {(f) => (
-                  <f.TextField
-                    label="Revenue per labour hour target ($)"
-                    inputMode="decimal"
-                    autoComplete="off"
-                  />
-                )}
-              </form.AppField>
-            </div>
-          </Section>
+        {numberSection(
+          "Issuing stock board",
+          "A job cut from stock sheets is issued this many percent more sheets than it needs, rounded up, unless whoever issues it chooses another percent (0 to 10). Board bought for a job gets none. 0 issues exactly what jobs need.",
+          "overagePct",
+          "Stock board overage (%)",
+          "decimal",
         )}
+        {numberSection(
+          "Checking finished jobs",
+          "Booking a job's last to stock, and reconciling it, asks why when its good and scrap are further than this from what the board issued should give (sheets times the number up).",
+          "yieldTolerancePct",
+          "Yield tolerance (%)",
+          "decimal",
+        )}
+        {numberSection(
+          "Counting ink",
+          "Ink to order flags an ink whose on hand has not been counted in this many days, so a wrong on hand doesn't give a wrong order.",
+          "inkCountDays",
+          "Count ink every (days)",
+          "numeric",
+        )}
+        {numberSection(
+          "New customers paying first",
+          "A customer put on credit status Pro forma pays for this many of its first orders before they ship. Each customer's own number can be changed on its record; changing this one leaves them as they are.",
+          "prepayOrdersDefault",
+          "First orders paid for before shipping",
+          "numeric",
+        )}
+        {showTarget &&
+          numberSection(
+            "Morning numbers",
+            "The dashboard compares invoiced goods per labour hour booked, month to date, with this target. Leave it empty for no target.",
+            "revenueTarget",
+            "Revenue per labour hour target ($)",
+            "decimal",
+          )}
       </fieldset>
       <div className="mt-6 space-y-6">
-        <Refusal message={error} />
+        <Refusal message={save.error} />
         <div className="flex items-center gap-4">
           {canEditTax && (
             <form.AppForm>

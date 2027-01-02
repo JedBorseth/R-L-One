@@ -42,7 +42,6 @@ import {
 } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
-
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { QueryView } from "@/components/query-view";
@@ -177,7 +176,9 @@ function ToolingToOrderPage() {
       : []),
     {
       header: "Tooling",
-      cell: (n) => <OneLine>{whatWithNumber(n)}</OneLine>,
+      cell: whatWithNumber,
+      manyLines: true,
+      className: "min-w-32",
       sort: whatOf,
     },
     { header: "Item", cell: (n) => <SpecLink specNo={n.specNo} />, sort: (n) => n.specNo },

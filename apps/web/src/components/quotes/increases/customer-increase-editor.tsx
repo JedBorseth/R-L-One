@@ -1,14 +1,9 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type {
-  PriceIncrease,
-  PriceIncreaseCustomer,
-  PriceIncreaseProductType,
-  PriceIncreaseSpecStatus,
-} from "@rl-one/domain";
+import type { PriceIncreaseCustomer } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CheckIcon, ListPlusIcon, PlusIcon, Trash2Icon, UsersIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Panel } from "@/components/app/page";
 import { CustomerLink } from "@/components/links";
@@ -48,57 +43,21 @@ import { stylesAtom } from "@/rpc/estimating";
 import { specPageCall } from "@/rpc/price-increases";
 import { Exclusions } from "./exclusions";
 import {
+  type CustomerIncreaseDraft,
+  type DraftProps,
   differs,
   LabelledField,
+  LabelledInput,
   limitsText,
   needsReason,
-  pctText,
   productTypeOptions,
   specStatusOptions,
 } from "./increase-meta";
-
-/** What the customer increase editor changes before it is saved. */
-export interface CustomerIncreaseDraft {
-  readonly name: string;
-  readonly effectiveDate: string;
-  readonly defaultPct: number;
-  readonly notes: string;
-  readonly customers: ReadonlyArray<PriceIncreaseCustomer>;
-  readonly styleNo: string | null;
-  readonly productType: PriceIncreaseProductType;
-  readonly specStatus: PriceIncreaseSpecStatus;
-  readonly stockedOnly: boolean;
-  readonly raisedBefore: string | null;
-  readonly includeProspects: boolean;
-  readonly recordOnly: boolean;
-  readonly excludeItems: ReadonlyArray<string>;
-  readonly excludeGrades: ReadonlyArray<string>;
-}
-
-export const draftOf = (i: PriceIncrease): CustomerIncreaseDraft => ({
-  name: i.name,
-  effectiveDate: i.effectiveDate,
-  defaultPct: i.defaultPct,
-  notes: i.notes,
-  customers: i.customers,
-  styleNo: i.styleNo,
-  productType: i.productType,
-  specStatus: i.specStatus,
-  stockedOnly: i.stockedOnly,
-  raisedBefore: i.raisedBefore,
-  includeProspects: i.includeProspects,
-  recordOnly: i.recordOnly,
-  excludeItems: i.excludeItems,
-  excludeGrades: i.excludeGrades,
-});
+import { pctText } from "./letter-wording";
 
 const SPEC_PAGE = 500;
 const MAX_PAGES = 40;
 
-/**
- * The customer increase: its name, date and default %, and the customers it covers with
- * their own % (a reason whenever it differs from the default). Read-only once applied.
- */
 export function CustomerIncreaseEditor({
   draft,
   onChange,
@@ -108,21 +67,22 @@ export function CustomerIncreaseEditor({
   readonly onChange: (next: CustomerIncreaseDraft) => void;
   readonly readOnly: boolean;
 }) {
-  const set = <K extends keyof CustomerIncreaseDraft>(key: K, v: CustomerIncreaseDraft[K]) =>
-    onChange({ ...draft, [key]: v });
+  const { customers, defaultPct } = draft;
+  const set: DraftProps["set"] = (key, value) => onChange({ ...draft, [key]: value });
+  const form = { draft, set, readOnly };
   const setCustomer = (code: string, patch: Partial<PriceIncreaseCustomer>) =>
     set(
       "customers",
-      draft.customers.map((c) => (c.customerCode === code ? { ...c, ...patch } : c)),
+      customers.map((c) => (c.customerCode === code ? { ...c, ...patch } : c)),
     );
-  /** Customers at the old default (with no reason) follow a new default. */
+  /** Customers at the old default, with no reason given, follow the new one. */
   const setDefault = (pct: number | null) => {
     if (pct === null) return;
     onChange({
       ...draft,
       defaultPct: pct,
-      customers: draft.customers.map((c) =>
-        !differs(c.pct, draft.defaultPct) && c.reason.trim() === "" ? { ...c, pct } : c,
+      customers: customers.map((c) =>
+        !differs(c.pct, defaultPct) && c.reason.trim() === "" ? { ...c, pct } : c,
       ),
     });
   };
@@ -132,63 +92,54 @@ export function CustomerIncreaseEditor({
       ? accounts.value.filter((c) => c.accountType === "prospect").map((c) => c.code)
       : [],
   );
+  const have = new Set(customers.map((c) => c.customerCode));
   const add = (rows: ReadonlyArray<{ code: string; name: string }>) => {
-    const have = new Set(draft.customers.map((c) => c.customerCode));
     const fresh = rows
-      .filter((r) => !have.has(r.code))
-      .filter((r) => draft.includeProspects || !prospectCodes.has(r.code))
+      .filter((r) => !have.has(r.code) && (draft.includeProspects || !prospectCodes.has(r.code)))
       .map((r) => ({
         customerCode: r.code,
         customerName: r.name,
         ...(prospectCodes.has(r.code) ? { prospect: true } : {}),
-        pct: draft.defaultPct,
+        pct: defaultPct,
         reason: "",
       }));
-    if (fresh.length > 0) set("customers", [...draft.customers, ...fresh]);
+    if (fresh.length > 0) set("customers", [...customers, ...fresh]);
     return fresh.length;
   };
 
-  const missing = draft.customers.filter((c) => needsReason(c, draft.defaultPct)).length;
-  const prospectsListed = draft.customers.filter((c) => c.prospect).length;
-  const exceptions = draft.customers.filter((c) => differs(c.pct, draft.defaultPct)).length;
+  const limits = limitsText(draft);
+  const missing = customers.filter((c) => needsReason(c, defaultPct)).length;
+  const prospectsListed = customers.filter((c) => c.prospect).length;
+  const exceptions = customers.filter((c) => differs(c.pct, defaultPct)).length;
   const sorted = useMemo(
     () =>
-      [...draft.customers].sort((a, b) =>
+      [...customers].sort((a, b) =>
         (a.customerName ?? a.customerCode).localeCompare(b.customerName ?? b.customerCode),
       ),
-    [draft.customers],
+    [customers],
   );
 
   return (
     <>
       <Panel title="Increase">
         <FieldGrid cols={4}>
-          <LabelledField label="Name" className="col-span-2">
-            {(id) => (
-              <Input
-                id={id}
-                className="h-9"
-                value={draft.name}
-                disabled={readOnly}
-                onChange={(e) => set("name", e.target.value)}
-              />
-            )}
-          </LabelledField>
-          <LabelledField label="Effective date">
-            {(id) => (
-              <Input
-                id={id}
-                type="date"
-                className="h-9"
-                value={draft.effectiveDate}
-                disabled={readOnly}
-                onChange={(e) => set("effectiveDate", e.target.value)}
-              />
-            )}
-          </LabelledField>
+          <LabelledInput
+            label="Name"
+            fieldClass="col-span-2"
+            value={draft.name}
+            disabled={readOnly}
+            onValue={(v) => set("name", v)}
+          />
+          <LabelledInput
+            label="Effective date"
+            type="date"
+            value={draft.effectiveDate}
+            disabled={readOnly}
+            onValue={(v) => set("effectiveDate", v)}
+          />
           <NumberInput
             label="Default increase"
-            value={draft.defaultPct}
+            value={defaultPct}
             onChange={setDefault}
             suffix="%"
             disabled={readOnly}
@@ -207,13 +158,9 @@ export function CustomerIncreaseEditor({
         </LabelledField>
         <div className="mt-3 space-y-2">
           <ChipRow>
-            <CheckChip
-              checked={draft.recordOnly}
-              disabled={readOnly}
-              onChange={(v) => set("recordOnly", v)}
-            >
+            <DraftChip of="recordOnly" {...form}>
               Already in the prices (record only)
-            </CheckChip>
+            </DraftChip>
           </ChipRow>
           {draft.recordOnly && (
             <p className="text-muted-foreground text-xs">
@@ -225,23 +172,21 @@ export function CustomerIncreaseEditor({
         </div>
       </Panel>
 
-      {!draft.recordOnly && (
-        <IncreaseLimits draft={draft} onChange={onChange} readOnly={readOnly} />
-      )}
+      {!draft.recordOnly && <IncreaseLimits {...form} />}
 
       <Panel
-        title={`Customers (${draft.customers.length})`}
+        title={`Customers (${customers.length})`}
         description={
           exceptions > 0
-            ? `${exceptions} at a different % from the ${pctText(draft.defaultPct)} default`
-            : `Everyone at the ${pctText(draft.defaultPct)} default`
+            ? `${exceptions} at a different % from the ${pctText(defaultPct)} default`
+            : `Everyone at the ${pctText(defaultPct)} default`
         }
       >
-        {/* In the panel body, not its header: the two buttons don't fit beside the title on a phone. */}
+        {/* Not in the panel's header: the two don't fit beside the title on a phone. */}
         {!readOnly && (
           <div className="mb-3 flex flex-wrap gap-2">
             <AddCustomerPicker
-              exclude={draft.customers.map((c) => c.customerCode)}
+              have={have}
               includeProspects={draft.includeProspects}
               onAdd={(c) => add([c])}
             />
@@ -249,18 +194,18 @@ export function CustomerIncreaseEditor({
           </div>
         )}
         {prospectsListed > 0 && !draft.includeProspects && (
-          <p className="bg-warning-soft text-warning-ink mb-3 rounded-md px-3 py-2 text-sm font-medium">
+          <Warning>
             {prospectsListed} {prospectsListed === 1 ? "prospect is" : "prospects are"} on the list:
             tick “Include prospects” or remove them before you save.
-          </p>
+          </Warning>
         )}
         {missing > 0 && (
-          <p className="bg-warning-soft text-warning-ink mb-3 rounded-md px-3 py-2 text-sm font-medium">
+          <Warning>
             {missing} {missing === 1 ? "customer needs" : "customers need"} a reason for a % other
             than the default before you can save or apply.
-          </p>
+          </Warning>
         )}
-        {draft.customers.length === 0 ? (
+        {customers.length === 0 ? (
           <EmptyMessage
             icon={UsersIcon}
             title="No customers yet"
@@ -279,8 +224,8 @@ export function CustomerIncreaseEditor({
             </TableHeader>
             <TableBody>
               {sorted.map((c) => {
-                const dev = differs(c.pct, draft.defaultPct);
-                const need = needsReason(c, draft.defaultPct);
+                const dev = differs(c.pct, defaultPct);
+                const name = c.customerName ?? c.customerCode;
                 return (
                   <TableRow key={c.customerCode} className={cn(dev && "bg-warning-soft/40")}>
                     <TableCell>
@@ -298,7 +243,7 @@ export function CustomerIncreaseEditor({
                       ) : (
                         <div className="flex items-center gap-1">
                           <NumberInput
-                            aria-label={`Increase for ${c.customerName ?? c.customerCode}`}
+                            aria-label={`Increase for ${name}`}
                             value={c.pct}
                             onChange={(v) => v !== null && setCustomer(c.customerCode, { pct: v })}
                             suffix="%"
@@ -310,7 +255,7 @@ export function CustomerIncreaseEditor({
                               size="xs"
                               {...fillsBox}
                               onClick={() =>
-                                setCustomer(c.customerCode, { pct: draft.defaultPct, reason: "" })
+                                setCustomer(c.customerCode, { pct: defaultPct, reason: "" })
                               }
                             >
                               Default
@@ -326,8 +271,8 @@ export function CustomerIncreaseEditor({
                         <Input
                           className="h-9 min-w-40"
                           value={c.reason}
-                          aria-invalid={need}
-                          aria-label={`Reason for ${c.customerName ?? c.customerCode}`}
+                          aria-invalid={needsReason(c, defaultPct)}
+                          aria-label={`Reason for ${name}`}
                           placeholder={dev ? "Reason required" : "Only if not the default"}
                           onChange={(e) => setCustomer(c.customerCode, { reason: e.target.value })}
                         />
@@ -338,11 +283,11 @@ export function CustomerIncreaseEditor({
                         <Button
                           variant="ghost"
                           size="icon-sm"
-                          aria-label={`Remove ${c.customerName ?? c.customerCode}`}
+                          aria-label={`Remove ${name}`}
                           onClick={() =>
                             set(
                               "customers",
-                              draft.customers.filter((x) => x.customerCode !== c.customerCode),
+                              customers.filter((x) => x.customerCode !== c.customerCode),
                             )
                           }
                         >
@@ -356,11 +301,11 @@ export function CustomerIncreaseEditor({
             </TableBody>
           </Table>
         )}
-        {!readOnly && draft.customers.length > 0 && (
+        {!readOnly && customers.length > 0 && (
           <div className="mt-3">
             <QuoteHint>
-              {limitsText(draft)
-                ? `Applying raises each customer's selling prices on the items the limits above allow (${limitsText(draft)}): their quantity-break prices, and the price bands of those items.`
+              {limits
+                ? `Applying raises each customer's selling prices on the items the limits above allow (${limits}): their quantity-break prices, and the price bands of those items.`
                 : "Applying raises each customer's current selling prices: the quantity-break prices of their live or approved items, and their customer price bands. A newer version still being worked on goes up too, where its price is still the one on sale."}
             </QuoteHint>
           </div>
@@ -370,22 +315,44 @@ export function CustomerIncreaseEditor({
   );
 }
 
-/** A searchable list of customers to add; stays open to add several. */
+function DraftChip({
+  of,
+  draft,
+  set,
+  readOnly,
+  children,
+}: DraftProps & {
+  readonly of: "recordOnly" | "stockedOnly" | "includeProspects";
+  readonly children: ReactNode;
+}) {
+  return (
+    <CheckChip checked={draft[of]} disabled={readOnly} onChange={(v) => set(of, v)}>
+      {children}
+    </CheckChip>
+  );
+}
+
+function Warning({ children }: { readonly children: ReactNode }) {
+  return (
+    <p className="bg-warning-soft text-warning-ink mb-3 rounded-md px-3 py-2 text-sm font-medium">
+      {children}
+    </p>
+  );
+}
+
 function AddCustomerPicker({
-  exclude,
+  have,
   includeProspects,
   onAdd,
 }: {
-  readonly exclude: ReadonlyArray<string>;
+  readonly have: ReadonlySet<string>;
   readonly includeProspects: boolean;
   readonly onAdd: (c: { code: string; name: string }) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const result = useAtomValue(customerListAtom);
   const rows = AsyncResult.isSuccess(result) ? result.value : [];
-  const excluded = new Set(exclude);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover>
       <PopoverTrigger asChild>
         <Button size="sm">
           <PlusIcon />
@@ -401,10 +368,9 @@ function AddCustomerPicker({
             </CommandEmpty>
             <CommandGroup>
               {rows
-                .filter((c) => !c.inactive)
-                .filter((c) => includeProspects || c.accountType !== "prospect")
+                .filter((c) => !c.inactive && (includeProspects || c.accountType !== "prospect"))
                 .map((c) => {
-                  const added = excluded.has(c.code);
+                  const added = have.has(c.code);
                   return (
                     <CommandItem
                       key={c.code}
@@ -431,7 +397,6 @@ function AddCustomerPicker({
   );
 }
 
-/** Adds every customer with a live or approved spec (pages through the spec list). */
 function LiveSpecCustomersButton({
   onFound,
 }: {
@@ -472,22 +437,10 @@ function LiveSpecCustomersButton({
   );
 }
 
-/**
- * Which items the increase raises (OrderlineBOX PCKm004's selections): a style, corrugated or
- * not, live or pending items, items with stock, items raised before a date; and whether
- * prospects can be among its customers.
- */
-function IncreaseLimits({
-  draft,
-  onChange,
-  readOnly,
-}: {
-  readonly draft: CustomerIncreaseDraft;
-  readonly onChange: (next: CustomerIncreaseDraft) => void;
-  readonly readOnly: boolean;
-}) {
-  const set = <K extends keyof CustomerIncreaseDraft>(key: K, v: CustomerIncreaseDraft[K]) =>
-    onChange({ ...draft, [key]: v });
+/** Which items the increase raises (OrderlineBOX PCKm004's selections). */
+function IncreaseLimits(form: DraftProps) {
+  const { draft, set, readOnly } = form;
+  const limits = limitsText(draft);
   const styles = useAtomValue(stylesAtom({}));
   const styleNos = AsyncResult.isSuccess(styles)
     ? [...new Set(styles.value.map((s) => s.styleNo))].sort()
@@ -496,9 +449,7 @@ function IncreaseLimits({
   return (
     <Panel
       title="Items it raises"
-      description={
-        limitsText(draft) ? `Limited to: ${limitsText(draft)}` : "Every live and approved item"
-      }
+      description={limits ? `Limited to: ${limits}` : "Every live and approved item"}
     >
       <FieldGrid cols={4}>
         <SelectInput
@@ -525,44 +476,25 @@ function IncreaseLimits({
           onChange={(v) => set("specStatus", v)}
           options={specStatusOptions}
         />
-        <LabelledField label="Raised before">
-          {(id) => (
-            <Input
-              id={id}
-              type="date"
-              className="h-9"
-              value={draft.raisedBefore ?? ""}
-              disabled={readOnly}
-              onChange={(e) => set("raisedBefore", e.target.value || null)}
-            />
-          )}
-        </LabelledField>
+        <LabelledInput
+          label="Raised before"
+          type="date"
+          value={draft.raisedBefore ?? ""}
+          disabled={readOnly}
+          onValue={(v) => set("raisedBefore", v || null)}
+        />
       </FieldGrid>
       <div className="mt-3">
         <ChipRow>
-          <CheckChip
-            checked={draft.stockedOnly}
-            disabled={readOnly}
-            onChange={(v) => set("stockedOnly", v)}
-          >
+          <DraftChip of="stockedOnly" {...form}>
             Only items with stock
-          </CheckChip>
-          <CheckChip
-            checked={draft.includeProspects}
-            disabled={readOnly}
-            onChange={(v) => set("includeProspects", v)}
-          >
+          </DraftChip>
+          <DraftChip of="includeProspects" {...form}>
             Include prospects
-          </CheckChip>
+          </DraftChip>
         </ChipRow>
       </div>
-      <Exclusions
-        items={draft.excludeItems}
-        grades={draft.excludeGrades}
-        onItems={(v) => set("excludeItems", v)}
-        onGrades={(v) => set("excludeGrades", v)}
-        readOnly={readOnly}
-      />
+      <Exclusions {...form} />
     </Panel>
   );
 }

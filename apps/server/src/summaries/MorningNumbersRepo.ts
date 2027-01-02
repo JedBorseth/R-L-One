@@ -18,6 +18,7 @@ import { WHY_NOT_ON_TIME } from "../despatch/whyNotOnTime.ts";
 import { addDays } from "../production/Calendar.ts";
 import { ProductionReportRepo } from "../production/ProductionReportRepo.ts";
 import { wonBetween } from "../quoting/wonSql.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { rowAs, rowsAs } from "../shared/rows.ts";
 import { monthOf, weekStart } from "./SummaryRepo.ts";
 
@@ -191,16 +192,13 @@ export class MorningNumbersRepo extends Context.Service<MorningNumbersRepo>()(
             })),
             Effect.orDie,
           );
-        const [row, efficiencyReport, downtimeLines, redosWeek, redosMonth] = yield* Effect.all(
-          [
-            numbers,
-            reports.efficiency({ from: effFrom, to: asOf }).pipe(Effect.orDie),
-            reports.downtime({ from: week, to: asOf }).pipe(Effect.orDie),
-            redosFrom(week),
-            redosFrom(month),
-          ],
-          { concurrency: "unbounded" },
-        );
+        const [row, efficiencyReport, downtimeLines, redosWeek, redosMonth] = yield* atOnce([
+          numbers,
+          reports.efficiency({ from: effFrom, to: asOf }).pipe(Effect.orDie),
+          reports.downtime({ from: week, to: asOf }).pipe(Effect.orDie),
+          redosFrom(week),
+          redosFrom(month),
+        ]);
 
         const rated = (from: IsoDate, c: typeof Counts.Type) => {
           const rate = onTimeRate(from, { ...c, counted: c.delivered + row.overdue });

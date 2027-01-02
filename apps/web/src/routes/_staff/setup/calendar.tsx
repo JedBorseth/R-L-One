@@ -3,20 +3,28 @@ import type { CalendarDay, IsoDate } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CalendarRangeIcon, CopyIcon, PlusIcon } from "lucide-react";
+import { CalendarRangeIcon, CopyIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmButton } from "@/components/confirm";
-import { type Column, DataTable } from "@/components/data-table";
+import type { Column } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PeriodFilter } from "@/components/period-filter";
-import { QueryView } from "@/components/query-view";
 import { CalendarDayDialog } from "@/components/setup/calendar-day-dialog";
-
 import { dayClassLabel } from "@/components/setup/day-class";
 import { closedDaysWords, plantClosedDays } from "@/components/setup/plant-year";
+import {
+  AddButton,
+  buttonsColumn,
+  column,
+  figures,
+  ListOf,
+  mono,
+  useConfirmed,
+  useRowDialog,
+} from "@/components/setup/setup-parts";
 import {
   BoardLeadSection,
   PlanningBufferSection,
@@ -51,30 +59,44 @@ export const Route = createFileRoute("/_staff/setup/calendar")({
   component: CalendarPage,
 });
 
+const calendarDays = ({
+  from,
+  to,
+  ...whose
+}: {
+  readonly machineCode?: string;
+  readonly includePlant?: boolean;
+  readonly everyMachine?: boolean;
+  readonly from: string;
+  readonly to: string;
+}) =>
+  RlOneClient.query(
+    "listCalendarDays",
+    { ...whose, from: from as IsoDate, to: to as IsoDate },
+    { reactivityKeys: [calendarKey] },
+  );
+
 const baseColumns: ReadonlyArray<Column<CalendarDay>> = [
-  { header: "Day", cell: (d) => date(d.day), sort: (d) => d.day },
+  column("Day", (d) => d.day, date),
   {
     header: "Machine",
-    cell: (d) => (d.machineCode ? <span className="font-mono">{d.machineCode}</span> : "Plant"),
+    cell: (d) => (d.machineCode ? mono(d.machineCode) : "Plant"),
     sort: (d) => d.machineCode ?? "Plant",
   },
-  {
-    header: "Hours",
-    cell: (d) => (d.hours === 0 ? "Closed" : qty(d.hours)),
-    numeric: true,
-    sort: (d) => d.hours,
-  },
-  {
-    header: "Kind",
-    cell: (d) => dayClassLabel(d.dayClass),
-    sort: (d) => dayClassLabel(d.dayClass),
-  },
-  {
-    header: "Note",
-    cell: (d) => <OneLine fill>{d.note}</OneLine>,
-    sort: (d) => d.note,
-    className: fillColumn,
-  },
+  figures(
+    "Hours",
+    (d) => d.hours,
+    (hours) => (hours === 0 ? "Closed" : qty(hours)),
+  ),
+  column("Kind", (d) => dayClassLabel(d.dayClass)),
+  column(
+    "Note",
+    (d) => d.note,
+    (note) => <OneLine fill>{note}</OneLine>,
+    {
+      className: fillColumn,
+    },
+  ),
 ];
 
 function CalendarPage() {
@@ -90,17 +112,13 @@ function CalendarPage() {
   const machine = search.machine?.trim().toUpperCase();
   const machineCode = machine && /^[A-Z0-9]{1,6}$/.test(machine) ? machine : undefined;
 
-  const atom = RlOneClient.query(
-    "listCalendarDays",
-    {
-      ...(machineCode ? { machineCode, includePlant: true } : { everyMachine: true }),
-      from: from as IsoDate,
-      to: to as IsoDate,
-    },
-    { reactivityKeys: [calendarKey] },
-  );
+  const atom = calendarDays({
+    ...(machineCode ? { machineCode, includePlant: true } : { everyMachine: true }),
+    from,
+    to,
+  });
 
-  const [dialog, setDialog] = useState<{ day: CalendarDay | null } | null>(null);
+  const dialog = useRowDialog<CalendarDay>();
   const [rangeOpen, setRangeOpen] = useState(false);
 
   // Changing the calendar is planning work: it needs production.edit, not setup.edit.
@@ -111,23 +129,16 @@ function CalendarPage() {
   const canCopy = access.canCall("copyMachineCalendar");
   const columns: ReadonlyArray<Column<CalendarDay>> = [
     ...baseColumns,
-    ...(canSet || canDelete
-      ? [
-          {
-            header: "",
-            cell: (d: CalendarDay) => (
-              <div className="flex justify-end gap-2">
-                {canSet && (
-                  <Button variant="outline" size="sm" onClick={() => setDialog({ day: d })}>
-                    Change
-                  </Button>
-                )}
-                {canDelete && <RemoveButton day={d} />}
-              </div>
-            ),
-          },
-        ]
-      : []),
+    ...buttonsColumn<CalendarDay>(canSet || canDelete, (d) => (
+      <>
+        {canSet && (
+          <Button variant="outline" size="sm" onClick={() => dialog.edit(d)}>
+            Change
+          </Button>
+        )}
+        {canDelete && <RemoveButton day={d} />}
+      </>
+    )),
   ];
 
   return (
@@ -144,26 +155,21 @@ function CalendarPage() {
               Set a range
             </Button>
           )}
-          {canSet && (
-            <Button size="sm" className="h-8" onClick={() => setDialog({ day: null })}>
-              <PlusIcon />
-              Set a day
-            </Button>
-          )}
+          {canSet && <AddButton onClick={dialog.add}>Set a day</AddButton>}
         </>
       }
     >
       <CalendarRangeDialog open={rangeOpen} machineCode={machineCode} onOpenChange={setRangeOpen} />
       <CalendarDayDialog
-        open={dialog !== null}
-        day={dialog?.day ?? null}
+        open={dialog.open}
+        day={dialog.row}
         machineCode={machineCode}
-        onOpenChange={(open) => !open && setDialog(null)}
+        onOpenChange={dialog.onOpenChange}
       />
       <WorkingWeekSection machineCode={machineCode} />
       <Section title="Days that differ">
         <div className="space-y-4">
-          <PlantYears today={today} onAdd={canSet ? () => setDialog({ day: null }) : undefined} />
+          <PlantYears today={today} onAdd={canSet ? dialog.add : undefined} />
           <FilterBar>
             <SearchFilter
               label="Machine"
@@ -180,21 +186,13 @@ function CalendarPage() {
             <DateFilter label="To" value={to} onChange={(value) => setSearch({ to: value })} />
             <PeriodFilter from={from} to={to} onChange={setSearch} />
           </FilterBar>
-          <QueryView atom={atom}>
-            {(rows) => (
-              <DataTable
-                rows={rows}
-                columns={columns}
-                rowKey={(d) => d.id}
-                onRowClick={canSet ? (day) => setDialog({ day }) : undefined}
-                empty={
-                  machineCode
-                    ? `No exceptions in this range for ${machineCode} or the plant: every day follows the working week.`
-                    : "No exceptions in this range for the plant or any machine: every day follows the working week."
-                }
-              />
-            )}
-          </QueryView>
+          <ListOf
+            atom={atom}
+            columns={columns}
+            rowKey={(d) => d.id}
+            onEdit={canSet && dialog.edit}
+            empty={`No exceptions in this range for ${machineCode ? `${machineCode} or the plant` : "the plant or any machine"}: every day follows the working week.`}
+          />
         </div>
       </Section>
       <PlanningBufferSection />
@@ -203,7 +201,6 @@ function CalendarPage() {
   );
 }
 
-/** What the year's list says: how many days the plant is closed, and which. */
 function PlantYears({
   today,
   onAdd,
@@ -225,10 +222,9 @@ function PlantYears({
         </li>
       </ul>
       {onAdd && (
-        <Button size="sm" variant="outline" className="h-8" onClick={onAdd}>
-          <PlusIcon />
+        <AddButton variant="outline" onClick={onAdd}>
           Add a closed day
-        </Button>
+        </AddButton>
       )}
     </div>
   );
@@ -236,15 +232,7 @@ function PlantYears({
 
 function PlantYear({ year }: { readonly year: number }) {
   const days = useAtomValue(
-    RlOneClient.query(
-      "listCalendarDays",
-      {
-        everyMachine: true,
-        from: `${year}-01-01` as IsoDate,
-        to: `${year}-12-31` as IsoDate,
-      },
-      { reactivityKeys: [calendarKey] },
-    ),
+    calendarDays({ everyMachine: true, from: `${year}-01-01`, to: `${year}-12-31` }),
   );
   const machines = useAtomValue(allMachinesAtom);
   if (!AsyncResult.isSuccess(days) || !AsyncResult.isSuccess(machines)) return null;
@@ -257,8 +245,8 @@ function PlantYear({ year }: { readonly year: number }) {
 }
 
 /**
- * Gives every other active machine this machine's calendar from `from` on: its dated days
- * and its weekday hours (OrderlineBOX's "Apply To All Machines").
+ * Gives every other active machine this one's dated days and weekday hours (OrderlineBOX's "Apply
+ * To All Machines").
  */
 function CopyToAllButton({
   machineCode,
@@ -295,9 +283,8 @@ function CopyToAllButton({
   );
 }
 
-/** Removes an exception, so the day follows the working week again. */
 function RemoveButton({ day }: { readonly day: CalendarDay }) {
-  const remove = useAtomSet(deleteCalendarDayMutation, { mode: "promiseExit" });
+  const remove = useConfirmed(deleteCalendarDayMutation, [calendarKey]);
   const who = day.machineCode ?? "the plant";
   return (
     <ConfirmButton
@@ -306,13 +293,9 @@ function RemoveButton({ day }: { readonly day: CalendarDay }) {
       title={`Remove the exception on ${date(day.day)}?`}
       description={`The day follows the working week again for ${who}.`}
       confirmLabel="Remove"
-      onConfirm={async () => {
-        const exit = await remove({ payload: { id: day.id }, reactivityKeys: [calendarKey] });
-        if (Exit.isSuccess(exit)) {
-          toast.success(`${date(day.day)} follows the working week again for ${who}`);
-        }
-        return exit;
-      }}
+      onConfirm={() =>
+        remove({ id: day.id }, `${date(day.day)} follows the working week again for ${who}`)
+      }
     >
       Remove
     </ConfirmButton>

@@ -9,9 +9,8 @@ const Inches = Schema.Number.pipe(
 );
 
 /**
- * What to ask when somebody wants a price. Every field is optional: the call may only give a
- * size. A quote started from the request takes what fits its form, and the rest goes to its
- * internal notes (`intakeNotes`).
+ * What to ask when somebody wants a price. A quote started from it takes what fits its form, and
+ * the rest goes to its internal notes (`intakeNotes`).
  */
 export const QuoteIntake = Schema.Struct({
   /** Inside size, inches. */
@@ -23,36 +22,35 @@ export const QuoteIntake = Schema.Struct({
   firstQuantity: Schema.optionalKey(Pieces),
   futureQuantity: Schema.optionalKey(Pieces),
   print: Schema.optionalKey(Text(200)),
-  /** What goes in it, and how heavy that is. */
   use: Schema.optionalKey(Text(500)),
   weight: Schema.optionalKey(Text(100)),
-  /** What limits delivery: no dock, a small truck, pallet height, hours. */
+  /** No dock, a small truck, pallet height, hours. */
   deliveryLimits: Schema.optionalKey(Text(500)),
   budget: Schema.optionalKey(Text(100)),
-  /** What they pay now. */
   currentPrice: Schema.optionalKey(Text(100)),
-  /** One order, or one that repeats. */
   repeat: Schema.optionalKey(Schema.Literals(["one_time", "repeat"])),
 });
 export type QuoteIntake = typeof QuoteIntake.Type;
 
 export const INTAKE_REPEAT_LABELS = { one_time: "One time", repeat: "Repeat" } as const;
 
+const sidesOf = ({ length, width, depth }: QuoteIntake) =>
+  [
+    ["L", length],
+    ["W", width],
+    ["D", depth],
+  ] as const;
+
 /** "12 × 10 × 8 in": the sides given, or null with none. */
 export const intakeSizeText = (intake: QuoteIntake): string | null => {
-  const sides = [
-    ["L", intake.length],
-    ["W", intake.width],
-    ["D", intake.depth],
-  ] as const;
-  const given = sides.filter(([, v]) => v !== undefined);
+  const given = sidesOf(intake).filter(([, v]) => v !== undefined);
   if (given.length === 0) return null;
   return given.length === 3 || (given.length === 2 && intake.depth === undefined)
     ? `${given.map(([, v]) => v).join(" × ")} in`
     : `${given.map(([side, v]) => `${side} ${v}`).join(", ")} in`;
 };
 
-/** What was answered, as label and text, in the order it is asked. */
+/** In the order it is asked. */
 export const intakeLines = (
   intake: QuoteIntake,
 ): ReadonlyArray<{ readonly label: string; readonly text: string }> => {
@@ -75,7 +73,7 @@ export const intakeLines = (
   );
 };
 
-/** The intake with blank text dropped, as it is kept. */
+/** Blank text dropped. */
 export const cleanIntake = (intake: QuoteIntake): QuoteIntake =>
   Object.fromEntries(
     Object.entries(intake)
@@ -87,12 +85,10 @@ export const cleanIntake = (intake: QuoteIntake): QuoteIntake =>
 const MAILER = /\bmailers?\b|tuck[- ]?(?:top|front)|\broll[- ]?end\b.*\btuck\b|\bpizza\b/i;
 
 /**
- * A quote type's starting inputs with the size and quantities asked for. Only fields the type's
- * own form has are filled (`L`, `W` and `D`, which a partition keeps as its height `H`), so a type
- * sized another way keeps its defaults; the size is in the quote's internal notes either way.
- * `asked` is every quantity wanted, for a request that gave more than a first and a later one.
- * Die cut work starts as a flat blank, which has no depth: with one asked for it opens as a tray
- * (a mailer when `words`, the request's title and details, say so) at the three sizes.
+ * Only fields the type's own form has are filled (a partition keeps `D` as its height `H`), so a
+ * type sized another way keeps its defaults. `asked` is every quantity wanted, for a request that
+ * gave more than two. Die cut work starts as a flat blank, which has no depth: with one asked for
+ * it opens as a tray, or a mailer when `words` (the request's title and details) say so.
  */
 export const withIntake = <I extends BaseInputs>(
   inputs: I,
@@ -102,15 +98,10 @@ export const withIntake = <I extends BaseInputs>(
 ): I => {
   const own = inputs as unknown as Readonly<Record<string, unknown>>;
   const out: Record<string, unknown> = {};
-  const sides = [
-    ["L", intake.length],
-    ["W", intake.width],
-    ["D", intake.depth],
-  ] as const;
   // A box has its size on the quote itself, a custom quote under `dims`.
   const dims = own.dims as Readonly<Record<string, unknown>> | undefined;
   const sized: Record<string, unknown> = {};
-  for (const [key, value] of sides) {
+  for (const [key, value] of sidesOf(intake)) {
     if (value === undefined) continue;
     if (typeof own[key] === "number") out[key] = value;
     else if (key === "D" && typeof own.H === "number") out.H = value;
@@ -131,10 +122,7 @@ export const withIntake = <I extends BaseInputs>(
   return { ...inputs, ...out };
 };
 
-/**
- * What a customer asked for on their status page, as an intake: the size when it reads as one
- * (`sizeAsked`) and the print. Their quantities go beside it.
- */
+/** From their status page. Their quantities go beside it. */
 export const customerIntake = (request: {
   readonly dimensions: string;
   readonly colours: string;

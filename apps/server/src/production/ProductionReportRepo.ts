@@ -25,6 +25,7 @@ import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
+import { atOnce } from "../shared/atOnce.ts";
 import { followFilters } from "../shared/followFilters.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { isNormalDay, ProductionCalendar, requireRange } from "./Calendar.ts";
@@ -488,7 +489,7 @@ export class ProductionReportRepo extends Context.Service<ProductionReportRepo>(
         input: ProductionReportInput,
       ) {
         yield* checkRange(input);
-        const [lines, output] = yield* Effect.all([
+        const [lines, output] = yield* atOnce([
           byReason(
             input,
             ["waste", "scrap_qty"],

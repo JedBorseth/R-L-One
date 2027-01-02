@@ -5,8 +5,8 @@ import type * as SqlClient from "effect/sql/SqlClient";
 import { rowsOf } from "../shared/rows.ts";
 
 /**
- * The carrier order `orderNo`'s last BOL went by, to delivery address `addressId` (SQL
- * expressions), as domain `LastCarrier` JSON; null when that one did not go by a named carrier.
+ * The carrier order `orderNo`'s last BOL to `addressId` went by (both SQL), as `LastCarrier` JSON;
+ * null when it did not go by a named one.
  */
 export const LAST_CARRIER = (orderNo: string, addressId: string) => `(
   SELECT CASE WHEN x.delivery_method = 'carrier' AND btrim(x.haulier) <> ''
@@ -23,10 +23,7 @@ export const LAST_CARRIER = (orderNo: string, addressId: string) => `(
 
 const readLast = rowsOf({ last: Schema.NullOr(LastCarrier) });
 
-/**
- * `LAST_CARRIER` for a new BOL of `orderNos` to `addressId`: only when it is of one order, and
- * nobody said that it goes some other way than by carrier.
- */
+/** Only for a BOL of one order, when nobody said that it goes some other way. */
 export const lastCarrierFor = Effect.fn("lastCarrierFor")(function* (
   sql: SqlClient.SqlClient,
   orderNos: ReadonlyArray<number>,

@@ -17,7 +17,6 @@ import {
 import { SpecEditButton } from "@/components/specs/spec-edit-button";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { useCanEditDesign } from "@/components/specs/spec-in-place";
-
 import {
   isSpecEditable,
   SpecReadinessPanel,

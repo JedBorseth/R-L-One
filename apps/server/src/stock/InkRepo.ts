@@ -30,6 +30,7 @@ import { columnsOf } from "../customers/sqlHelpers.ts";
 import { countOf, orderNotes } from "../purchasing/orderNotes.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { actorId } from "../shared/Actor.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
@@ -375,7 +376,7 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
           inks: [],
         });
       }
-      const rows = yield* sql`
+      const needed = sql`
           SELECT i.part_id AS "partId", ip.part_no AS "partNo", i.colour,
                  min(pi.colour) AS "plateColour", i.ink_type AS "inkType",
                  ip.unit_code AS "unitCode", f.free, f.on_order AS "onOrder",
@@ -393,10 +394,11 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
                    i.job_qty, f.jobs, f.next_po_no, f.next_due_on, w.wo_no
           ORDER BY min(array_position(${job.colours ?? []}::text[], pi.colour))
         `.pipe(readJobInks);
-      const allLinked = yield* sql<{ colour: string }>`
+      const allLinked = sql<{ colour: string }>`
           SELECT colour FROM plate_inks WHERE tooling_id = ${job.toolingId}
         `.pipe(Effect.orDie);
-      const linked = new Set(allLinked.map((l) => l.colour));
+      const [rows, links] = yield* atOnce([needed, allLinked]);
+      const linked = new Set(links.map((l) => l.colour));
       return new JobInks({
         woNo,
         plateNumber: job.plateNumber,

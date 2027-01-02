@@ -34,7 +34,13 @@ import {
   toConfirmIf,
   toolingStatusIf,
 } from "../one-time.ts";
-import { fitsInRows, overDie, overLayout } from "../over-layout.ts";
+import {
+  blankFitsSheet,
+  fitsInRows,
+  overDie,
+  overLayout,
+  sheetTooSmallText,
+} from "../over-layout.ts";
 import { outsideWorkPart, priceExtraLabel } from "../price-extras.ts";
 import type {
   BaseInputs,
@@ -64,7 +70,7 @@ import {
   readDieSheet,
   specDieSize,
 } from "./boxes/die-sheet.ts";
-import { DIE_CUTTERS } from "./boxes/geometry.ts";
+import { blanksUp, DIE_CUTTERS } from "./boxes/geometry.ts";
 import { coloursLabel, coloursText } from "./boxes/print.ts";
 import { BOX_CENTRE, noCentreRate, withEveryMachine } from "./custom-centres.ts";
 import { flagIf, isRecord, numOrNull, readUpgrades, recordOf } from "./shared.ts";
@@ -404,20 +410,15 @@ export const customSuggestBlank = (
 };
 
 /**
- * Blanks to cut from a sheet, as a screen fills it in: a plain grid, all one way round, since a
- * box's flute has to run one way. Outs typed by hand are held to a looser rule (`over-layout.ts`),
- * which also takes some of them turned.
+ * Suggested blanks to cut from a sheet, as a screen fills it in and as the box types count them:
+ * a plain grid, the blank's width across the sheet's, so a box's flutes run up its sides. Outs typed
+ * by hand are held to a looser rule (`over-layout.ts`), which also takes some of them turned.
  */
 export const customOutsOnSheet = (
   blank: { readonly w: number; readonly l: number } | null,
   sheetW: number,
   sheetL: number,
-): number => {
-  if (!blank || !(blank.w > 0) || !(blank.l > 0)) return 0;
-  const a = Math.floor(sheetW / blank.w) * Math.floor(sheetL / blank.l);
-  const b = Math.floor(sheetW / blank.l) * Math.floor(sheetL / blank.w);
-  return Math.max(a, b);
-};
+): number => (blank ? blanksUp(blank, sheetW, sheetL) : 0);
 
 const str = (v: unknown, d = ""): string =>
   typeof v === "string" ? v : typeof v === "number" ? String(v) : d;
@@ -443,6 +444,13 @@ const normalizeBoardSpec = (v: unknown): BoardSpec | null => {
 /** A quote that names its die, new or existing, is die cut, whatever its style is called. */
 export const customDieCut = (I: Pick<CustomInputs, "style" | "dieRef">): boolean =>
   I.style === "Die-cut" || !!I.dieRef;
+
+/**
+ * Whether the quote's blank may lie either way round on a sheet: not one the screen suggests (RSC,
+ * HSC, FOL, Tray), which keeps its direction as it does on the box type the quote can move to.
+ */
+export const customBlankTurns = (I: Pick<CustomInputs, "style" | "dieRef">): boolean =>
+  customDieCut(I) || !CUSTOM_BLANK_STYLES.includes(I.style);
 
 type DieInputs = Pick<CustomInputs, "style" | "dieRef" | "blank" | "board">;
 
@@ -470,6 +478,20 @@ export const customBlankNow = (I: Pick<CustomInputs, "style" | "dims" | "board">
 /** To the sixteenth, as blanks are kept. */
 const sameSize = (a: number, b: number) => Math.abs(a - b) < 1 / 32;
 
+/** Whether a line's sheet is only a blank's size: made to it, and no sheet of its own. */
+const isMadeTo = (
+  line: Pick<CustomBoardLine, "sheetW" | "sheetL">,
+  blank: CustomInputs["blank"],
+): boolean => !!blank && sameSize(line.sheetW, blank.w) && sameSize(line.sheetL, blank.l);
+
+/** Whether the first line's sheet was ordered to the quote's blank, as it holds it or makes it now. */
+export const customSheetIsBlank = (
+  I: Pick<CustomInputs, "style" | "dims" | "board" | "blank">,
+): boolean => {
+  const line = I.board[0];
+  return !!line && !line.stock && (isMadeTo(line, I.blank) || isMadeTo(line, customBlankNow(I)));
+};
+
 /**
  * The blank the quote still holds though its size, style or flute has changed since, with the one
  * it makes now; null when they agree, and where the screen suggests none (a die cut, other styles).
@@ -483,13 +505,10 @@ export const customOldBlank = (
 };
 
 const OLD_BLANK = "The blank on this quote, ";
-const oldBlankText = ({ held, now }: NonNullable<ReturnType<typeof customOldBlank>>): string => {
-  const size = (b: { readonly w: number; readonly l: number }) =>
-    `${inchesText(b.w)} × ${inchesText(b.l)} in`;
-  return `${OLD_BLANK}${size(held)}, and its sheet are for an earlier size, style or flute. The box now makes a blank of ${size(now)}. Until the quote takes the new one, its item is made with the old one.`;
-};
+const oldBlankText = ({ held, now }: NonNullable<ReturnType<typeof customOldBlank>>): string =>
+  `${OLD_BLANK}${dimsText(held.w, held.l)} in, and its sheet are for an earlier size, style or flute. The box now makes a blank of ${dimsText(now.w, now.l)} in. Until the quote takes the new one, its item is made with the old one.`;
 
-/** Whether a quote's warning is the one about an old blank, which converting asks about too. */
+/** Converting asks about this warning too. */
 export const isOldBlank = (warning: string): boolean => warning.startsWith(OLD_BLANK);
 
 /**
@@ -503,8 +522,7 @@ export const withBlankNow = (I: CustomInputs): CustomInputs => {
   if (!old) return I;
   const { held, now } = old;
   if (!line) return { ...I, blank: now };
-  const toSize = sameSize(line.sheetW, held.w) && sameSize(line.sheetL, held.l);
-  const outs = toSize ? 0 : customOutsOnSheet(now, line.sheetW, line.sheetL);
+  const outs = isMadeTo(line, held) ? 0 : customOutsOnSheet(now, line.sheetW, line.sheetL);
   const { stock: _stock, ...own } = line;
   return {
     ...I,
@@ -991,6 +1009,11 @@ const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
     summary.push(...dieSheetSummary(die));
     if (die.sheetW > 0 && (die.finishedW > die.sheetW || die.finishedL > die.sheetL))
       warnings.push("The die's finished size is bigger than the sheet it is cut from.");
+  }
+  const line = I.board[0];
+  const sheet = { w: line?.sheetW ?? 0, l: line?.sheetL ?? 0 };
+  if (!die && I.blank && !blankFitsSheet(I.blank, sheet, customBlankTurns(I))) {
+    warnings.push(sheetTooSmallText(I.blank, sheet, line?.stock === true));
   }
   if (needsDie(I) && !saysDie(I)) {
     warnings.push(

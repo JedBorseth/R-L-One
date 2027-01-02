@@ -1,5 +1,3 @@
-import { useAtomSet } from "@effect/atom-react";
-import * as Exit from "effect/Exit";
 import { ArrowDownIcon, ArrowUpIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -10,21 +8,16 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
+import { useSave } from "@/lib/use-save";
 import { setMyDashboardMutation, staffKey } from "@/rpc/access";
 
-/**
- * "Customize": the signed-in user picks which panels their dashboard shows and in what order,
- * from the panels their permissions allow, or puts back their role's default. Saved in their
- * preferences (`setMyDashboard`), so it follows them to any computer.
- */
+/** Which panels the user's dashboard shows, and in what order: saved in their preferences. */
 export function CustomizeDashboardButton({
   dashboard,
   shown,
   custom,
 }: {
   readonly dashboard: DashboardId;
-  /** The panels on the dashboard now, in order. */
   readonly shown: ReadonlyArray<PanelId>;
   /** Whether they arranged it themselves (else it is the role's default). */
   readonly custom: boolean;
@@ -64,7 +57,7 @@ function CustomizeForm({
   readonly onDone: () => void;
 }) {
   const access = useAccess();
-  const save = useAtomSet(setMyDashboardMutation, { mode: "promiseExit" });
+  const save = useSave(setMyDashboardMutation, [staffKey]);
   const allowed = panelsAllowed(access, dashboard);
   // What's on the dashboard first, in its order, then everything else it could show.
   const [order, setOrder] = useState<ReadonlyArray<PanelId>>(() => [
@@ -72,8 +65,6 @@ function CustomizeForm({
     ...allowed.filter((id) => !shown.includes(id)),
   ]);
   const [on, setOn] = useState<ReadonlySet<PanelId>>(() => new Set(shown));
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const name = DASHBOARDS[dashboard].label;
 
   const move = (index: number, by: -1 | 1) =>
@@ -93,11 +84,7 @@ function CustomizeForm({
     });
 
   const submit = async (panels: ReadonlyArray<PanelId> | null) => {
-    setError(null);
-    setPending(true);
-    const exit = await save({ payload: { dashboard, panels }, reactivityKeys: [staffKey] });
-    setPending(false);
-    if (Exit.isFailure(exit)) return setError(describeExit(exit));
+    if (!(await save.run({ dashboard, panels }))) return;
     toast.success(
       panels === null
         ? `Your ${name} dashboard is back to the default`
@@ -131,44 +118,42 @@ function CustomizeForm({
                 <span className="text-muted-foreground block text-xs">{panel.description}</span>
               </label>
               <div className="flex shrink-0 gap-0.5">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-7"
-                  aria-label={`Move ${panel.label} up`}
-                  disabled={index === 0}
-                  onClick={() => move(index, -1)}
-                >
-                  <ArrowUpIcon />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-7"
-                  aria-label={`Move ${panel.label} down`}
-                  disabled={index === order.length - 1}
-                  onClick={() => move(index, 1)}
-                >
-                  <ArrowDownIcon />
-                </Button>
+                {(
+                  [
+                    ["up", -1, index === 0, ArrowUpIcon],
+                    ["down", 1, index === order.length - 1, ArrowDownIcon],
+                  ] as const
+                ).map(([way, by, last, Icon]) => (
+                  <Button
+                    key={way}
+                    variant="ghost"
+                    size="icon"
+                    className="size-7"
+                    aria-label={`Move ${panel.label} ${way}`}
+                    disabled={last}
+                    onClick={() => move(index, by)}
+                  >
+                    <Icon />
+                  </Button>
+                ))}
               </div>
             </li>
           );
         })}
       </ol>
-      {error && <p className="text-destructive text-sm">{error}</p>}
+      {save.error && <p className="text-destructive text-sm">{save.error}</p>}
       <DialogButtons
         className="gap-2 sm:justify-between"
         quiet
         onCancel={() => submit(null)}
-        locked={pending || !custom}
+        locked={save.busy || !custom}
         cancel={<>Reset to the {name} default</>}
       >
         <div className="flex gap-2">
-          <Button variant="outline" disabled={pending} onClick={onDone}>
+          <Button variant="outline" disabled={save.busy} onClick={onDone}>
             Cancel
           </Button>
-          <Button disabled={pending} onClick={() => submit(order.filter((id) => on.has(id)))}>
+          <Button disabled={save.busy} onClick={() => submit(order.filter((id) => on.has(id)))}>
             Save
           </Button>
         </div>

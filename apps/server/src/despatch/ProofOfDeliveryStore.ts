@@ -12,27 +12,24 @@ import { forgetOnError, keepBytes, purgeDueFiles, readBytes } from "../files/Fil
 import { looksLike } from "../files/fileTypes.ts";
 import { actorId } from "../shared/Actor.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { IS_DRIVERS_RECEIPT, receiptName } from "../transport/DeliveryRecords.ts";
 
 const readProofs = rowsAs(ProofOfDelivery);
-const readFiles = rowsOf({
+const KeptProof = Schema.Struct({
   ...ProofOfDelivery.fields,
   storageKey: Schema.NullOr(Schema.String),
   content: Schema.NullOr(Schema.Uint8Array),
 });
+type KeptProof = typeof KeptProof.Type;
+const readFiles = rowsAs(KeptProof);
 const readStatus = rowsOf({ status: Schema.String });
-
-const decodeOnFile = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      despatchNo: Schema.Int,
-      status: Schema.String,
-      onFile: Schema.Boolean,
-      uploaded: Schema.Boolean,
-    }),
-  ),
-);
+const readOnFile = rowsOf({
+  despatchNo: Schema.Int,
+  status: Schema.String,
+  onFile: Schema.Boolean,
+  uploaded: Schema.Boolean,
+});
 
 const PROOF_COLUMNS = `
   p.file_name AS "fileName", p.content_type AS "contentType", p.size_bytes AS "sizeBytes",
@@ -40,10 +37,8 @@ const PROOF_COLUMNS = `
   CASE WHEN ${IS_DRIVERS_RECEIPT("p")} THEN NULL ELSE p.customer_may_see END AS "customerMaySee"`;
 
 /**
- * Signed proof of delivery (go-live questionnaire D6): one scan or photo per despatch note,
- * uploaded after delivery and replaced by a later upload. The file goes to `FileStorage` (the
- * R2 bucket; in the row without one), capped at `PROOF_MAX_BYTES`; only `get` reads its
- * content.
+ * The signed proof of delivery: one scan or photo per BOL, which a later upload replaces. The file
+ * goes to `FileStorage` (in the row without one).
  */
 export class ProofOfDeliveryStore extends Context.Service<ProofOfDeliveryStore>()(
   "rl-one/despatch/ProofOfDeliveryStore",
@@ -58,13 +53,22 @@ export class ProofOfDeliveryStore extends Context.Service<ProofOfDeliveryStore>(
           WHERE p.despatch_no = ${despatchNo}
         `.pipe(readProofs);
 
+      /** The file with what is in it; `key` names it when it isn't there. */
+      const opened = Effect.fnUntraced(function* (
+        file: KeptProof | undefined,
+        key: number | string,
+      ) {
+        const data = file && (yield* readBytes(file));
+        if (!file || !data) return yield* notFound("ProofOfDelivery", key);
+        const { storageKey: _, content: __, ...proof } = file;
+        return { ...proof, data };
+      });
+
       const upload = Effect.fn("ProofOfDeliveryStore.upload")(function* (
         input: UploadProofOfDeliveryPayload,
       ) {
         const size = input.data.byteLength;
-        if (size === 0) {
-          return yield* invalid("The file is empty");
-        }
+        if (size === 0) return yield* invalid("The file is empty");
         if (size > PROOF_MAX_BYTES) {
           return yield* invalid(
             `The file is ${(size / 1024 / 1024).toFixed(1)} MB; a proof of delivery can be at most ${PROOF_MAX_BYTES / 1024 / 1024} MB`,
@@ -76,9 +80,7 @@ export class ProofOfDeliveryStore extends Context.Service<ProofOfDeliveryStore>(
         const [despatch] = yield* sql`
           SELECT status FROM despatch_notes WHERE despatch_no = ${input.despatchNo}
         `.pipe(readStatus);
-        if (!despatch) {
-          return yield* notFound("Despatch", input.despatchNo);
-        }
+        if (!despatch) return yield* notFound("Despatch", input.despatchNo);
         if (despatch.status !== "confirmed") {
           return yield* invalidState(
             "Despatch",
@@ -103,62 +105,59 @@ export class ProofOfDeliveryStore extends Context.Service<ProofOfDeliveryStore>(
               customer_may_see = excluded.customer_may_see
         `.pipe(Effect.orDie, forgetOnError(kept));
         yield* purgeDueFiles(sql);
-        const [proof] = yield* read(input.despatchNo);
-        return proof!;
+        return (yield* read(input.despatchNo))[0]!;
       });
 
-      /** Their signed copies are kept on paper, or are not after all; the BOLs this changed. */
-      const setOnFile = Effect.fn("ProofOfDeliveryStore.setOnFile")(
-        function* (despatchNos: ReadonlyArray<number>, onFile: boolean) {
-          const by = yield* actorId;
-          const asked = [...new Set(despatchNos)];
-          const rows = yield* sql`
+      /**
+       * Their signed copies are kept on paper, or are not after all. Answers with the BOLs this
+       * changed.
+       */
+      const setOnFile = Effect.fn("ProofOfDeliveryStore.setOnFile")(function* (
+        despatchNos: ReadonlyArray<number>,
+        onFile: boolean,
+      ) {
+        const by = yield* actorId;
+        const asked = [...new Set(despatchNos)];
+        const rows = yield* sql`
             SELECT d.despatch_no AS "despatchNo", d.status,
                    d.proof_on_file_at IS NOT NULL AS "onFile",
                    EXISTS (SELECT 1 FROM despatch_proofs p WHERE p.despatch_no = d.despatch_no)
                      AS uploaded
             FROM despatch_notes d WHERE ${sql.in("d.despatch_no", asked)}
             ORDER BY d.despatch_no FOR UPDATE
-          `.pipe(Effect.flatMap(decodeOnFile));
-          const found = new Set(rows.map((r) => r.despatchNo));
-          const unknown = asked.find((no) => !found.has(no));
-          if (unknown !== undefined) {
-            return yield* notFound("Despatch", unknown);
-          }
-          const cancelled = rows.find((r) => r.status !== "confirmed");
-          if (onFile && cancelled !== undefined) {
-            return yield* invalidState(
-              "Despatch",
-              cancelled.despatchNo,
-              `BOL ${cancelled.despatchNo} is cancelled: nothing was delivered on it`,
-            );
-          }
-          const changed = rows
-            .filter((r) => r.onFile !== onFile && !(onFile && r.uploaded))
-            .map((r) => r.despatchNo);
-          if (changed.length > 0) {
-            yield* sql`
+          `.pipe(readOnFile);
+        const found = new Set(rows.map((r) => r.despatchNo));
+        const unknown = asked.find((no) => !found.has(no));
+        if (unknown !== undefined) return yield* notFound("Despatch", unknown);
+        const cancelled = rows.find((r) => r.status !== "confirmed");
+        if (onFile && cancelled !== undefined) {
+          return yield* invalidState(
+            "Despatch",
+            cancelled.despatchNo,
+            `BOL ${cancelled.despatchNo} is cancelled: nothing was delivered on it`,
+          );
+        }
+        const changed = rows
+          .filter((r) => r.onFile !== onFile && !(onFile && r.uploaded))
+          .map((r) => r.despatchNo);
+        if (changed.length > 0) {
+          yield* sql`
               UPDATE despatch_notes
               SET proof_on_file_at = CASE WHEN ${onFile} THEN now() END,
                   proof_on_file_by = CASE WHEN ${onFile} THEN ${by} END
               WHERE ${sql.in("despatch_no", changed)}
             `;
-          }
-          return { changed };
-        },
-        sql.withTransaction,
-        Effect.catchTags({ SqlError: Effect.die, SchemaError: Effect.die }),
-      );
+        }
+        return { changed };
+      }, atomic(sql));
 
-      /** Shows an uploaded proof on the customer's order-status page, or takes it off. */
+      /** On the customer's order-status page. */
       const setForCustomer = Effect.fn("ProofOfDeliveryStore.setForCustomer")(function* (
         despatchNo: number,
         customerMaySee: boolean,
       ) {
         const [proof] = yield* read(despatchNo);
-        if (!proof) {
-          return yield* notFound("ProofOfDelivery", despatchNo);
-        }
+        if (!proof) return yield* notFound("ProofOfDelivery", despatchNo);
         if (proof.customerMaySee === null) {
           return yield* invalidState(
             "ProofOfDelivery",
@@ -193,15 +192,10 @@ export class ProofOfDeliveryStore extends Context.Service<ProofOfDeliveryStore>(
                 FROM delivery_customer_copies c WHERE c.despatch_no = ${despatchNo}
               `.pipe(readFiles))[0]
             : kept;
-        const data = file ? yield* readBytes(file) : undefined;
-        if (!file || !data) {
-          return yield* notFound("ProofOfDelivery", despatchNo);
-        }
-        const { storageKey: _, content: __, ...proof } = file;
-        return { ...proof, data };
+        return yield* opened(file, despatchNo);
       });
 
-      /** The signed receipt kept with delivery record `id` when it was changed. */
+      /** Of delivery record `id`, as it was before it was changed. */
       const pastReceipt = Effect.fn("ProofOfDeliveryStore.pastReceipt")(function* (
         despatchNo: number,
         id: number,
@@ -215,12 +209,7 @@ export class ProofOfDeliveryStore extends Context.Service<ProofOfDeliveryStore>(
           FROM delivery_history h LEFT JOIN auth_user u ON u.id = h.recorded_by
           WHERE h.id = ${id} AND h.despatch_no = ${despatchNo} AND h.size_bytes IS NOT NULL
         `.pipe(readFiles);
-        const data = file ? yield* readBytes(file) : undefined;
-        if (!file || !data) {
-          return yield* notFound("ProofOfDelivery", `${despatchNo} ${id}`);
-        }
-        const { storageKey: _, content: __, ...receipt } = file;
-        return { ...receipt, data };
+        return yield* opened(file, `${despatchNo} ${id}`);
       });
 
       return { upload, setOnFile, setForCustomer, get, pastReceipt };

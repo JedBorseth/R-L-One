@@ -8,7 +8,6 @@ import {
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { MailIcon } from "lucide-react";
 import { useState } from "react";
-
 import { useMayEmail } from "@/components/email/email-access";
 import { type EmailStep, EmailSteps, emailsByAccount } from "@/components/email/email-steps";
 import { PickedBar, PickedNotice } from "@/components/email/picked";

@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode } from "react";
 import { CustomerLink, SupplierLink } from "@/components/links";
-import { cutShort } from "@/components/one-line";
+import { breakable, cutShort } from "@/components/one-line";
 import { cn } from "@/lib/utils";
 
 /**
@@ -11,16 +11,18 @@ import { cn } from "@/lib/utils";
  */
 const nameRoom = `block max-w-80 ${cutShort}`;
 
-/** A name with its code after it, in a row that is itself the link. */
 export function NameAndCode({ name, code }: { readonly name: string; readonly code: string }) {
   return (
-    // The name is cut, and the code after it stays whole.
+    // The name is cut, and the code after it stays whole: on two lines it ends the second, where
+    // the name leaves it room (`data-code`, `data-table/fit.ts`).
     <span
       data-name=""
       title={`${name} ${code}`}
       className="flex max-w-80 items-baseline gap-1.5 print:max-w-none"
     >
-      <span className={cn("min-w-0 font-medium", cutShort)}>{name}</span>{" "}
+      <span data-code={code} className={cn("min-w-0 font-medium", cutShort)}>
+        {breakable(name)}
+      </span>{" "}
       <span className="text-muted-foreground shrink-0 font-mono text-[11.5px] whitespace-nowrap">
         {code}
       </span>
@@ -28,7 +30,6 @@ export function NameAndCode({ name, code }: { readonly name: string; readonly co
   );
 }
 
-/** A record's code with its name beside it, both in the one link. */
 function CodeAndName({
   link: RecordLink,
   code,
@@ -49,7 +50,7 @@ function CodeAndName({
     <RecordLink code={code}>
       <span data-name="" title={`${code} ${name}`} className={nameRoom}>
         <span className="whitespace-nowrap">{code}</span>{" "}
-        <span className="text-muted-foreground font-sans">{name}</span>
+        <span className="text-muted-foreground font-sans">{breakable(name)}</span>
       </span>
     </RecordLink>
   );
@@ -70,10 +71,9 @@ export function CustomerCell({
   return <CodeAndName link={CustomerLink} code={code} name={name} />;
 }
 
-/** A name in a column of its own, with the same room: in a link, or with a town after it. */
 export function NameCell({
   text,
-  children = text,
+  children = breakable(text),
 }: {
   readonly text: string;
   readonly children?: ReactNode;

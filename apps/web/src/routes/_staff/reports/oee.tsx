@@ -1,32 +1,22 @@
-import { useAtomValue } from "@effect/atom-react";
 import type { MachineOee } from "@rl-one/domain";
-import { ClientOnly, createFileRoute } from "@tanstack/react-router";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Page, PageHeader, Panel } from "@/components/app/page";
-import { QueryView } from "@/components/query-view";
+import { createFileRoute } from "@tanstack/react-router";
 import {
-  ProductionReportFilters,
-  type ProductionReportSearch,
-  rangeText,
+  ProductionFilters,
+  productionParameters,
   reportInput,
 } from "@/components/report/production-filters";
-import {
-  formatHours,
-  ReportActions,
-  type ReportColumn,
-  ReportTable,
-} from "@/components/report/report";
-import type { ReportNote } from "@/components/report/report-notes";
-import { printTable } from "@/components/report/report-print";
-import { ReportNotes } from "@/components/report/valuation-notes";
+import type { ReportColumn } from "@/components/report/report";
+import { count, hours } from "@/components/report/report-columns";
+import { rangeFilename } from "@/components/report/report-filters";
+import { counted, noteIf } from "@/components/report/report-notes";
+import { ReportPage } from "@/components/report/report-page";
+import { useReportSearch } from "@/components/report/use-report-search";
 import { formatInteger, formatPercent } from "@/lib/format";
 import { day, searchParams, string } from "@/lib/search-params";
 import { productionOeeQuery } from "@/rpc/production-reports";
 
-const oeeSearch = searchParams({ from: day, to: day, machine: string });
-
 export const Route = createFileRoute("/_staff/reports/oee")({
-  validateSearch: oeeSearch,
+  validateSearch: searchParams({ from: day, to: day, machine: string }),
   component: OeePage,
 });
 
@@ -36,7 +26,7 @@ const sumOf = (rows: ReadonlyArray<Row>, pick: (r: Row) => number) =>
   rows.reduce((t, r) => t + pick(r), 0);
 
 /** Whole percent; the CSV keeps the fraction. */
-const percent = (value: number) => formatPercent(value);
+const percent = { numeric: true, format: (value: number) => formatPercent(value) } as const;
 
 /** The totals row's OEE: each machine's weighted by planned hours, as the server's plant OEE. */
 const weightedOee = (rows: ReadonlyArray<Row>) => {
@@ -49,71 +39,41 @@ const weightedOee = (rows: ReadonlyArray<Row>) => {
 };
 
 /** Machines that made something with no run speed on any of their steps: no OEE to work out. */
-const notesOf = (rows: ReadonlyArray<Row>): ReadonlyArray<ReportNote> => {
+const notesOf = (rows: ReadonlyArray<Row>) => {
   const without = rows.filter((r) => r.goodQty + r.scrapQty > 0 && r.standardRunHours === 0);
-  return without.length === 0
-    ? []
-    : [
-        {
-          text: `${without.length === 1 ? "1 machine has" : `${formatInteger(without.length)} machines have`} no OEE and ${without.length === 1 ? "is" : "are"} left out of the plant's: the steps had no run speed. Set one in Setup, Machines:`,
-          machines: without.map((r) => r.machineCode),
-        },
-      ];
+  const one = without.length === 1;
+  return noteIf(
+    without.length > 0,
+    `${counted(without.length, "machine has", "machines have")} no OEE and ${one ? "is" : "are"} left out of the plant's: the steps had no run speed. Set one in Setup, Machines:`,
+    without.map((r) => r.machineCode),
+  );
 };
-
-const DESCRIPTION =
-  "Overall equipment effectiveness: how much of each machine's planned time went into good work at its standard speed.";
 
 const columns: ReadonlyArray<ReportColumn<Row>> = [
   { header: "Machine", value: (r) => r.machineCode },
   { header: "Description", value: (r) => r.machineDescription, className: "max-w-48 truncate" },
   { header: "Days", value: (r) => r.daysWorked, numeric: true, format: formatInteger },
-  {
-    header: "Hrs avail",
-    value: (r) => r.availableHours,
-    numeric: true,
-    format: formatHours,
-    total: "sum",
-  },
-  {
-    header: "Planned h",
-    value: (r) => r.plannedHours,
-    numeric: true,
-    format: formatHours,
-    total: "sum",
-  },
-  {
-    header: "Setup h",
-    value: (r) => r.setupHours,
-    numeric: true,
-    format: formatHours,
-    total: "sum",
-  },
-  { header: "Run h", value: (r) => r.runHours, numeric: true, format: formatHours, total: "sum" },
-  { header: "Down h", value: (r) => r.downHours, numeric: true, format: formatHours, total: "sum" },
-  { header: "Good", value: (r) => r.goodQty, numeric: true, format: formatInteger, total: "sum" },
-  { header: "Scrap", value: (r) => r.scrapQty, numeric: true, format: formatInteger, total: "sum" },
+  { header: "Hrs avail", value: (r) => r.availableHours, ...hours },
+  { header: "Planned h", value: (r) => r.plannedHours, ...hours },
+  { header: "Setup h", value: (r) => r.setupHours, ...hours },
+  { header: "Run h", value: (r) => r.runHours, ...hours },
+  { header: "Down h", value: (r) => r.downHours, ...hours },
+  { header: "Good", value: (r) => r.goodQty, ...count },
+  { header: "Scrap", value: (r) => r.scrapQty, ...count },
   {
     header: "Availability",
     value: (r) => r.availability,
-    numeric: true,
-    format: percent,
+    ...percent,
     total: (rows) => {
       const planned = sumOf(rows, (r) => r.plannedHours);
       return planned > 0 ? (planned - sumOf(rows, (r) => r.downHours)) / planned : null;
     },
   },
-  {
-    header: "Performance",
-    value: (r) => r.performance,
-    numeric: true,
-    format: percent,
-  },
+  { header: "Performance", value: (r) => r.performance, ...percent },
   {
     header: "Quality",
     value: (r) => r.quality,
-    numeric: true,
-    format: percent,
+    ...percent,
     total: (rows) => {
       const good = sumOf(rows, (r) => r.goodQty);
       const made = good + sumOf(rows, (r) => r.scrapQty);
@@ -124,8 +84,7 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
     header: "OEE",
     value: (r) => r.oee,
     cell: (r) => <OeeCell value={r.oee} />,
-    numeric: true,
-    format: percent,
+    ...percent,
     total: weightedOee,
   },
 ];
@@ -146,70 +105,41 @@ function OeeCell({ value }: { readonly value: number | null }) {
   );
 }
 
-/**
- * OEE by machine: availability x performance x quality over a date range, worked out as
- * rl-erp does on RL One's bookings and working calendar. OrderlineBOX has no OEE.
- */
+/** Availability x performance x quality, as rl-erp works it out. OrderlineBOX has no OEE. */
 function OeePage() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
-  const atom = productionOeeQuery(reportInput(search));
-
-  const facts: ReadonlyArray<readonly [string, string]> = [
-    ["Dates", rangeText(search)],
-    ["Machine", search.machine ?? "All"],
-  ];
-
+  const { search, setSearch } = useReportSearch(Route);
   return (
-    <Page>
-      <PageHeader
-        eyebrow="Reports"
-        title="OEE by machine"
-        description={DESCRIPTION}
-        actions={
-          <ClientOnly
-            fallback={
-              <ReportActions filename="" columns={columns} rows={undefined} print={undefined} />
-            }
-          >
-            <Actions atom={atom} search={search} facts={facts} />
-          </ClientOnly>
-        }
-      />
-      <Panel contentClassName="space-y-4 print:p-0" className="print:shadow-none">
-        <ProductionReportFilters search={search} setSearch={setSearch} />
-        <QueryView atom={atom}>
-          {(report) => (
-            <div className="space-y-4">
-              {report.plantOee !== null && (
-                <p className="text-sm">
-                  Plant OEE <span className="font-semibold">{formatPercent(report.plantOee)}</span>{" "}
-                  <span className="text-muted-foreground">
-                    (weighted by planned hours; world class is about 85%, sheet plants typically run
-                    45–65%)
-                  </span>
-                </p>
-              )}
-              <ReportNotes notes={notesOf(report.machines)} />
-              <ReportTable
-                label="OEE by machine"
-                rows={report.machines}
-                columns={columns}
-                rowKey={(r) => r.machineCode}
-                empty="Nothing was booked on these dates."
-              />
-              <OeeHelp />
-            </div>
-          )}
-        </QueryView>
-      </Panel>
-    </Page>
+    <ReportPage
+      title="OEE by machine"
+      description="Overall equipment effectiveness: how much of each machine's planned time went into good work at its standard speed."
+      filename={rangeFilename("oee", search)}
+      atom={productionOeeQuery(reportInput(search))}
+      above={({ plantOee }) =>
+        plantOee !== null && (
+          <p className="text-sm">
+            Plant OEE <span className="font-semibold">{formatPercent(plantOee)}</span>{" "}
+            <span className="text-muted-foreground">
+              (weighted by planned hours; world class is about 85%, sheet plants typically run
+              45–65%)
+            </span>
+          </p>
+        )
+      }
+      content={({ machines, plantOee }) => ({
+        rows: machines,
+        columns,
+        rowKey: (r: Row) => r.machineCode,
+        empty: "Nothing was booked on these dates.",
+        notes: notesOf(machines),
+        parameters: plantOee === null ? [] : [["Plant OEE", formatPercent(plantOee)]],
+      })}
+      below={() => <OeeHelp />}
+      parameters={productionParameters(search)}
+      filters={<ProductionFilters search={search} setSearch={setSearch} />}
+    />
   );
 }
 
-/** How each figure is worked out, under the table and on the printout. */
 function OeeHelp() {
   return (
     <dl className="text-muted-foreground grid gap-x-4 gap-y-1 text-xs sm:grid-cols-[auto_1fr]">
@@ -240,47 +170,5 @@ function OeeHelp() {
         out.
       </dd>
     </dl>
-  );
-}
-
-function Actions({
-  atom,
-  search,
-  facts,
-}: {
-  readonly atom: ReturnType<typeof productionOeeQuery>;
-  readonly search: ProductionReportSearch;
-  readonly facts: ReadonlyArray<readonly [string, string]>;
-}) {
-  const result = useAtomValue(atom);
-  const report = AsyncResult.isSuccess(result) ? result.value : undefined;
-  const { from, to } = reportInput(search);
-  return (
-    <ReportActions
-      filename={`oee-${from}-to-${to}`}
-      columns={columns}
-      rows={report?.machines}
-      print={
-        report && {
-          title: "OEE by machine",
-          description: DESCRIPTION,
-          parameters: [
-            ...facts,
-            ...(report.plantOee !== null
-              ? ([["Plant OEE", formatPercent(report.plantOee)]] as const)
-              : []),
-          ],
-          notes: notesOf(report.machines),
-          tables: [
-            printTable({
-              columns,
-              rows: report.machines,
-              rowKey: (r) => r.machineCode,
-              empty: "Nothing was booked on these dates.",
-            }),
-          ],
-        }
-      }
-    />
   );
 }

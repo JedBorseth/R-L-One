@@ -21,6 +21,7 @@ import type { SqlError } from "effect/sql/SqlError";
 import { columnsOf, containsPattern, pageOf } from "../customers/sqlHelpers.ts";
 import { actorId } from "../shared/Actor.ts";
 import { withPin } from "../shared/addressPin.ts";
+import { checkedBy } from "../shared/atOnce.ts";
 import { References } from "../shared/index.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
 import { invalidState, notFound } from "../shared/refusals.ts";
@@ -204,13 +205,12 @@ export class SupplierRepo extends Context.Service<SupplierRepo>()("rl-one/Suppli
       readonly limit?: number;
       readonly offset?: number;
     }) {
-      yield* ensureSupplier(input.supplierCode);
       const { limit, offset } = pageOf(input);
       return yield* sql`
           ${selectContact} WHERE supplier_code = ${input.supplierCode}
           ORDER BY is_main DESC, surname, forename, id
           LIMIT ${limit} OFFSET ${offset}
-        `.pipe(readContacts);
+        `.pipe(readContacts, checkedBy(ensureSupplier(input.supplierCode)));
     });
 
     const clearMain = (supplierCode: string, exceptId: number | null) =>
@@ -260,14 +260,13 @@ export class SupplierRepo extends Context.Service<SupplierRepo>()("rl-one/Suppli
       readonly limit?: number;
       readonly offset?: number;
     }) {
-      yield* ensureSupplier(input.supplierCode);
       const { limit, offset } = pageOf(input);
       return yield* sql`
           ${selectAddress}
           WHERE supplier_code = ${input.supplierCode} AND (${input.includeInactive ?? false} OR active)
           ORDER BY number
           LIMIT ${limit} OFFSET ${offset}
-        `.pipe(readAddresses);
+        `.pipe(readAddresses, checkedBy(ensureSupplier(input.supplierCode)));
     });
 
     const createAddress = Effect.fn("SupplierRepo.createAddress")(function* (

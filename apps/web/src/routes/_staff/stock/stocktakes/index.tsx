@@ -11,7 +11,6 @@ import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge, statusText } from "@/components/status-badge";
-
 import { scopeLabels } from "@/components/stock/stocktake";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";

@@ -1,9 +1,4 @@
-import {
-  type CreateDepositPayload,
-  InvoiceStatus,
-  type OrderDeposits,
-  roundMoney,
-} from "@rl-one/domain";
+import { type CreateDepositPayload, OrderDeposit, roundMoney } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -20,12 +15,13 @@ import {
 import { LINE_VALUE } from "../shared/LineValue.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 import { cents } from "./creditValues.ts";
 import { InvoiceStore } from "./InvoiceStore.ts";
 
-const OrderRow = Schema.Struct({
+const readOrders = rowsOf({
   customerCode: Schema.String,
   customerPo: Schema.String,
   status: Schema.String,
@@ -34,23 +30,8 @@ const OrderRow = Schema.Struct({
   deliveryAddressId: Schema.NullOr(Schema.Int),
   taxCode: Schema.NullOr(Schema.String),
 });
-const readOrders = rowsAs(OrderRow);
 const readValues = rowsOf({ orderValue: Schema.Number, mostDeposit: Schema.Number });
-const readDeposits = rowsOf({
-  invoiceNo: Schema.Int,
-  status: InvoiceStatus,
-  invoiceDate: Schema.String,
-  raisedOnOrderNo: Schema.NullOr(Schema.Int),
-  orderNo: Schema.Int,
-  currencyCode: Schema.String,
-  amount: Schema.Number,
-  used: Schema.Number,
-  credited: Schema.Number,
-  left: Schema.Number,
-  leftTax: Schema.Number,
-  taxCode: Schema.NullOr(Schema.String),
-  taxRatePct: Schema.Number,
-});
+const readDeposits = rowsAs(OrderDeposit);
 const readHeld = rowsOf({ depositOrderNo: Schema.NullOr(Schema.Int), left: Schema.Number });
 
 /**
@@ -66,7 +47,7 @@ export class Deposits extends Context.Service<Deposits>()("rl-one/invoicing/Depo
     const sequences = yield* Sequences;
 
     const orderValues = Effect.fn("Deposits.orderValues")(function* (orderNo: number) {
-      const [row] = yield* sql`
+      return yield* sql`
           SELECT (coalesce((SELECT sum(${sql.literal(LINE_VALUE("l"))}) FROM sales_order_lines l
                             WHERE l.order_no = so.order_no AND l.status <> 'cancelled'
                               AND l.order_type <> 'works_only'), 0)
@@ -83,14 +64,12 @@ export class Deposits extends Context.Service<Deposits>()("rl-one/invoicing/Depo
                                WHERE d.deposit_order_no = so.order_no AND d.status <> 'void'), 0),
                    0)::float8 AS "mostDeposit"
           FROM sales_orders so WHERE so.order_no = ${orderNo}
-        `.pipe(readValues);
-      if (!row) return yield* notFound("SalesOrder", orderNo);
-      return row;
+        `.pipe(readValues, oneOr(notFound("SalesOrder", orderNo)));
     });
 
     /** The order, locked, so two deposits can't both be the last that fits. */
     const openOrder = Effect.fn("Deposits.openOrder")(function* (orderNo: number) {
-      const [order] = yield* sql`
+      const order = yield* sql`
           SELECT so.customer_code AS "customerCode", so.customer_po AS "customerPo", so.status,
                  so.currency_code AS "currencyCode", so.exchange_rate::float8 AS "exchangeRate",
                  so.delivery_address_id AS "deliveryAddressId",
@@ -98,8 +77,7 @@ export class Deposits extends Context.Service<Deposits>()("rl-one/invoicing/Depo
           FROM sales_orders so
           WHERE so.order_no = ${orderNo}
           FOR UPDATE OF so
-        `.pipe(readOrders);
-      if (!order) return yield* notFound("SalesOrder", orderNo);
+        `.pipe(readOrders, oneOr(notFound("SalesOrder", orderNo)));
       if (order.status !== "open") {
         return yield* invalidState(
           "SalesOrder",
@@ -117,112 +95,103 @@ export class Deposits extends Context.Service<Deposits>()("rl-one/invoicing/Depo
           ["incomeAccount", "income_account", input.incomeAccount],
         ]);
         const orderNo = input.salesOrderNo;
-        const invoiceNo = yield* sql.withTransaction(
-          Effect.gen(function* () {
-            yield* holdNumbers(sql, "manual_invoice");
-            const order = yield* openOrder(orderNo);
-            yield* requireOpenDay(sql, input.invoiceDate, "The deposit", {
-              entity: "SalesOrder",
-              key: String(orderNo),
-            });
-            const { orderValue, mostDeposit } = yield* orderValues(orderNo);
-            const amount =
-              "amount" in input.of
-                ? cents(input.of.amount) / 100
-                : roundMoney((orderValue * input.of.percent) / 100);
-            if (amount <= 0) {
-              return yield* invalid("The deposit comes to 0.00");
-            }
-            if (cents(amount) > cents(mostDeposit)) {
-              return yield* invalid(
-                `A deposit of ${amount.toFixed(2)} is more than the ${mostDeposit.toFixed(2)} order ${orderNo} has left to invoice, less deposits not used yet`,
-              );
-            }
-            const taxCode = input.taxCode ?? order.taxCode;
-            const share = "percent" in input.of ? ` (${input.of.percent}%)` : "";
-            const invoiceNo = yield* sequences.next("manual_invoice");
-            const invoiceId = yield* store.insertHeader({
-              invoiceNo,
-              type: "manual_invoice",
-              customerCode: order.customerCode,
-              deliveryAddressId: order.deliveryAddressId,
-              despatchNo: null,
-              salesOrderNo: orderNo,
-              depositOrderNo: orderNo,
-              creditedInvoiceId: null,
-              invoiceDate: input.invoiceDate ?? null,
-              customerPo: order.customerPo,
-              narrative: input.narrative?.trim() ?? "",
-              currencyCode: order.currencyCode,
-              exchangeRate: order.exchangeRate,
-            });
-            yield* store.insertLine({
-              invoiceId,
-              lineNo: 1,
-              salesOrderNo: orderNo,
-              customerPo: order.customerPo,
-              description: input.description?.trim() || `Deposit on order ${orderNo}${share}`,
-              quantity: 1,
-              price: amount,
-              priceUnitCode: "EAC",
-              goodsValue: amount,
-              taxCode,
-              taxRatePct: yield* store.taxRate(taxCode),
-              costPrice: 0,
-              isCharge: true,
-              chargeFor: "deposits",
-              spaceBefore: false,
-              ...(input.incomeAccount === undefined ? {} : { incomeAccount: input.incomeAccount }),
-            });
-            yield* store.refreshTotals(invoiceId);
-            return invoiceNo;
-          }),
-        );
-        return yield* store.get(invoiceNo).pipe(Effect.orDie);
+        yield* holdNumbers(sql, "manual_invoice");
+        const order = yield* openOrder(orderNo);
+        yield* requireOpenDay(sql, input.invoiceDate, "The deposit", {
+          entity: "SalesOrder",
+          key: String(orderNo),
+        });
+        const { orderValue, mostDeposit } = yield* orderValues(orderNo);
+        const amount =
+          "amount" in input.of
+            ? cents(input.of.amount) / 100
+            : roundMoney((orderValue * input.of.percent) / 100);
+        if (amount <= 0) {
+          return yield* invalid("The deposit comes to 0.00");
+        }
+        if (cents(amount) > cents(mostDeposit)) {
+          return yield* invalid(
+            `A deposit of ${amount.toFixed(2)} is more than the ${mostDeposit.toFixed(2)} order ${orderNo} has left to invoice, less deposits not used yet`,
+          );
+        }
+        const taxCode = input.taxCode ?? order.taxCode;
+        const share = "percent" in input.of ? ` (${input.of.percent}%)` : "";
+        const invoiceNo = yield* sequences.next("manual_invoice");
+        const invoiceId = yield* store.insertHeader({
+          invoiceNo,
+          type: "manual_invoice",
+          customerCode: order.customerCode,
+          deliveryAddressId: order.deliveryAddressId,
+          salesOrderNo: orderNo,
+          depositOrderNo: orderNo,
+          invoiceDate: input.invoiceDate,
+          customerPo: order.customerPo,
+          narrative: input.narrative?.trim() ?? "",
+          currencyCode: order.currencyCode,
+          exchangeRate: order.exchangeRate,
+        });
+        yield* store.insertLine({
+          invoiceId,
+          lineNo: 1,
+          salesOrderNo: orderNo,
+          customerPo: order.customerPo,
+          description: input.description?.trim() || `Deposit on order ${orderNo}${share}`,
+          quantity: 1,
+          price: amount,
+          priceUnitCode: "EAC",
+          goodsValue: amount,
+          taxCode,
+          taxRatePct: yield* store.taxRate(taxCode),
+          costPrice: 0,
+          isCharge: true,
+          chargeFor: "deposits",
+          spaceBefore: false,
+          incomeAccount: input.incomeAccount,
+        });
+        yield* store.refreshTotals(invoiceId);
+        return invoiceNo;
       },
-      Effect.catchTag("SqlError", Effect.die),
+      atomic(sql),
+      Effect.flatMap(store.saved),
     );
 
     const move = Effect.fn("Deposits.move")(
       function* (invoiceNo: number, salesOrderNo: number) {
-        yield* sql.withTransaction(
-          Effect.gen(function* () {
-            const order = yield* openOrder(salesOrderNo);
-            const invoice = yield* store.lock(invoiceNo);
-            const refuse = (message: string) => invalidState("Invoice", invoiceNo, message);
-            const [held] = yield* sql`
-                SELECT d.deposit_order_no AS "depositOrderNo",
-                       ${sql.literal(DEPOSIT_LEFT("d"))}::float8 AS left
-                FROM invoices d WHERE d.id = ${invoice.id}
-              `.pipe(readHeld);
-            if (!held || held.depositOrderNo === null) {
-              return yield* refuse(`Invoice ${invoiceNo} is not a deposit`);
-            }
-            if (invoice.status === "void") {
-              return yield* refuse(`Deposit ${invoiceNo} is void`);
-            }
-            if (held.left <= 0) {
-              return yield* refuse(`Deposit ${invoiceNo} has nothing left to carry over`);
-            }
-            if (held.depositOrderNo === salesOrderNo) {
-              return yield* invalid(`Deposit ${invoiceNo} is on order ${salesOrderNo} already`);
-            }
-            if (order.customerCode !== invoice.customerCode) {
-              return yield* invalid(`Order ${salesOrderNo} is for another customer`);
-            }
-            if (order.currencyCode !== invoice.currencyCode) {
-              return yield* invalid(
-                `Order ${salesOrderNo} is in ${order.currencyCode} and the deposit in ${invoice.currencyCode}: credit the deposit and raise one on the order`,
-              );
-            }
-            yield* sql`
-                UPDATE invoices SET deposit_order_no = ${salesOrderNo} WHERE id = ${invoice.id}
-              `.pipe(Effect.orDie);
-          }),
-        );
-        return yield* store.get(invoiceNo).pipe(Effect.orDie);
+        const order = yield* openOrder(salesOrderNo);
+        const invoice = yield* store.lock(invoiceNo);
+        const refuse = (message: string) => invalidState("Invoice", invoiceNo, message);
+        const [held] = yield* sql`
+            SELECT d.deposit_order_no AS "depositOrderNo",
+                   ${sql.literal(DEPOSIT_LEFT("d"))}::float8 AS left
+            FROM invoices d WHERE d.id = ${invoice.id}
+          `.pipe(readHeld);
+        if (!held || held.depositOrderNo === null) {
+          return yield* refuse(`Invoice ${invoiceNo} is not a deposit`);
+        }
+        if (invoice.status === "void") {
+          return yield* refuse(`Deposit ${invoiceNo} is void`);
+        }
+        if (held.left <= 0) {
+          return yield* refuse(`Deposit ${invoiceNo} has nothing left to carry over`);
+        }
+        if (held.depositOrderNo === salesOrderNo) {
+          return yield* invalid(`Deposit ${invoiceNo} is on order ${salesOrderNo} already`);
+        }
+        if (order.customerCode !== invoice.customerCode) {
+          return yield* invalid(`Order ${salesOrderNo} is for another customer`);
+        }
+        if (order.currencyCode !== invoice.currencyCode) {
+          return yield* invalid(
+            `Order ${salesOrderNo} is in ${order.currencyCode} and the deposit in ${invoice.currencyCode}: credit the deposit and raise one on the order`,
+          );
+        }
+        yield* sql`
+            UPDATE invoices SET deposit_order_no = ${salesOrderNo} WHERE id = ${invoice.id}
+          `.pipe(Effect.orDie);
+        return invoiceNo;
       },
-      Effect.catchTag("SqlError", Effect.die),
+      atomic(sql),
+      Effect.flatMap(store.saved),
     );
 
     const ofOrder = Effect.fn("Deposits.ofOrder")(function* (salesOrderNo: number) {
@@ -241,7 +210,7 @@ export class Deposits extends Context.Service<Deposits>()("rl-one/invoicing/Depo
             AND (d.deposit_order_no = ${salesOrderNo} OR d.sales_order_no = ${salesOrderNo})
           ORDER BY d.id
         `.pipe(readDeposits);
-      return { ...values, deposits: deposits as OrderDeposits["deposits"] };
+      return { ...values, deposits };
     });
 
     return { create, move, ofOrder };

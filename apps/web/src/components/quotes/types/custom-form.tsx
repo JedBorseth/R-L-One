@@ -12,6 +12,7 @@ import {
   type CustomInputs,
   type CustomTooling,
   customBlankNow,
+  customBlankTurns,
   customDieCut,
   customDieLayout,
   customFluteListed,
@@ -374,6 +375,7 @@ function BoardSection(p: SectionProps) {
           i={i}
           line={line}
           blank={i === 0 ? inputs.blank : null}
+          turns={customBlankTurns(inputs)}
           die={i === 0 ? die : null}
           {...p}
           f={rows.fields(i)}
@@ -405,6 +407,7 @@ function BoardLineRow({
   line,
   f,
   blank,
+  turns,
   die,
   ctx,
   top,
@@ -416,6 +419,8 @@ function BoardLineRow({
   readonly line: CustomBoardLine;
   readonly f: FieldsOf<CustomBoardLine>;
   readonly blank: CustomInputs["blank"];
+  /** That blank may lie either way round on a sheet. */
+  readonly turns: boolean;
   /** The die that sets its sheet size and outs; null when they are typed. */
   readonly die: DieSheetLayout | null;
   /** A sheet size typed by hand: no longer the stock sheet's or the die's. */
@@ -425,14 +430,13 @@ function BoardLineRow({
   const over = useOverLayout();
   const typed = fieldsOf(line, onTyped);
   const { board, sheetW, sheetL } = line;
-  const pieces = blank
-    ? [{ ...blank, trimW: line.dieSheet?.trimW ?? 0, trimL: line.dieSheet?.trimL ?? 0 }]
-    : [];
+  const trim = turns ? line.dieSheet : undefined;
+  const pieces = blank ? [{ ...blank, trimW: trim?.trimW ?? 0, trimL: trim?.trimL ?? 0 }] : [];
   const fromStock = {
     pieces,
-    rotate: true,
+    rotate: turns,
     onUse: (sheet: Parameters<typeof stockSheetOnLine>[1]) =>
-      f.set(stockSheetOnLine(line, sheet, blank)),
+      f.set(stockSheetOnLine(line, sheet, blank, turns)),
   };
   const stock = useStockSheetDialog({
     board: board ?? defaultBoardSpec("SW"),
