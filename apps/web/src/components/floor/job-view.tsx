@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { ItemFlags } from "@/components/item-flags";
+import { useBoardStatus } from "@/components/production/board-status";
 import { bookedBy } from "@/components/production/booked-by";
 import { DocketDrawings } from "@/components/production/docket-drawings";
 import { orderNote, restBoardText } from "@/components/production/docket-facts";
@@ -43,6 +44,7 @@ import { minutesText } from "./pace";
 import { ProblemButton } from "./problem-button";
 import { RequestSheetsButton } from "./request-sheets";
 import { RunNotes } from "./run-notes";
+import { startProblems } from "./start-checks";
 import { bigButton, card, FloorDialog, pressCard } from "./touch";
 import { ZoomPane } from "./zoom";
 
@@ -69,6 +71,7 @@ export function JobView({
   onOpen,
   onSkip,
   onStopped,
+  issue,
 }: {
   readonly job: FloorJob;
   readonly today: string;
@@ -89,9 +92,18 @@ export function JobView({
   readonly onSkip?: (() => void) | undefined;
   /** A problem was reported with the machine stopped. */
   readonly onStopped?: (() => void) | undefined;
+  /** Issue board, which the controls open too. */
+  readonly issue: {
+    readonly open: boolean;
+    readonly onOpenChange: (open: boolean) => void;
+    /** The controls are those to start the job, which say why it can't be. */
+    readonly startShown: boolean;
+  };
 }) {
   const result = useAtomValue(jobSheetQuery(job.woNo));
   const sheet = lastKnown(result)?.value ?? null;
+  const board = useBoardStatus(job.woNo);
+  const canIssue = useAccess().canCall("issueMaterial");
   const tone = dueTone(job.jobDueOn, job.jobStatus, today);
   const came = shortArrival(job, sheet);
   const notes = [
@@ -242,7 +254,16 @@ export function JobView({
 
       <RequestSheetsButton job={job} />
       <ProblemButton job={job} operatorCode={operatorCode} onStopped={onStopped} />
-      <FloorJobActions woNo={job.woNo} kitJob={job.kitJob} />
+      <FloorJobActions
+        woNo={job.woNo}
+        kitJob={job.kitJob}
+        issue={{
+          ...issue,
+          buttonThere:
+            issue.startShown &&
+            startProblems(job, { board, canBook: true, canIssue }).some((p) => p.issues),
+        }}
+      />
       {/* Ink only for a job that prints (Trello card 102). */}
       {(job.printRef !== "" || job.colours.length > 0) && (
         <JobInksPanel woNo={job.woNo} status={job.jobStatus} floor />

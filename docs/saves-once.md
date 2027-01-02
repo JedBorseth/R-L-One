@@ -5,6 +5,11 @@ sleeps. The form then says "Couldn't reach the server. Check your connection and
 pressing the button again would add a second order, invoice or movement of stock. So the second
 press gives the first one's answer and saves nothing.
 
+Converting a quote and applying a rebuild to its item say more, as staff took the plain message for
+a failure: the connection dropped, it may have gone through, and pressing again won't make a second
+one (`apps/web/src/components/quotes/lost-answer.ts`). The rebuild window also keeps its button on
+for the same choices, though the quote may read as used by then.
+
 ## How it works
 
 1. **The key.** For every RPC in `SAVES_ONCE` (`packages/domain/src/SavesOnce.ts`) the browser

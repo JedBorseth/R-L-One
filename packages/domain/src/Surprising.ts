@@ -59,6 +59,24 @@ export const surprising = (
   return size > SANE.quantity ? `${number(size)} is a lot, with nothing on record to go by.` : null;
 };
 
+/** Sheets issued past what a job is to be issued that are never asked about: a handful of spares. */
+const SPARE_SHEETS = 50;
+
+/**
+ * What to ask when a job would have far more sheets than it is to be issued (`needs`, the overage
+ * included): over twice as many, and over 50 more. Both in the job's own sheets, which `converted` says
+ * when the sheets issued are of another size. Null when it wouldn't.
+ */
+export const tooManySheets = (
+  woNo: number,
+  needs: number,
+  issued: number,
+  converted = false,
+): string | null =>
+  issued > needs * 2 && issued > needs + SPARE_SHEETS
+    ? `Job ${woNo} needs ${number(needs)} ${needs === 1 ? "sheet" : "sheets"}. This makes ${number(Math.round(issued))} issued${converted ? ", counted in its own sheets" : ""}.`
+    : null;
+
 /** More hours than one booking can hold without somebody working round the clock. */
 export const longHours = (hours: number): string | null =>
   hours > 24 ? `${number(hours)} hours is more than a day.` : null;

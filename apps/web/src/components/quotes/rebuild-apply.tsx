@@ -40,7 +40,6 @@ import {
 } from "@/components/ui/table";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { stylesAtom } from "@/rpc/estimating";
@@ -67,6 +66,7 @@ import {
   MissingBoard,
   StylePicker,
 } from "./convert-pickers";
+import { unfinishedSave } from "./lost-answer";
 import { PricesAgainstCost } from "./prices-against-cost";
 import { StepMachines, stepsWithoutMachine } from "./step-machines";
 
@@ -171,6 +171,9 @@ function ApplyForm({
   const [machines, setMachines] = useState<Readonly<Record<string, string | null>>>({});
   const [pending, setPending] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  // What was sent when no answer came. It may be on the item by now, and then the preview refuses
+  // the quote as used, but pressing again still gets the first press's answer.
+  const [unanswered, setUnanswered] = useState<string | null>(null);
   const [kept, setKept] = useAtom(rebuildKeptAtom(quote.quoteNo));
   const id = useId();
 
@@ -206,11 +209,13 @@ function ApplyForm({
     ...(pickedMachines.length > 0 ? { machines: pickedMachines } : {}),
     ...kept,
   };
+  const sendsAgain = unanswered === JSON.stringify(input);
   const settled = useSettled(input);
   const previewResult = useAtomValue(itemRebuildPreviewQuery(settled));
   const preview = AsyncResult.isSuccess(previewResult) ? previewResult.value : null;
   // What the table shows is what the button does.
-  const current = JSON.stringify(settled) === JSON.stringify(input) && !previewResult.waiting;
+  const current =
+    sendsAgain || (JSON.stringify(settled) === JSON.stringify(input) && !previewResult.waiting);
 
   const stockOn = itemNumber(
     rebuild.specNo,
@@ -220,8 +225,9 @@ function ApplyForm({
   const from = itemNumber(rebuild.specNo, rebuild.versionNo);
   const below = breaksBelowCost(preview?.breaks ?? []);
   const agreed = below.length === 0 || acceptedBelow === belowCostText(below);
-  const problem =
-    preview === null
+  const problem = sendsAgain
+    ? null
+    : preview === null
       ? AsyncResult.isFailure(previewResult)
         ? "Couldn't work out what it would change. Reload the page."
         : "Working out what it would change…"
@@ -266,9 +272,9 @@ function ApplyForm({
       onClose();
       return;
     }
-    setRefusal(
-      describeExit(exit) ?? "The server did not answer. Check the connection and try again.",
-    );
+    const { lost, message } = unfinishedSave(exit);
+    setUnanswered(lost ? JSON.stringify(input) : null);
+    setRefusal(message);
   };
 
   return (

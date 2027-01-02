@@ -52,7 +52,8 @@ the window says so. Check it, then press again to book it. While a count is bein
 stays open.
 
 If the count looks far too big, the tablet asks again. A job sheet or tag scanned while a count is
-open is not typed into it: the tablet says **That was a scan, not a count**.
+open is not typed into it: the tablet says **That was a scan, not a count**. Tap a box that has a
+number in it and type: the new number replaces the old one.
 
 If the count can't be right, the tablet says why with the figures and asks "Is it right?":
 

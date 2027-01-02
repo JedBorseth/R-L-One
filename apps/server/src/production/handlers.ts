@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import { RouteOps } from "../estimating/RouteOps.ts";
+import { askAboutIssue } from "../shared/AskFirst.ts";
 import { forViewer } from "../shared/followFilters.ts";
 import { offsetPage } from "../shared/Paging.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
@@ -130,7 +131,11 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
       pageBookings: (input) => offsetPage(bookings.list, input),
       issueMaterial: (input) =>
         Effect.gen(function* () {
-          const rows = yield* bookings.issue(input);
+          const rows = yield* askAboutIssue(sql)(
+            input.woNo,
+            bookings.issue(input),
+            Effect.orDie(jobs.get(input.woNo)),
+          );
           const user = yield* CurrentUser;
           return rows.map((row) => redactIssue(user, row));
         }),

@@ -17,6 +17,7 @@ The rule is in one place, `packages/domain/src/Surprising.ts`, for the screens a
 | A price typed on a quote | Over 10 times what the quote works out at. On a Custom quote, or one whose board has no price, the costs are often only partly in, so only the amounts for nothing on record count |
 | Overs on a quote (Spoilage on a partition, and called that) | Over 50% |
 | A number a sheet typed on a quote or an item (number out, number up, partitions a sheet) | Above what the sheet can physically hold: [below](#a-number-a-sheet-the-layout-cant-hold) |
+| Sheets of board issued to a job | They bring it to more than twice what it is to be issued, its extra sheets included, and more than 50 over that. Counted in the job's own sheets, whatever board they are. Not asked when what it needs isn't known |
 | Stock adjustments, counts and hours | Against the stock, the order or the day: asked in the form itself |
 | Date of a BOL, a sales invoice, a credit, a supplier's bill or credit, a goods receipt or a payment | More than 60 days ahead, or more than a year (366 days) back |
 | Due date of a new order line or PO line | Already passed |
@@ -78,7 +79,7 @@ die cutting process's own number out, and the sheets of an item (`ItemOverLayout
 ## How it works
 
 1. **The server asks.** The handler wraps its save in `askAboutOrder`, `askAboutPurchase`,
-   `askAboutQuote` or `askAboutItem` (`apps/server/src/shared/AskFirst.ts`). The save runs, the record is read back,
+   `askAboutQuote`, `askAboutItem` or `askAboutIssue` (`apps/server/src/shared/AskFirst.ts`). The save runs, the record is read back,
    and if a number on it is surprising the call fails with `NeedsConfirming`, whose `question` has the
    figures. The save's transaction is rolled back, so nothing is kept. Dates need no reading back:
    `AuthenticationLive` asks about them for every save in `DatesAsked.ts`, also once it has run.
@@ -99,7 +100,7 @@ Work no person is saving (nightly jobs, imports, seeds) is never asked.
 
 ## When you add a save
 
-If it writes a quantity or price onto an order, PO or quote, or a number out onto an item, add `NeedsConfirming` to its error in the
+If it writes a quantity or price onto an order, PO or quote, a number out onto an item, or board onto a job, add `NeedsConfirming` to its error in the
 contract and wrap the handler's save in the matching `askAbout…`. If it dates a document that moves
 money, or adds a line with a due date, add it to `DatesAsked.ts` and `NeedsConfirming` to its error.
 Nothing is needed on the screen, as long as it says why a save failed with `describeExit` or

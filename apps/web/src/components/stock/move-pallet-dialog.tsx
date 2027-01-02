@@ -22,6 +22,7 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { dateTime, formatInteger, formatNumber } from "@/lib/format";
+import { markSoon } from "@/lib/mark-soon";
 import { useScanQueue, useTakesScans } from "@/lib/scans";
 import { scanTarget } from "@/lib/touch-screen";
 import {
@@ -142,6 +143,7 @@ export function MovePalletDialog({
   open,
   onOpenChange,
   pallets: chosen = null,
+  startWith = null,
   touch = false,
   onMoved,
 }: {
@@ -149,6 +151,8 @@ export function MovePalletDialog({
   readonly onOpenChange: (open: boolean) => void;
   /** Left out, the dialog asks for a pallet's number, and for the next once it is moved. */
   readonly pallets?: ReadonlyArray<MovePalletTarget> | null;
+  /** The pallet whose tag was scanned to open it: asked about first, with no `pallets`. */
+  readonly startWith?: number | null;
   /** On the forklift's own screen: sized for gloves. */
   readonly touch?: boolean;
   readonly onMoved?: () => void;
@@ -158,7 +162,7 @@ export function MovePalletDialog({
       <DialogContent className={touch ? touchDialog : "sm:max-w-[480px]"}>
         {open &&
           (chosen === null ? (
-            <MoveByNumber />
+            <MoveByNumber startWith={startWith} />
           ) : (
             <MoveChosen
               pallets={chosen}
@@ -245,7 +249,7 @@ function MoveChosen({
  * One pallet after another, by number: a truckload put away without closing the dialog, or touching
  * it. A tag scanned is a pallet and a location's label its place, whichever box has the cursor.
  */
-function MoveByNumber() {
+function MoveByNumber({ startWith }: { readonly startWith: number | null }) {
   const move = useMovePallets();
   const look = useAtomSet(fetchPalletAtom, { mode: "promiseExit" });
   const locations = useLocations();
@@ -262,8 +266,11 @@ function MoveByNumber() {
     setText(String(palletId));
     box.current?.focus();
     // Once it is drawn: the next one is typed over it.
-    requestAnimationFrame(() => box.current?.select());
+    if (box.current) markSoon(box.current, requestAnimationFrame);
   };
+  // The tag scanned to open the window, as if it was scanned in it.
+  const askFirst = useEffectEvent(() => startWith !== null && ask(startWith));
+  useEffect(() => void askFirst(), []);
   const putAt = (to: string) => {
     step({ tag: "place", to, seen: seen.current });
     setText((now) => (palletNumber(now) === open ? "" : now));

@@ -514,13 +514,20 @@ the stocktake count call `useTouchScreen` (`lib/touch-screen.ts`), and the two r
   do nothing outside a box: no shortcut, no typing ahead in a list.
 - Enter in a scan target, on any screen, is the scan's own (look it up), never "on to the next box",
   and a save under way doesn't hold that box.
+- The first tap into a box for a number marks what is in it, whoever put it there, so typing replaces
+  it: 12 tapped and typed over 9 is 12, not 912. A second tap puts the cursor where it lands. The
+  shared number box does it (`components/ui/input.tsx`), so a screen has nothing to add.
+- Messages come up at the top, beside the back arrow (`components/ui/sonner.tsx`), clear of the
+  buttons along the bottom and at the right.
 
 **Scans.** A scan is taken for what it is, not for where the cursor is. `lib/scans.ts` tells one from
 typing by its timing (a burst of keys a few milliseconds apart, ended by Enter), puts the box it was
-typed in back as it was, and offers it to the screen:
+typed in back as it was, and offers it to the screen. In a box for a number, one or two digits are
+always a count, however fast they came, and a code with a letter in it never is:
 
 - `useTakesScans((code, into) => …)` says what a screen does with a code, or null when it is nothing it
-  knows. The dialog on top is asked, and nothing under it. Scanned into a box for words (`into` is
+  knows. What it gives back does the work and returns a few words for what it did ("Going to A1"),
+  which are shown when the code was scanned into a box for a number. The dialog on top is asked, and nothing under it. Scanned into a box for words (`into` is
   `"words"`), take only what can't have been meant for it: a location's label, not any number.
 - Scans come faster than saves. `useScanQueue({ take, busy })` does one after another, each once the
   last is done, and drops none (the shop floor, a batch's jobs). Move a pallet has a queue of its own
@@ -528,6 +535,9 @@ typed in back as it was, and offers it to the screen:
   each code has a count.
 - A scan nobody takes is said, and never typed into a box for a number or a date: "That was a scan,
   not a count". That covers every such box on a touch screen, and on any screen that takes scans.
+- A load tag's barcode is the pallet number with a P in front (`P700`, `palletBarcode`), so it can't
+  pass for a count or a job. Whatever reads a pallet takes `P700`, `#700` and `700`: tags printed
+  before have no P. A job sheet's barcode is the job number alone.
 
 In a browser test, send scans with `scan` (`apps/e2e/tests/scanner.ts`) and a count somebody types
 with `fill` or `typeByHand`: Playwright's own typing is as fast as a scanner.
