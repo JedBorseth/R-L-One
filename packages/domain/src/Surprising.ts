@@ -255,3 +255,12 @@ export const SaveRefusals = Schema.Union([
   ValidationFailed,
   UnknownReference,
 ]);
+
+/** As `SaveRefusals`, for orders to suppliers: a list, as some add a refusal of their own. */
+export const PurchaseRefusals = [
+  NeedsConfirming,
+  NotFound,
+  UnknownReference,
+  InvalidState,
+  ValidationFailed,
+] as const;

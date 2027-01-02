@@ -1,10 +1,10 @@
 /**
- * Sizes in inches as text. Every screen, document, message and generated description shows a
- * size in decimal inches, never as a fraction; sizes are kept to the sixteenth, so four places
- * write any of them exactly. People may still type or search for a fraction.
+ * Every screen, document, message and generated description shows a size in decimal inches, never
+ * as a fraction; sizes are kept to the sixteenth, so four places write any of them exactly. People
+ * may still type or search for a fraction.
  */
 
-/** Inches to the nearest sixteenth, no trailing zeros: 14.25 → "14.25", 18.3125 → "18.3125". */
+/** To the nearest sixteenth, no trailing zeros: 18.3125 → "18.3125". */
 export const inchesText = (inches: number): string => {
   const sixteenths = Number.isFinite(inches) ? Math.round(Math.abs(inches) * 16) : 0;
   return `${inches < 0 && sixteenths > 0 ? "-" : ""}${sixteenths / 16}`;
@@ -15,7 +15,7 @@ const FRACTION = /(?<![\d./-])(?:(\d+)(?:\s+|-))?(\d+)\/(2|4|8|16)(?![\d/])/g;
 /** "18.3125", not part of a longer number. */
 const DECIMAL = /(?<![\d.])(\d+)\.(\d+)(?![\d.])/g;
 
-/** The fractions of an inch in `text` as decimals: "18 5/16x12" → "18.3125x12". */
+/** "18 5/16x12" → "18.3125x12". */
 export const fractionsToDecimals = (text: string): string =>
   text.replace(FRACTION, (typed, whole: string | undefined, top: string, bottom: string) =>
     Number(top) < Number(bottom)
@@ -24,8 +24,8 @@ export const fractionsToDecimals = (text: string): string =>
   );
 
 /**
- * The decimals in `text` that are whole sixteenths as fractions, `gap` after the inches, or
- * (with no `gap`) without trailing zeros.
+ * Decimals that are whole sixteenths become fractions, `gap` after the inches, or (with no `gap`)
+ * lose their trailing zeros.
  */
 const respellDecimals = (text: string, gap?: string): string =>
   text.replace(DECIMAL, (typed, whole: string, places: string) => {
@@ -41,9 +41,8 @@ const respellDecimals = (text: string, gap?: string): string =>
   });
 
 /**
- * The ways a size in `text` is written, for searching: as typed, then "18.3125x12",
- * "18 5/16x12" and "18-5/16x12". Text saved before sizes were shown in decimals, and text
- * people typed, holds fractions. Only `text` itself when it has no such size.
+ * For searching: as typed, then "18.3125x12", "18 5/16x12" and "18-5/16x12", since older text and
+ * text people typed holds fractions. Only `text` itself when it has no such size.
  */
 export const sizeSpellings = (text: string): ReadonlyArray<string> => {
   const decimal = respellDecimals(fractionsToDecimals(text));
@@ -54,13 +53,12 @@ export const sizeSpellings = (text: string): ReadonlyArray<string> => {
 
 const literally = (text: string) => text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
 
-/** What parts a size's numbers however it is typed: "14.75x11", "14.75 X 11", `14.75" × 11`. */
+/** Between a size's numbers: "14.75x11", "14.75 X 11", `14.75" × 11`. */
 const BETWEEN = /(?<=\d)\s*["″”]?\s*[x×*]\s*(?=\.?\d)/gi;
 
 /**
- * A regular expression (Postgres's and JavaScript's both read it) finding the size in `text`
- * with or without spaces and inch marks and with x, X, × or *: "14.75x11.375" finds
- * "14.75 × 11.375". Match it ignoring case. Null when `text` has no size of two numbers.
+ * A regular expression (Postgres's and JavaScript's both read it): "14.75x11.375" finds "14.75 ×
+ * 11.375". Match it ignoring case. Null when `text` has no size of two numbers.
  */
 export const sizePattern = (text: string): string | null => {
   const parts = text.split(BETWEEN);
@@ -69,8 +67,8 @@ export const sizePattern = (text: string): string | null => {
 };
 
 /**
- * The size a search is for, in sixteenths, when it is nothing but one: "12 x 10 x 8",
- * "14 3/4x11 3/8" (any depth) or "12 10 8". Null for any other text.
+ * In sixteenths, when a search is nothing but a size: "12 x 10 x 8", "14 3/4x11 3/8" (any depth) or
+ * "12 10 8".
  */
 export const typedSize = (
   text: string,
@@ -88,13 +86,13 @@ export const typedSize = (
   return length && width ? { length, width, depth: depth ?? null } : null;
 };
 
-/** Sides longer than this with no unit are millimetres as likely as inches. */
+/** A longer side with no unit is millimetres as likely as inches. */
 const LONGEST_BARE_SIDE = 120;
 
 /**
- * The inside size a customer wrote in their own words, in inches: `12 1/2 x 8 x 6 in`,
- * `L12 x W8 x D6"`. Null for one that can't be read for certain (millimetres, words), which
- * staff then type: a size guessed wrong prices the wrong box.
+ * The inside size a customer wrote in their own words, in inches: `12 1/2 x 8 x 6 in`, `L12 x W8 x
+ * D6"`. Null for one that can't be read for certain (millimetres, words), which staff then type: a
+ * size guessed wrong prices the wrong box.
  */
 export const sizeAsked = (
   text: string,
@@ -117,7 +115,7 @@ export const sizeAsked = (
   };
 };
 
-/** Whether a text holds `search`, ignoring case and however either writes a size. */
+/** Ignores case and however either writes a size. */
 export const sizedFinder = (search: string): ((text: string) => boolean) => {
   const written = sizeSpellings(search.trim()).map(
     (s) => new RegExp(sizePattern(s) ?? literally(s), "i"),
@@ -126,8 +124,8 @@ export const sizedFinder = (search: string): ((text: string) => boolean) => {
 };
 
 /**
- * Whether a text holds every word of `search`, in any order: "ECT 32 C 48 x 96" finds
- * "48 × 96 ECT32 C". A size is one word, however it is written.
+ * Every word of `search`, in any order: "ECT 32 C 48 x 96" finds "48 × 96 ECT32C". A size is one
+ * word.
  */
 export const wordsFinder = (search: string): ((text: string) => boolean) => {
   const words = fractionsToDecimals(search)
@@ -138,14 +136,13 @@ export const wordsFinder = (search: string): ((text: string) => boolean) => {
   return (text) => words.every((found) => found(text));
 };
 
-/** One size in a board part number: four or more digits are sixteenths, else inches. */
+/** In a board part number: four or more digits are sixteenths, else inches. */
 export const partNoSize = (s: string) =>
   /^\d{4,}$/.test(s) ? Number(s) : Math.round(Number(s) * 16);
 
-/** A sheet size typed in a search, and what was typed around it. */
 export interface SizeSearch {
   readonly width16ths: number;
-  /** The length as far as it is typed, in inches; "" for none yet. */
+  /** As far as it is typed, in inches; "" for none yet. */
   readonly length: string;
   /** The rest of the search: a grade, say. */
   readonly rest: string;
@@ -156,9 +153,8 @@ const TYPED_SIZE =
   /(?<![a-z\d.])(\d+(?:\.\d+)?)\s*(?:"|″|in)?\s*[x×*]\s*(?:(\d+(?:\.\d*)?)\s*(?:"|″|in\b)?|$)/i;
 
 /**
- * The sheet size in a search: "48 x 96", "48x96", "48 × 96", "48 1/2 x 96" or, still being
- * typed, "48 x". Four or more digits are sixteenths, as in a board part number. Null when no
- * size is typed.
+ * "48 x 96", "48 1/2 x 96" or, still being typed, "48 x". Four or more digits are sixteenths, as in
+ * a board part number.
  */
 export const sizeSearch = (search: string): SizeSearch | null => {
   const typed = fractionsToDecimals(search);
@@ -179,7 +175,7 @@ export const sizeSearch = (search: string): SizeSearch | null => {
   };
 };
 
-/** The sheet is the size searched for, width × length, or starts with what is typed of it. */
+/** Width × length, or starts with what is typed of it. */
 export const isSizeSearched = (
   size: SizeSearch,
   sheet: { readonly deckle16ths: number; readonly chop16ths: number },

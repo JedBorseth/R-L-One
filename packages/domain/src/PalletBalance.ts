@@ -16,13 +16,12 @@ import { InvoiceStatus } from "./Invoice.ts";
 
 /**
  * Customers' empty pallets, for accounts (docs/empty-pallets.md, "Pallets collected from
- * customers"): each collection a driver counted on a BOL waits until accounts link the credit note
- * for it or say why none is due, and each customer has a balance of pallets billed, collected and
- * credited. A pallet collected earns a credit at the price it was billed at, up to the number billed
- * and not credited yet. RL One only prompts: accounts raise the credit note.
+ * customers"). A collection a driver counted on a BOL waits until accounts link the credit note for
+ * it or say why none is due. A pallet collected earns a credit at the price it was billed at, up to
+ * the number billed and not credited yet. RL One only prompts: accounts raise the credit note.
  */
 
-/** The credit note for pallets collected, or why none is due (`reason`), who said so and when. */
+/** `reason` says why none is due. */
 export const PalletSettlement = Schema.Struct({
   creditNoteNo: Schema.NullOr(RowId),
   creditNoteStatus: Schema.NullOr(InvoiceStatus),
@@ -31,7 +30,7 @@ export const PalletSettlement = Schema.Struct({
   by: Schema.NullOr(Schema.String),
 });
 
-/** Pallets of a collection to credit from one invoice, at the price it billed them at. */
+/** From one invoice, at the price it billed them at. */
 export const PalletCreditDue = Schema.Struct({
   invoiceNo: RowId,
   currencyCode: Schema.String,
@@ -44,39 +43,35 @@ export const PalletCreditDue = Schema.Struct({
 });
 export type PalletCreditDue = typeof PalletCreditDue.Type;
 
-/** Empty pallets collected on one BOL, and what accounts did about them. */
+/** On one BOL. */
 export const PalletCollection = Schema.Struct({
   despatchNo: RowId,
   customerCode: Schema.String,
   customerName: Schema.String,
   collectedOn: IsoDate,
-  /** What was counted, one entry a size; the size's code when it has no description. */
+  /** As counted; the size's code when it has no description. */
   sizes: Schema.Array(Schema.Struct({ size: Schema.String, quantity: Schema.Int })),
   quantity: Schema.Int,
   /**
-   * What the pallets earn while they wait: the customer's oldest pallets billed and not credited,
-   * after those its earlier collections take. Fewer than `quantity` when the rest were never
-   * billed, or are credited already; empty when none earns a credit, and once dealt with.
+   * While they wait: the customer's oldest pallets billed and not credited, after those its earlier
+   * collections take. Fewer than `quantity` when the rest were never billed, or are credited
+   * already.
    */
   creditDue: Schema.Array(PalletCreditDue),
-  /**
-   * What accounts decided: the credit note, or why none is due. Null while it waits. A count
-   * changed since, or a credit note voided, brings it back.
-   */
+  /** Null while it waits. A count changed since, or a credit note voided, brings it back. */
   settled: Schema.NullOr(PalletSettlement),
 });
 export type PalletCollection = typeof PalletCollection.Type;
 
-/** A customer's pallets: what RL billed them for, had back and gave credit for. */
 export const PalletBalance = Schema.Struct({
   customerCode: Schema.String,
   customerName: Schema.String,
-  /** On the pallet charges of invoices, manual ones too, that are not void. */
+  /** The pallet charges of invoices, manual ones too, that are not void. */
   billed: Schema.Number,
-  /** Collected by drivers, on BOLs. */
+  /** By drivers, on BOLs. */
   collected: Schema.Int,
   /**
-   * On credit notes that are not void: their pallet charges, and the whole collection for one that
+   * The pallet charges of credit notes that are not void, and the whole collection for one that
    * settles it and has none.
    */
   credited: Schema.Number,
@@ -87,26 +82,24 @@ export type PalletBalance = typeof PalletBalance.Type;
 
 const CollectionFilter = {
   customerCode: Schema.optionalKey(AccountCode),
-  /** Only collections waiting for accounts (true), or only those dealt with (false). */
+  /** For accounts (true), or only those dealt with (false). */
   waiting: Schema.optionalKey(Schema.Boolean),
 };
 export const ListPalletCollectionsInput = Schema.Struct(CollectionFilter);
 export type ListPalletCollectionsInput = typeof ListPalletCollectionsInput.Type;
 
 export class PalletBalanceRpcs extends RpcGroup.make(
-  /** Collections, latest first, a page at a time. */
   Rpc.make("pagePalletCollections", {
     payload: { ...CollectionFilter, ...PageRequest },
     success: ListPage(PalletCollection),
   }),
-  /** Every customer billed for pallets or with pallets collected, most still out first. */
+  /** Most still out first. */
   Rpc.make("listPalletBalances", {
     payload: { customerCode: Schema.optionalKey(AccountCode) },
     success: Schema.Array(PalletBalance),
   }),
   /**
-   * Accounts dealt with the pallets collected on a BOL: `creditNoteNo` is the credit note for
-   * them, else `reason` says why none is due. Both null puts the collection back on the list.
+   * `creditNoteNo`, or `reason` why none is due. Both null puts the collection back on the list.
    */
   Rpc.make("settlePalletCollection", {
     payload: {

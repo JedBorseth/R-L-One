@@ -5,15 +5,11 @@ import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
   atMost,
-  InvalidState,
   IsoDate,
   NonNegative,
-  NotFound,
   Positive,
   PositiveInt,
   RowId,
-  UnknownReference,
-  ValidationFailed,
 } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { JobBoardState } from "./JobBoard.ts";
@@ -22,7 +18,7 @@ import type { Permission } from "./Permissions.ts";
 import { arrivesAfterRun } from "./PlanArrival.ts";
 import { WorksOrderStatus } from "./Production.ts";
 import { PurchaseOrder, PurchaseOrderType } from "./Purchasing.ts";
-import { NeedsConfirming } from "./Surprising.ts";
+import { PurchaseRefusals } from "./Surprising.ts";
 
 /**
  * How many things wait at each hand-off. Null for staff without the queue's permission
@@ -528,12 +524,6 @@ export class QueueRpcs extends RpcGroup.make(
       lines: Schema.Array(ConfirmedBoughtInLine).check(Schema.isMinLength(1)),
     },
     success: Schema.Array(PurchaseOrder),
-    error: Schema.Union([
-      NeedsConfirming,
-      NotFound,
-      UnknownReference,
-      InvalidState,
-      ValidationFailed,
-    ]),
+    error: Schema.Union(PurchaseRefusals),
   }),
 ).middleware(Authentication) {}

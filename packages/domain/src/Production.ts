@@ -31,6 +31,7 @@ import {
   within,
 } from "./Common.ts";
 import { BoardOveragePct } from "./Company.ts";
+import { MachineCode } from "./Estimating.ts";
 import { ItemGap } from "./ItemGaps.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { JobBoard, JobBoardState } from "./JobBoard.ts";
@@ -54,13 +55,11 @@ import { JobSample, SpecRouteOpInput, SpecRoutePiece } from "./Spec.ts";
  */
 
 const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
-const JobMachineCode = Schema.String.check(Schema.isPattern(/^[A-Z0-9]{1,6}$/));
-
 /**
  * A job's current machine, to filter on: a machine code, or "outwork" for a job whose current
  * step a supplier does (`nextMachineCode`).
  */
-export const CurrentMachineFilter = Schema.Union([JobMachineCode, Schema.Literal("outwork")]);
+export const CurrentMachineFilter = Schema.Union([MachineCode, Schema.Literal("outwork")]);
 
 export const WorksOrderStatus = Schema.Literals(["open", "in_progress", "complete", "cancelled"]);
 export type WorksOrderStatus = typeof WorksOrderStatus.Type;
@@ -1388,7 +1387,7 @@ export class WorkingWeek extends Schema.Class<WorkingWeek>("WorkingWeek")({
 
 export const SetWorkingWeekDayInput = Schema.Struct({
   /** Omit for the company week. */
-  machineCode: Schema.optionalKey(JobMachineCode),
+  machineCode: Schema.optionalKey(MachineCode),
   weekday: IsoWeekday,
   hours: DayHours,
   /** Needs hours above 0. Default false. */
@@ -1492,7 +1491,7 @@ export class MachineJob extends Schema.Class<MachineJob>("MachineJob")({
 }) {}
 
 export const MachineJobsInput = Schema.Struct({
-  machineCode: JobMachineCode,
+  machineCode: MachineCode,
   /** Operations planned on or before this day, however far back. */
   through: IsoDate,
 });
@@ -1521,7 +1520,7 @@ const worksOrderFilters = {
   outstandingOnly: Schema.optionalKey(Schema.Boolean),
   customerCode: Schema.optionalKey(AccountCode),
   /** Jobs with an incomplete operation on this machine. */
-  machineCode: Schema.optionalKey(JobMachineCode),
+  machineCode: Schema.optionalKey(MachineCode),
   /** Jobs whose current machine (`nextMachineCode`) is this one. */
   currentMachineCode: Schema.optionalKey(CurrentMachineFilter),
   dueFrom: Schema.optionalKey(IsoDate),
@@ -1604,7 +1603,7 @@ export const AddJobOperationInput = Schema.Struct({
    * Required for a step of our own. For a supplier's step, where it would run in-house: left
    * out, the machine that does that work, if we have one, stands in until somebody chooses.
    */
-  machineCode: Schema.optionalKey(JobMachineCode),
+  machineCode: Schema.optionalKey(MachineCode),
   /** Machine standards are the defaults. */
   operationCode: Schema.optionalKey(Schema.NullOr(Code)),
   setupMinutes: Schema.optionalKey(NonNegativeInt.check(atMost("minutes"))),
@@ -1634,7 +1633,7 @@ export type SetJobStepsInput = typeof SetJobStepsInput.Type;
 export const UpdateJobOperationInput = Schema.Struct({
   operationId: RowId,
   /** Not on an operation with bookings; takes the new machine's standards unless given. */
-  machineCode: Schema.optionalKey(JobMachineCode),
+  machineCode: Schema.optionalKey(MachineCode),
   /** Not changed while a timer runs on the step, nor once it has bookings. */
   operationCode: Schema.optionalKey(Schema.NullOr(Code)),
   /**
@@ -1742,7 +1741,7 @@ export type SetJobCadReadyInput = typeof SetJobCadReadyInput.Type;
 
 export const MachineScheduleInput = Schema.Struct({
   /** Omit for every machine. */
-  machineCode: Schema.optionalKey(JobMachineCode),
+  machineCode: Schema.optionalKey(MachineCode),
   from: IsoDate,
   /** At most 92 days after `from`. */
   to: IsoDate,
@@ -1760,7 +1759,7 @@ export const MoveOperationInput = Schema.Struct({
    * alternates (WIPm002a), and the operation must have no
    * bookings; it then takes that machine's setup, speed and crew.
    */
-  machineCode: Schema.optionalKey(JobMachineCode),
+  machineCode: Schema.optionalKey(MachineCode),
   /** Kept when the machine works that day (a catch-up day too), else moved to its next normal working day. */
   plannedOn: IsoDate,
   /**
@@ -1779,7 +1778,7 @@ const WeekOf = IsoDate;
 
 export const SetMachineCrewInput = Schema.Struct({
   weekOf: WeekOf,
-  machineCode: JobMachineCode,
+  machineCode: MachineCode,
   /** The whole crew for the week; an empty list clears it. */
   operatorCodes: Schema.Array(Code),
   /** The crew the change was made from: refused if somebody has changed it since. */
@@ -1938,7 +1937,7 @@ export class BatchBookingResult extends Schema.Class<BatchBookingResult>("BatchB
 export const PlanMove = Schema.Struct({
   operationId: RowId,
   /** As `moveOperation`: another machine on its planning resource or for its operation. */
-  machineCode: Schema.optionalKey(JobMachineCode),
+  machineCode: Schema.optionalKey(MachineCode),
   /** Null takes it off the plan, back to the drawer. */
   plannedOn: Schema.NullOr(IsoDate),
   /** Place in the day's run order, 0 = first; omit for last. */
@@ -1982,7 +1981,7 @@ export const PlanUndoStep = Schema.Struct({
   now: PlannedAt,
   before: Schema.Struct({
     ...PlannedAt.fields,
-    machineCode: JobMachineCode,
+    machineCode: MachineCode,
     sequenceOnDay: Schema.NullOr(NonNegativeInt),
     dateLocked: Schema.Boolean,
     operationCode: Schema.NullOr(Schema.String),
@@ -2096,7 +2095,7 @@ export const CorrectBookingInput = Schema.Struct({
 export type CorrectBookingInput = typeof CorrectBookingInput.Type;
 
 export const ListBookingsInput = Schema.Struct({
-  machineCode: Schema.optionalKey(JobMachineCode),
+  machineCode: Schema.optionalKey(MachineCode),
   woNo: Schema.optionalKey(PositiveInt),
   operationId: Schema.optionalKey(RowId),
   /** Booking date range, inclusive. */
@@ -2443,7 +2442,7 @@ export class ProductionRpcs extends RpcGroup.make(
     success: Schema.Array(PlanSuggestion),
   }),
   Rpc.make("workingWeek", {
-    payload: { machineCode: Schema.optionalKey(JobMachineCode) },
+    payload: { machineCode: Schema.optionalKey(MachineCode) },
     success: WorkingWeek,
     error: NotFound,
   }),
@@ -2454,7 +2453,7 @@ export class ProductionRpcs extends RpcGroup.make(
   }),
   /** Remove a machine's override, so the weekday follows the company week again. */
   Rpc.make("clearWorkingWeekDay", {
-    payload: { machineCode: JobMachineCode, weekday: IsoWeekday },
+    payload: { machineCode: MachineCode, weekday: IsoWeekday },
     success: WorkingWeek,
     error: NotFound,
   }),

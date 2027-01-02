@@ -13,12 +13,11 @@ import {
   Positive,
   PositiveInt,
   RowId,
-  UnknownReference,
   ValidationFailed,
   within,
 } from "./Common.ts";
 import { PurchaseOrder } from "./Purchasing.ts";
-import { NeedsConfirming } from "./Surprising.ts";
+import { PurchaseRefusals } from "./Surprising.ts";
 
 /**
  * Work a supplier does for us (go-live questionnaire P9; docs/departures.md, "Outwork").
@@ -171,13 +170,7 @@ export const RecordOutworkSendInput = Schema.Struct({
 });
 export type RecordOutworkSendInput = typeof RecordOutworkSendInput.Type;
 
-const RaiseErrors = Schema.Union([
-  NeedsConfirming,
-  NotFound,
-  UnknownReference,
-  InvalidState,
-  ValidationFailed,
-]);
+const RaiseErrors = Schema.Union(PurchaseRefusals);
 
 export class OutworkRpcs extends RpcGroup.make(
   /** To order first, then by the day due back. */
