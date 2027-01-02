@@ -3,6 +3,7 @@ import { firstSheetOver, type ItemOnSheets, itemOverLayout } from "../../src/Ite
 import type { QuoteTypeId } from "../../src/Quote.ts";
 import {
   customOutsOnSheet,
+  customSuggestBlank,
   layoutFitsText,
   makeQuotingContext,
   mostInRows,
@@ -116,13 +117,23 @@ describe("a number a sheet above what the layout holds", () => {
       dims: { L: 6, W: 5, D: 4 },
       blank: { w: 18.375, l: 45.75 },
     };
-    const gives = customOutsOnSheet({ w: 9.375, l: 23.75 }, 36.75, 45.75);
-    expect(gives).toBeGreaterThanOrEqual(4);
-    expect(custom(small, on(4))).toEqual([]);
-    expect(custom(small, on(gives))).toEqual([]);
-    expect(custom(small, on(gives + 1))).toEqual([["board.0", gives + 1, gives]]);
+    const most = mostInRows({ w: 9.375, l: 23.75 }, { w: 36.75, l: 45.75 });
+    expect(most).toBeGreaterThanOrEqual(4);
+    expect(custom(small, on(most))).toEqual([]);
+    expect(custom(small, on(most + 1))).toEqual([["board.0", most + 1, most]]);
     // No blank is worked out for it: nothing to hold it to.
     expect(custom({ ...small, style: "Custom" }, on(50))).toEqual([]);
+  });
+
+  it("fills in a custom quote's blanks one way round, and takes one more with some turned", () => {
+    // A box's flute runs one way, so the button never counts on turned blanks.
+    const tray = { style: "Tray", dims: { L: 19.625, W: 11.625, D: 4 } };
+    const blank = { w: 20, l: 28 };
+    expect(customSuggestBlank(tray.style, tray.dims, null)).toEqual(blank);
+    expect(customOutsOnSheet(blank, 48, 96)).toBe(6);
+    const on = (outs: number) => custom(tray, { sheetW: 48, sheetL: 96, outs });
+    expect(on(7)).toEqual([]);
+    expect(on(8)).toEqual([["board.0", 8, 7]]);
   });
 
   it("asks about a die on its sheet only past twice the sheet", () => {

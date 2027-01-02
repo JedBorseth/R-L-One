@@ -546,8 +546,10 @@ kept their rates follows the quoting settings until you type one.
   says so under its box: "The layout fits 3 a sheet". Saving asks **Is that right?**, and so does
   converting, because the job would run short of sheets. Kept, the sheets to order follow your number.
   Some of the pieces may be turned to fit more. A Custom quote counts the blank its box size makes now;
-  with style Custom there is none, and nothing is asked. A die that fits its sheet may hold more,
-  because shaped pieces nest: it asks only when they come to more than twice the sheet.
+  with style Custom there is none, and nothing is asked. Its **Cut from the … sheet** button keeps every
+  blank the same way round, for the flute, so it can fill in fewer than you may type. A die that fits
+  its sheet may hold more, because shaped pieces nest: it asks only when they come to more than twice
+  the sheet.
 - Leaving with unsaved changes asks whether to save first. **New quote** asks too, once you have
   typed a title or a customer's name for it, or picked a customer.
 - Giving a draft to another customer clears the old one's contact, **Customer's name for it**,

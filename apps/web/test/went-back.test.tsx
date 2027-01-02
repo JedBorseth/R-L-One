@@ -32,6 +32,42 @@ describe("a save somebody went back from", () => {
     );
   });
 
+  it("leaves out only the question when the message has other news", async () => {
+    const stop = onQuestion(() => {});
+    const asked = askIsThatRight(question(60));
+    getQuestion()?.answer(false);
+    await asked;
+    stop();
+    const no = notSaved(question(60));
+    const shown = () =>
+      toast.getToasts().map((t) => ("title" in t ? [t.title, t.description] : []));
+    const refused = (message: string) => renderToStaticMarkup(<Refusal message={message} />);
+
+    // Goods received, then their board not issued.
+    toast.error("Received, but not issued to job 7", {
+      description: `${no} Issue it from the job.`,
+    });
+    expect(shown()).toEqual([["Received, but not issued to job 7", "Issue it from the job."]]);
+    toast.dismiss();
+    toast.error("Return 7 recorded, but no job was raised", { description: no });
+    expect(shown()).toEqual([["Return 7 recorded, but no job was raised", undefined]]);
+    toast.dismiss();
+    // A list of what failed keeps the others.
+    toast.error("Couldn't save every line", {
+      description: `Line 1: ${no}\nLine 2: It is closed.`,
+    });
+    expect(shown()).toEqual([["Couldn't save every line", "Line 2: It is closed."]]);
+
+    expect(refused(`${no} The boards marked issued went to the job.`)).toContain(
+      "<span>The boards marked issued went to the job.</span>",
+    );
+    expect(refused(`Saved line 1, but not line 2. ${no}`)).toContain(
+      "<span>Saved line 1, but not line 2.</span>",
+    );
+    expect(refused(`Couldn't save line 1: ${no}`)).toBe("");
+    expect(refused(`The quote was not converted. ${no}`)).toBe("");
+  });
+
   it("is still said when nobody could be asked, or something else went wrong", async () => {
     expect(await askIsThatRight(question(50))).toBe(false);
     toast.error("Couldn't save the quote", { description: notSaved(question(50)) });

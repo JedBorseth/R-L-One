@@ -55,8 +55,11 @@ die cutting process's own number out, and the sheets of an item (`ItemOverLayout
   come to more than two times the sheet's area (`overDie`). Shaped pieces nest inside each other's
   outline, so anything less may be a real die.
 - **A Custom quote is held to the blank on its screen**: the one the box's size makes now, whatever it
-  was when a sheet was last ordered to it, or the piece its die cuts. A quote that shows neither (style
-  Custom, or a die-cut sheet typed by hand) is held to nothing.
+  was when a sheet was last ordered to it, or the piece its die cuts. A quote that
+  shows neither (style Custom, or a die-cut sheet typed by hand) is held to nothing.
+- **"Cut from the … sheet" on a Custom quote is stricter than the question**: it fills in a plain grid,
+  all one way round, since a box's flute has to run one way (`customOutsOnSheet`). A 20 × 28 blank on
+  48 × 96 fills in 6, and 7 typed isn't asked about.
 - One a sheet is never asked about, nor a number with no sheet size to hold it to (a laminated box's
   number out before it has a sheet). A sheeter quote has no number a sheet to type.
 - **The box says so** as it is typed ("The layout fits 3 a sheet"), from `CalcResult.overLayout`. The
@@ -79,7 +82,8 @@ die cutting process's own number out, and the sheets of an item (`ItemOverLayout
    dialog (`components/app/is-that-right.tsx`), and on yes sends the same call again with the question
    in the `x-rl-one-said-yes` header. **Go back and change it** leaves the form as it was, and nothing
    says that the save failed: messages (`ui/sonner.tsx`) and forms' refusals (`refusal.tsx`) leave out
-   what somebody went back from (`wentBack`, `lib/is-that-right.ts`).
+   what somebody went back from (`stillToSay`, `lib/is-that-right.ts`). Other news in the same message
+   is still said: "Received, but not issued to job 7. Issue it from the job."
 3. **The yes is for those figures.** If anything moved in between, the question is different and is
    asked again. A call without the header is refused, so no screen can skip the question by mistake.
 
@@ -95,4 +99,6 @@ If it writes a quantity or price onto an order, PO or quote, or a number out ont
 contract and wrap the handler's save in the matching `askAbout…`. If it dates a document that moves
 money, or adds a line with a due date, add it to `DatesAsked.ts` and `NeedsConfirming` to its error.
 Nothing is needed on the screen, as long as it says why a save failed with `describeExit` or
-`describeCause`, shown in a message or a `Refusal`.
+`describeCause`, shown in a message or a `Refusal`. When part of the work was saved before the
+question, say so in the same message: "Saved line 1, but not line 2." A message that only says
+"Couldn't save …" goes with the question.

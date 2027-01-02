@@ -501,12 +501,21 @@ export const customSuggestBlank = (
   return { w: ceil16(w), l: ceil16(l) };
 };
 
-/** Blanks that fit on a sheet, by the rule the outs typed are held to (`over-layout.ts`). */
+/**
+ * Blanks to cut from a sheet, as a screen fills it in: a plain grid, all one way round, since a
+ * box's flute has to run one way. Outs typed by hand are held to a looser rule (`over-layout.ts`),
+ * which also takes some of them turned.
+ */
 export const customOutsOnSheet = (
   blank: { readonly w: number; readonly l: number } | null,
   sheetW: number,
   sheetL: number,
-): number => (blank && fitsInRows(blank, { w: sheetW, l: sheetL })) ?? 0;
+): number => {
+  if (!blank || !(blank.w > 0) || !(blank.l > 0)) return 0;
+  const a = Math.floor(sheetW / blank.w) * Math.floor(sheetL / blank.l);
+  const b = Math.floor(sheetW / blank.l) * Math.floor(sheetL / blank.w);
+  return Math.max(a, b);
+};
 
 // ---------------------------------------------------------------------------------------
 // Normalize
