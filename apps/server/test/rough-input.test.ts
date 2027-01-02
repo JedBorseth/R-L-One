@@ -148,8 +148,7 @@ suite("rough input", (it) => {
       .createStocktake({ scope: "finished", customerCode })
       .pipe(refusedAs("ValidationFailed", "nothing to count"));
     const place = yield* fixtures.referenceCode("location", zz("L"));
-    const found = yield* rpc.createStocktake({ scope: "all", locationCode: place });
-    expect(found.lineCount).toBe(0);
+    expect((yield* rpc.createStocktake({ scope: "all", locationCode: place })).lineCount).toBe(0);
   });
 
   it("refuses an invoice line whose quantity and price can't both be meant", function* () {

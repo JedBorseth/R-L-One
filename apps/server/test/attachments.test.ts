@@ -18,7 +18,7 @@ import * as Schema from "effect/Schema";
 import { attachmentRoutes } from "../src/attachments/routes.ts";
 import { FileStorage } from "../src/files/FileStorage.ts";
 import { Sequences } from "../src/shared/index.ts";
-import { asRoles, fixtures, refusedAs, rpc, sql, suite, testUser } from "./support.ts";
+import { asRoles, fixtures, insert, refusedAs, rpc, sql, suite, testUser } from "./support.ts";
 
 /** Files on records (docs/attachments.md): upload, list, download, rename, note, delete. */
 
@@ -85,10 +85,7 @@ const dxf = new TextEncoder().encode("0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF
 const salesOrder = (customerCode: string) =>
   Effect.gen(function* () {
     const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code, customer_po)
-      VALUES (${orderNo}, ${customerCode}, 'PO-ZZ1')
-    `;
+    yield* insert("sales_orders", { orderNo, customerCode, customerPo: "PO-ZZ1" });
     return orderNo;
   });
 
@@ -96,10 +93,7 @@ const salesOrder = (customerCode: string) =>
 const purchaseOrder = (supplierCode: string) =>
   Effect.gen(function* () {
     const poNo = yield* (yield* Sequences).next("purchase");
-    yield* sql`
-      INSERT INTO purchase_orders (po_no, type, category, supplier_code)
-      VALUES (${poNo}, 'sundry', 'sundries', ${supplierCode})
-    `;
+    yield* insert("purchase_orders", { poNo, type: "sundry", category: "sundries", supplierCode });
     return poNo;
   });
 
@@ -250,8 +244,7 @@ suite("attachments", (it) => {
     const floor = asRoles(["shopfloor"]);
     const floorUser = withRoles(["shopfloor"]);
     expect(yield* rpc.listAttachments({ kind: "spec", key: specNo }).pipe(floor)).toHaveLength(1);
-    const file = yield* open(onSpec.id, floorUser);
-    expect(file.data.byteLength).toBe(pdf.byteLength);
+    expect((yield* open(onSpec.id, floorUser)).data.byteLength).toBe(pdf.byteLength);
     yield* rpc
       .listAttachments({ kind: "customer", key: customerCode })
       .pipe(floor, refusedAs("Forbidden", { permission: "sales.view" }));
@@ -327,10 +320,7 @@ suite("attachments", (it) => {
 
     // A quote keeps them too, hidden from the same people; nothing else does.
     const quoteNo = yield* (yield* Sequences).next("quote");
-    yield* sql`
-      INSERT INTO quotes (quote_no, quote_type, customer_code)
-      VALUES (${quoteNo}, 'custom', ${customerCode})
-    `;
+    yield* insert("quotes", { quoteNo, quoteType: "custom", customerCode });
     const onQuote = yield* upload({
       kind: "quote",
       key: String(quoteNo),

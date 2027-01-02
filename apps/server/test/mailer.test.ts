@@ -213,8 +213,7 @@ describe("Mailer", () => {
   it("signs in again once when Microsoft no longer takes the token", function* () {
     const ms = microsoft([401, 202]);
     const mailer = yield* ms.mailer(true);
-    const result = yield* mailer.send(message(["zz@example.com"]));
-    expect(result.outcome).toBe("sent");
+    expect((yield* mailer.send(message(["zz@example.com"]))).outcome).toBe("sent");
     expect(ms.tokenRequests()).toHaveLength(2);
     expect(ms.sends().map((s) => s.authorization)).toEqual([
       "Bearer zz-token-1",

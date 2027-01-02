@@ -199,8 +199,7 @@ layer(testLayer(Layer.mergeAll(SpecHandlers, SalesOrderHandlers, IncreaseHandler
         [1.95, 1.3],
         [1.6, 1],
       ]);
-      const history = yield* rpc.listCustomerPriceHistory({ customerPriceId: list.id });
-      expect(history[0]).toMatchObject({
+      expect((yield* rpc.listCustomerPriceHistory({ customerPriceId: list.id }))[0]).toMatchObject({
         fromQty: 0,
         oldPrice: 1.8,
         newPrice: 1.95,

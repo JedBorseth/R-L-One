@@ -45,8 +45,7 @@ suite("house account", (it) => {
   it.rolledBack("is one account at most, and only setup may change it", function* () {
     const { house, a } = yield* setup;
     expect((yield* rpc.getCustomer({ code: house as CustomerCode })).houseAccount).toBe(true);
-    const listed = yield* rpc.listCustomers({ houseAccount: true });
-    expect(listed.map((c) => c.code)).toEqual([house]);
+    expect((yield* rpc.listCustomers({ houseAccount: true })).map((c) => c.code)).toEqual([house]);
 
     yield* rpc
       .updateCustomer({ code: a as CustomerCode, houseAccount: true })

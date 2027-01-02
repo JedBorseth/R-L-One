@@ -15,7 +15,7 @@ import { StockImport } from "../src/inventory-import/StockImport.ts";
 import type { StockListItem, StockTarget } from "../src/inventory-import/StockList.ts";
 import { StockLedger } from "../src/shared/StockLedger.ts";
 import { StockRepo } from "../src/stock/StockRepo.ts";
-import { fixtures, layer, sql, testLayer, testUser, zz } from "./support.ts";
+import { fixtures, insert, layer, sql, testLayer, testUser, zz } from "./support.ts";
 
 const item = (
   no: string,
@@ -98,7 +98,7 @@ layer(TestLive, { timeout: "60 seconds" })("inventory import", (it) => {
       const source = zz("SRC");
       const grade = zz("G");
       const flute = zz().slice(0, 6);
-      yield* sql`INSERT INTO flutes (code, description) VALUES (${flute}, 'Test')`;
+      yield* insert("flutes", { code: flute, description: "Test" });
       const report = yield* run(source, [
         item("ZZ1", board(grade, 40, 48, flute), 100, 1.5),
         item("ZZ2", board(grade, 48, 40, flute), 10, 1.5),
@@ -132,14 +132,13 @@ layer(TestLive, { timeout: "60 seconds" })("inventory import", (it) => {
       expect(first.lines.map((l) => l.outcome)).toEqual(["waiting", "waiting", "waiting"]);
       expect(first.lines[0]!.detail).toContain("Roll grades");
 
-      yield* sql`INSERT INTO roll_grades (code, lb_per_msf) VALUES (${rollGrade}, 120)`;
+      yield* insert("roll_grades", { code: rollGrade, lbPerMsf: 120 });
       const second = yield* run(source, list);
       const line = second.lines.find((l) => l.no === "ZZ1")!;
       expect(line).toMatchObject({ outcome: "set", madePart: true, after: 1000.46 });
       yield* expectStock(line.partNo, 1000.46, 500.23);
       // A width in sixteenths is kept to a thousandth, and is still the same roll next time.
-      const third = yield* run(source, list);
-      expect(third.lines.find((l) => l.no === "ZZ1")).toMatchObject({
+      expect((yield* run(source, list)).lines.find((l) => l.no === "ZZ1")).toMatchObject({
         outcome: "unchanged",
         partNo: line.partNo,
       });
@@ -286,7 +285,6 @@ layer(TestLive, { timeout: "60 seconds" })("inventory import", (it) => {
 
   it("refuses a list with an item on it twice", function* () {
     const twice = [item("ZZ1", { kind: "other" }, 1), item("ZZ1", { kind: "other" }, 2)];
-    const error = yield* run(zz("SRC"), twice).pipe(Effect.flip);
-    expect(error.message).toContain("ZZ1");
+    expect((yield* run(zz("SRC"), twice).pipe(Effect.flip)).message).toContain("ZZ1");
   });
 });

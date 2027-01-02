@@ -17,7 +17,19 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { formatHistoryValue } from "../src/history/ChangeHistoryRepo.ts";
 import { HISTORY_FIELDS, mayRead } from "../src/history/fields.ts";
 import { historySession } from "../src/history/session.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
+import {
+  asRoles,
+  fixtures,
+  insert,
+  layer,
+  refusedAs,
+  rpc,
+  sql,
+  suite,
+  testUser,
+  update,
+  zz,
+} from "./support.ts";
 
 const code = () => zz("H") as CustomerCode;
 
@@ -58,8 +70,7 @@ suite("the record of changes", (it) => {
     const renamed = code();
     yield* rpc.renameCustomer({ code: c, newCode: renamed });
 
-    const old = yield* rpc.listRecordHistory({ kind: "customer", key: c });
-    expect(old.entries).toEqual([]);
+    expect((yield* rpc.listRecordHistory({ kind: "customer", key: c })).entries).toEqual([]);
     const page = yield* rpc.listRecordHistory({ kind: "customer", key: renamed });
     const steps = page.entries.map((e) => [e.table, e.action, e.label]);
     expect(steps).toContainEqual(["contacts", "insert", "Zedson"]);
@@ -161,7 +172,7 @@ suite("the record of changes", (it) => {
     yield* rpc.createCustomer({ code: c, name: "ZZ Prices" });
     yield* rpc.updateCustomer({ code: c, name: "ZZ Prices 2" });
     yield* fixtures.spec(c);
-    yield* sql`UPDATE specs SET potential_value = 1000 WHERE customer_code = ${c}`;
+    yield* update("specs", { customerCode: c }, { potentialValue: 1000 });
     const specNo = (yield* sql<{ itemNo: string }>`
         SELECT item_no AS "itemNo" FROM specs WHERE customer_code = ${c}`)[0]!.itemNo;
 
@@ -382,8 +393,8 @@ suite("the record of changes", (it) => {
   it("names the importer for its connection, briefly", function* () {
     const c = code();
     yield* Effect.gen(function* () {
-      yield* sql`INSERT INTO customers (code, name) VALUES (${c}, 'ZZ Imported')`;
-      yield* sql`UPDATE customers SET name = 'ZZ Imported 2' WHERE code = ${c}`;
+      yield* insert("customers", { code: c, name: "ZZ Imported" });
+      yield* update("customers", { code: c }, { name: "ZZ Imported 2" });
     }).pipe(
       Effect.provide(
         PgClient.layerConfig({

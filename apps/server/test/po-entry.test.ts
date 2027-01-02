@@ -1,6 +1,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { decodeIds, fixtures, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
 
 /** A bought-in product (version 1 of a spec bought in to receive to stock) and its part. */
 const boughtInProduct = (boughtInType: "receive_to_stock" | "supplier_despatch") =>
@@ -19,14 +19,14 @@ const newVersion = (specId: number, customerCode: string) =>
       VALUES (${specId}, 2, 'approved', 'Test RSC v2', true, 'receive_to_stock')
       RETURNING id
     `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-    yield* sql`UPDATE specs SET latest_version = 2 WHERE id = ${specId}`;
+    yield* update("specs", { id: specId }, { latestVersion: 2 });
     return yield* fixtures.finishedPart(version!.id, customerCode);
   });
 
 suite("sundry and stocked-product PO entry", (it) => {
   it("codes sundry lines to an expense, defaulting the nominal from the supplier", function* () {
     const supplierCode = yield* fixtures.supplier();
-    yield* sql`UPDATE suppliers SET default_nominal = '5100-ZZ' WHERE code = ${supplierCode}`;
+    yield* update("suppliers", { code: supplierCode }, { defaultNominal: "5100-ZZ" });
 
     const po = yield* rpc.createPurchaseOrder({
       type: "sundry",
@@ -98,7 +98,7 @@ suite("sundry and stocked-product PO entry", (it) => {
     const first = yield* fixtures.supplier();
     const second = yield* fixtures.supplier();
     const inUsd = yield* fixtures.supplier();
-    yield* sql`UPDATE suppliers SET currency_code = 'USD' WHERE code = ${inUsd}`;
+    yield* update("suppliers", { code: inUsd }, { currencyCode: "USD" });
 
     // An empty PO goes to anyone, and takes on their currency.
     const empty = yield* rpc.createPurchaseOrder({ type: "sundry", supplierCode: first });

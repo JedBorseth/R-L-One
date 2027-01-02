@@ -2,7 +2,7 @@ import { expect } from "@effect/vitest";
 import type { FreightMethod, IsoDate, UpdateFreightSettingsPayload } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { asRoles, decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { asRoles, decodeIds, fixtures, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
 
 /**
  * Freight on a despatch (docs/transport.md, "Freight"). The method is one company-wide
@@ -55,10 +55,7 @@ const shipment = (
         VALUES (${zz("G")}, 'Test double wall', 'double') RETURNING id
       `.pipe(Effect.flatMap(decodeIds));
       const supplierMaterialId = yield* fixtures.supplies(supplierCode, material!.id);
-      yield* sql`
-        UPDATE spec_versions SET supplier_material_id = ${supplierMaterialId}
-        WHERE id = ${specVersionId}
-      `;
+      yield* update("spec_versions", { id: specVersionId }, { supplierMaterialId });
     }
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
     let addressId: number | null = null;
@@ -184,8 +181,7 @@ suite("freight", (it) => {
       const charge = invoice.lines.find((l) => l.isCharge);
       expect(charge).toMatchObject({ goodsValue: 40, taxValue: 2, quantity: 1 });
       expect(charge?.description).toContain("Freight");
-      expect(invoice.goodsTotal).toBe(2040);
-      expect(invoice.chargesTotal).toBe(40);
+      expect(invoice).toMatchObject({ goodsTotal: 2040, chargesTotal: 40 });
 
       // Without the tick there is no freight, whatever the method.
       const untick = yield* shipment({ deliveryCode, applyDeliveryCharge: false });
@@ -506,7 +502,7 @@ suite("freight", (it) => {
       expect(invoice.goodsTotal).toBe(2000);
 
       // Once the invoice is issued the freight can't change here.
-      yield* sql`UPDATE invoices SET status = 'issued' WHERE invoice_no = ${manual.invoiceNo}`;
+      yield* update("invoices", { invoiceNo: manual.invoiceNo }, { status: "issued" });
       yield* rpc
         .setDespatchFreight({ despatchNo: manual.despatchNo, freight: null })
         .pipe(refusedAs("InvalidState"));

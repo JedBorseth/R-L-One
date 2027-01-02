@@ -96,9 +96,14 @@ suite("call-off schedules", (it) => {
     yield* jobStock(line.partId, 3000, line.worksOrderNo);
 
     // The due list shows one row per instalment, on its date, then the unscheduled 1000.
-    const due = yield* rpc.listDespatchableLines({ customerCode });
     expect(
-      due.map((d) => [d.callOffSeq, d.dueOn, d.outstanding, d.callOffReference, d.unscheduled]),
+      (yield* rpc.listDespatchableLines({ customerCode })).map((d) => [
+        d.callOffSeq,
+        d.dueOn,
+        d.outstanding,
+        d.callOffReference,
+        d.unscheduled,
+      ]),
     ).toEqual([
       [1, "2033-04-01", 1000, "REL-ZZ1", false],
       [2, "2033-05-01", 1000, "REL-ZZ2", false],
@@ -205,8 +210,7 @@ suite("call-off schedules", (it) => {
       [null, true, "2033-04-01", 1000],
     ]);
     expect(yield* nextDue).toEqual(["open", "2033-04-01"]);
-    const closing = yield* ship(null);
-    expect(closing.lines[0]!.completeLine).toBe(true);
+    expect((yield* ship(null)).lines[0]!.completeLine).toBe(true);
     expect((yield* nextDue)[0]).toBe("complete");
   });
 

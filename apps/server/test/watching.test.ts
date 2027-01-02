@@ -13,7 +13,18 @@ import { PushSender, sentPushes } from "../src/notifications/PushSender.ts";
 import { base64url } from "../src/notifications/web-push.ts";
 import { afterCommit, runAfterCommit } from "../src/shared/afterCommit.ts";
 import { ChangeNotices } from "../src/watching/ChangeNotices.ts";
-import { as, fixtures, refusedAs, rpc, sql, staffNamed, suite, testUser, zz } from "./support.ts";
+import {
+  as,
+  fixtures,
+  insert,
+  refusedAs,
+  rpc,
+  staffNamed,
+  suite,
+  testUser,
+  update,
+  zz,
+} from "./support.ts";
 
 /** What someone's bell shows, oldest first: "kind label: excerpt". */
 const bell = (user: StaffUser) =>
@@ -91,8 +102,7 @@ suite("watching records", (it) => {
     ]);
     expect(yield* bell(author)).toEqual([]);
 
-    const stopped = yield* unwatch(watcher, "customer", code);
-    expect(stopped.watching).toBe(false);
+    expect((yield* unwatch(watcher, "customer", code)).watching).toBe(false);
     yield* comment(author, code, "Never mind");
     expect(yield* bell(watcher)).toHaveLength(1);
   });
@@ -137,10 +147,8 @@ suite("watching records", (it) => {
       yield* watch(person, "customer", code);
       yield* watch(person, "salesOrder", orderNo);
     }
-    yield* sql`
-      INSERT INTO staff_disabled (user_id, disabled_by) VALUES (${left.id}, ${testUser.id})
-    `;
-    yield* sql`UPDATE staff_roles SET role = 'driver' WHERE user_id = ${moved.id}`;
+    yield* insert("staff_disabled", { userId: left.id, disabledBy: testUser.id });
+    yield* update("staff_roles", { userId: moved.id }, { role: "driver" });
 
     yield* comment(testUser, code, "Anyone?");
     yield* rpc.markOrderAcknowledgementSent({ orderNo });
@@ -180,10 +188,8 @@ suite("watching records", (it) => {
 
     // `moved` can no longer open customers, and `left` is disabled: calls already on their way
     // carry the roles they had.
-    yield* sql`UPDATE staff_roles SET role = 'driver' WHERE user_id = ${moved.id}`;
-    yield* sql`
-      INSERT INTO staff_disabled (user_id, disabled_by) VALUES (${left.id}, ${testUser.id})
-    `;
+    yield* update("staff_roles", { userId: moved.id }, { role: "driver" });
+    yield* insert("staff_disabled", { userId: left.id, disabledBy: testUser.id });
     expect(yield* get(moved)).toEqual({ watching: true, others: [] });
     expect(yield* get(left, ` ${code.toLowerCase()} `)).toEqual({ watching: true, others: [] });
     expect(yield* get(stopped)).toEqual({ watching: false, others: [] });
@@ -304,7 +310,7 @@ suite("watching records", (it) => {
     yield* watch(writer, "quote", quote.quoteNo);
     yield* Effect.gen(function* () {
       yield* sql`SELECT set_config('rlone.user_id', ${testUser.id}, true)`;
-      yield* sql`UPDATE quotes SET status = 'sent' WHERE quote_no = ${quote.quoteNo}`;
+      yield* update("quotes", { quoteNo: quote.quoteNo }, { status: "sent" });
       yield* sql`
         INSERT INTO notifications (user_id, kind, record_kind, record_key, record_label, path, excerpt)
         VALUES (${writer.id}, 'assigned', 'quote', ${String(quote.quoteNo)}, 'ZZ', '/', 'ZZ')

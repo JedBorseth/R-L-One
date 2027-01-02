@@ -90,8 +90,7 @@ suite("redo cost", (it) => {
     });
 
     // The same money on the dashboard, for those who see costs.
-    const numbers = yield* rpc.morningNumbers({ asOf: date });
-    expect(numbers.redos).toEqual({
+    expect((yield* rpc.morningNumbers({ asOf: date })).redos).toEqual({
       week: { from: monday, jobs: 2, material: 80 },
       month: { from: `${year}-05-01`, jobs: 2, material: 80 },
     });

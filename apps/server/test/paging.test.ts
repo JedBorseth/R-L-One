@@ -1,7 +1,7 @@
 import { describe, expect, it as test } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { decodeCursor, encodeCursor } from "../src/shared/Paging.ts";
-import { asRoles, day, fixtures, rpc, sql, suite, zz } from "./support.ts";
+import { asRoles, day, fixtures, rpc, sql, suite, update, zz } from "./support.ts";
 
 /** Every page of a `page*` RPC, following `next` until the last. */
 const allPages = <Row, E, R>(
@@ -119,7 +119,7 @@ suite("paged lists", (it) => {
     for (const name of names) {
       codes.push(yield* fixtures.customer(zz("C"), { name: `${tag} ${name}` }));
     }
-    yield* sql`UPDATE customers SET account_type = 'prospect' WHERE code = ${codes[0]!}`;
+    yield* update("customers", { code: codes[0]! }, { accountType: "prospect" });
 
     const byName = yield* allPages((after) =>
       rpc.pageCustomers({
@@ -143,8 +143,7 @@ suite("paged lists", (it) => {
     expect(byNewest.rows.at(-1)?.code).toBe(codes[0]);
     yield* sql`UPDATE customers SET created_at = now() + interval '1 day'
                  WHERE code = ${codes[0]!}`;
-    const newProspect = yield* rpc.pageCustomers({ search: tag });
-    expect(newProspect.rows.at(-1)?.code).toBe(codes[0]);
+    expect((yield* rpc.pageCustomers({ search: tag })).rows.at(-1)?.code).toBe(codes[0]);
 
     const prospects = yield* rpc.pageCustomers({ search: tag, accountTypes: ["prospect"] });
     expect(prospects.rows.map((c) => c.code)).toEqual([codes[0]]);
@@ -175,11 +174,7 @@ suite("paged lists", (it) => {
     const account = (creditStatus: string, inactive: boolean, createdAt: string) =>
       Effect.gen(function* () {
         const code = yield* fixtures.customer(zz("C"), { name: `${tag} Co` });
-        yield* sql`
-          UPDATE customers SET credit_status = ${creditStatus}, inactive = ${inactive},
-                               created_at = ${createdAt}::timestamptz
-          WHERE code = ${code}
-        `;
+        yield* update("customers", { code }, { creditStatus, inactive, createdAt });
         return code;
       });
     const oldest = yield* account("on_stop", false, "2001-02-01T10:00:00Z");
@@ -263,7 +258,7 @@ suite("paged lists", (it) => {
       dueOn: day("2033-03-01"),
     });
     const supplierCode = yield* fixtures.supplier();
-    yield* sql`UPDATE suppliers SET name = ${`${tag} Mill`} WHERE code = ${supplierCode}`;
+    yield* update("suppliers", { code: supplierCode }, { name: `${tag} Mill` });
     const po = yield* rpc.createPurchaseOrder({
       type: "sundry",
       supplierCode,
@@ -274,8 +269,7 @@ suite("paged lists", (it) => {
     for (const search of [`${tag.toLowerCase()} box`, customerCode.slice(2).toLowerCase()]) {
       const found = yield* rpc.pageSalesOrders({ search });
       expect(found.rows.map((o) => o.orderNo)).toEqual([order.orderNo]);
-      const items = yield* rpc.pageSpecs({ search });
-      expect(items.rows.map((s) => s.specNo)).toEqual([spec.specNo]);
+      expect((yield* rpc.pageSpecs({ search })).rows.map((s) => s.specNo)).toEqual([spec.specNo]);
       const jobs = yield* rpc.pageWorksOrders({ search, limit: 500 });
       expect(jobs.rows.map((j) => j.woNo)).toContain(job.woNo);
     }

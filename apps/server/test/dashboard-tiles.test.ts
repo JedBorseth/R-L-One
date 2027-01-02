@@ -10,7 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { addDays } from "../src/production/Calendar.ts";
 import { Sequences } from "../src/shared/index.ts";
-import { fixtures, inSnapshot, rpc, sql, suite, testUser, zz } from "./support.ts";
+import { fixtures, inSnapshot, insert, rpc, sql, suite, testUser, update, zz } from "./support.ts";
 
 /**
  * Every number on the dashboard opens the list it counts (`queues` in
@@ -176,10 +176,7 @@ const orderWithJob = (options: { readonly callOffs?: boolean } = {}) =>
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
     const machine = yield* fixtures.machine();
     const orderNo = yield* sequences.next("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code, customer_po)
-      VALUES (${orderNo}, ${customerCode}, ${zz("PO")})
-    `;
+    yield* insert("sales_orders", { orderNo, customerCode, customerPo: zz("PO") });
     const [line] = yield* sql<{ id: number }>`
       INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
                                      price_unit_code, due_on)
@@ -202,10 +199,7 @@ const orderWithJob = (options: { readonly callOffs?: boolean } = {}) =>
       INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
       VALUES (${woNo}, ${line!.id}, ${partId}, 1000, ${addDays(today, 30)})
     `;
-    yield* sql`
-      INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty)
-      VALUES (${woNo}, 1, ${machine}, 1000)
-    `;
+    yield* insert("job_operations", { woNo, seq: 1, machineCode: machine, plannedQty: 1000 });
     return { woNo, partId };
   }).pipe(Effect.orDie);
 
@@ -217,16 +211,14 @@ suite("dashboard numbers", (it) => {
 
       // Still running, some made and none booked; and finished with nothing ever counted.
       const running = yield* orderWithJob();
-      yield* sql`UPDATE job_operations SET booked_qty = 200 WHERE wo_no = ${running.woNo}`;
-      yield* sql`UPDATE works_orders SET status = 'in_progress' WHERE wo_no = ${running.woNo}`;
+      yield* update("job_operations", { woNo: running.woNo }, { bookedQty: 200 });
+      yield* update("works_orders", { woNo: running.woNo }, { status: "in_progress" });
       const finished = yield* orderWithJob();
-      yield* sql`UPDATE works_orders SET status = 'complete' WHERE wo_no = ${finished.woNo}`;
+      yield* update("works_orders", { woNo: finished.woNo }, { status: "complete" });
       // One line in two call-offs, with stock: two deliveries to ship. Its job is late, needed
       // for the first of them.
       const calledOff = yield* orderWithJob({ callOffs: true });
-      yield* sql`
-        INSERT INTO pallets (part_id, quantity) VALUES (${calledOff.partId}, 1000)
-      `;
+      yield* insert("pallets", { partId: calledOff.partId, quantity: 1000 });
       // Another line wants the same stock, and is due after they have taken it all.
       yield* sql`
         INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
@@ -296,10 +288,7 @@ suite("dashboard numbers", (it) => {
       for (const status of ["cancelled", "complete"]) {
         const orderNo = yield* (yield* Sequences).next("sales_order");
         placed[status] = orderNo;
-        yield* sql`
-          INSERT INTO sales_orders (order_no, customer_code, order_date, status)
-          VALUES (${orderNo}, ${customerCode}, ${today}::date, ${status})
-        `;
+        yield* insert("sales_orders", { orderNo, customerCode, orderDate: today, status });
       }
       const { ordersTaken } = yield* rpc.dashboardSummary({ asOf: today });
       const { months } = yield* rpc.orderBookSummary({ asOf: today, months: 1 });

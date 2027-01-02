@@ -2,7 +2,7 @@ import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import { addDays } from "../src/production/Calendar.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { firstId, fixtures, rpc, sql, suite, zz } from "./support.ts";
+import { firstId, fixtures, insert, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * What the screens link between records with (navigation links between stages): a job's board
@@ -24,10 +24,7 @@ suite("links between records", (it) => {
 
     // An order of one line with its job.
     const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code, customer_po)
-      VALUES (${orderNo}, ${customerCode}, 'ZZ-PO-LINKS')
-    `;
+    yield* insert("sales_orders", { orderNo, customerCode, customerPo: "ZZ-PO-LINKS" });
     const lineId = yield* firstId(sql`
       INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
                                      due_on)
@@ -95,13 +92,10 @@ suite("links between records", (it) => {
     expect(despatch.lines[0]).toMatchObject({ woNo, specNo, versionNo: 1 });
 
     const truck = zz("T").slice(0, 10);
-    yield* sql`INSERT INTO trucks (code, name, floor_spots, max_weight_lb)
-                 VALUES (${truck}, 'ZZ Truck', 24, 10000)`;
+    yield* insert("trucks", { code: truck, name: "ZZ Truck", floorSpots: 24, maxWeightLb: 10000 });
     const tripNo = yield* (yield* Sequences).next("trip");
-    yield* sql`INSERT INTO trips (trip_no, trip_date, truck_code)
-                 VALUES (${tripNo}, ${today}, ${truck})`;
-    yield* sql`INSERT INTO trip_stops (trip_no, seq, despatch_no)
-                 VALUES (${tripNo}, 1, ${despatch.despatchNo})`;
+    yield* insert("trips", { tripNo, tripDate: today, truckCode: truck });
+    yield* insert("trip_stops", { tripNo, seq: 1, despatchNo: despatch.despatchNo });
     expect(yield* rpc.getDespatch({ despatchNo: despatch.despatchNo })).toMatchObject({
       tripNo,
       tripDate: today,
@@ -110,8 +104,7 @@ suite("links between records", (it) => {
     expect(listed.map((d) => [d.despatchNo, d.tripNo])).toEqual([[despatch.despatchNo, tripNo]]);
 
     // The job knows the BOLs that shipped its line.
-    const job = yield* rpc.getWorksOrder({ woNo });
-    expect(job.despatches).toEqual([
+    expect((yield* rpc.getWorksOrder({ woNo })).despatches).toEqual([
       { despatchNo: despatch.despatchNo, despatchDate: today, quantity: 400 },
     ]);
 

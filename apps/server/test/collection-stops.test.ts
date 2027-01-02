@@ -6,6 +6,7 @@ import {
   asRoles,
   decodeIds,
   fixtures,
+  insert,
   refusedAs,
   rpc,
   sql,
@@ -47,10 +48,7 @@ const customer = (location: { lat: number; lng: number }) =>
 const despatch = (c: { customerCode: string; partId: number }, date: IsoDate, pallets: number) =>
   Effect.gen(function* () {
     const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code, customer_po)
-      VALUES (${orderNo}, ${c.customerCode}, 'PO-ZZ1')
-    `;
+    yield* insert("sales_orders", { orderNo, customerCode: c.customerCode, customerPo: "PO-ZZ1" });
     const [line] = yield* sql`
       INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
                                      price_unit_code, cost_price, due_on)
@@ -195,8 +193,7 @@ suite("collection stops", (it) => {
 
       // Staff who don't see contacts get the supplier's name only.
       const floor = yield* rpc.getTrip({ tripNo: trip.tripNo }).pipe(asRoles(["shopfloor"]));
-      expect(floor.pickups[0]!.location).toBeNull();
-      expect(floor.pickups[0]!.collectFrom.lines).toEqual([]);
+      expect(floor.pickups[0]).toMatchObject({ location: null, collectFrom: { lines: [] } });
 
       // Edited down to one line; the other is free for another trip.
       const edited = yield* rpc.saveTripPickup({
@@ -226,8 +223,7 @@ suite("collection stops", (it) => {
         tripNo: trip.tripNo,
         pickupId: stop!.pickupId,
       });
-      expect(removed.pickups).toEqual([]);
-      expect(removed.spotsUsed).toBe(4);
+      expect(removed).toMatchObject({ pickups: [], spotsUsed: 4 });
     },
   );
 
@@ -248,9 +244,12 @@ suite("collection stops", (it) => {
     // Lines of one supplier share its stop; another supplier gets a stop after the last.
     yield* rpc.planCollections({ tripNo: trip.tripNo, poLineIds: [a.ids[0]!] });
     yield* rpc.planCollections({ tripNo: trip.tripNo, poLineIds: [a2.ids[0]!, b.ids[0]!] });
-    const planned = yield* rpc.getTrip({ tripNo: trip.tripNo });
     expect(
-      planned.pickups.map((p) => [p.supplierCode, p.afterStops, p.collections.length]),
+      (yield* rpc.getTrip({ tripNo: trip.tripNo })).pickups.map((p) => [
+        p.supplierCode,
+        p.afterStops,
+        p.collections.length,
+      ]),
     ).toEqual([
       [a.supplierCode, 1, 2],
       [b.supplierCode, 1, 1],
@@ -366,8 +365,7 @@ suite("collection stops", (it) => {
       });
 
       const preview = yield* rpc.planTrips({ date, truckCodes: [lorry.code] });
-      expect(preview.collecting).toEqual([]);
-      expect(preview.kept).toEqual([trip.tripNo]);
+      expect(preview).toMatchObject({ collecting: [], kept: [trip.tripNo] });
       expect(preview.trips.flatMap((t) => t.despatchNos)).toEqual([waiting]);
 
       yield* rpc.planTrips({ date, truckCodes: [lorry.code], apply: true });

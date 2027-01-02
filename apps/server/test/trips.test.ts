@@ -8,6 +8,7 @@ import {
   asRoles,
   decodeIds,
   fixtures,
+  insert,
   orderEntry,
   refusedAs,
   rpc,
@@ -15,6 +16,7 @@ import {
   suite,
   takeNumbers,
   testUser,
+  update,
   zz,
 } from "./support.ts";
 
@@ -121,9 +123,7 @@ const despatch = (
 const openLine = (c: { customerCode: string; partId: number }) =>
   Effect.gen(function* () {
     const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${c.customerCode})
-    `;
+    yield* insert("sales_orders", { orderNo, customerCode: c.customerCode });
     const [line] = yield* sql`
       INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
                                      price_unit_code, cost_price, due_on)
@@ -373,7 +373,7 @@ suite("trip RPCs", (it) => {
     const c = yield* customer({ lat: 49.1, lng: -122.2 });
     const ours = yield* despatch(c, date);
     const direct = yield* despatch(c, date);
-    yield* sql`UPDATE despatch_lines SET drop_ship = true WHERE despatch_no = ${direct}`;
+    yield* update("despatch_lines", { despatchNo: direct }, { dropShip: true });
     expect((yield* rpc.getTripBoard({ date })).waiting.map((s) => s.despatchNo)).toEqual([ours]);
     yield* rpc
       .createTrip({ tripDate: date, truckCode: lorry.code, despatchNos: [direct] })
@@ -587,9 +587,7 @@ suite("trip RPCs", (it) => {
       });
 
       // A place put right moves none of them; an address that had none helps the truck out.
-      yield* sql`
-        UPDATE customers SET latitude = 50, longitude = -121 WHERE code = ${c.customerCode}
-      `;
+      yield* update("customers", { code: c.customerCode }, { latitude: 50, longitude: -121 });
       expect(yield* all).toEqual(before);
       yield* sql`
         UPDATE customers SET latitude = 49.3, longitude = -122.5
@@ -760,8 +758,7 @@ suite("trip RPCs", (it) => {
       const withBol = yield* rpc.setTripStops({ tripNo, stops: [{ despatchNo: bol }] });
       expect(withBol.estimate).toEqual(two);
       // The truck leaves without the lines that have not shipped.
-      const out = yield* rpc.setTripStatus({ tripNo, status: "dispatched" });
-      expect(out.estimate).toEqual(one);
+      expect((yield* rpc.setTripStatus({ tripNo, status: "dispatched" })).estimate).toEqual(one);
     },
   );
 
@@ -912,8 +909,7 @@ suite("trip RPCs", (it) => {
       .getTrip({ tripNo: trip.tripNo })
       .pipe(asRoles(["shopfloor"]))).stops.find((s) => s.despatchNo === first);
     expect(floorStop?.delivery).toMatchObject({ outcome: "delivered", receiverName: "" });
-    const file = yield* rpc.getProofOfDelivery({ despatchNo: first });
-    expect([...file.data]).toEqual([...receipt]);
+    expect([...(yield* rpc.getProofOfDelivery({ despatchNo: first })).data]).toEqual([...receipt]);
 
     // A trip with deliveries on it can't go back to planned.
     yield* rpc
@@ -1013,8 +1009,7 @@ suite("trip RPCs", (it) => {
       truckCode: lorry.code,
       despatchNos: [back],
     });
-    expect(second.stops[0]).toMatchObject({ delivery: null });
-    expect(second.stops[0]!.cameBack?.tripNo).toBe(first.tripNo);
+    expect(second.stops[0]).toMatchObject({ delivery: null, cameBack: { tripNo: first.tripNo } });
     expect(yield* cameBack).not.toContain(back);
     expect((yield* rpc.getDespatch({ despatchNo: back })).tripNo).toBe(second.tripNo);
     // The first trip says where it is now, and can't sign for it: the new trip still has it to do.

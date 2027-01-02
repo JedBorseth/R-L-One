@@ -6,12 +6,14 @@ import {
   as,
   asRoles,
   fixtures,
+  insert,
   refusedAs,
   rolledBack,
   rpc,
   sql,
   suite,
   testUser,
+  update,
   zz,
 } from "./support.ts";
 
@@ -40,8 +42,7 @@ suite("reference RPCs", (it) => {
     expect(created.attributes).toEqual({ initials: "TR" });
 
     const changed = yield* rpc.upsertReferenceCode({ kind: "rep", code, sortOrder: 5 });
-    expect(changed.description).toBe("Test rep");
-    expect(changed.sortOrder).toBe(5);
+    expect(changed).toMatchObject({ description: "Test rep", sortOrder: 5 });
     expect(changed.attributes).toEqual({ initials: "TR" });
 
     const retired = yield* rpc.setReferenceCodeActive({ kind: "rep", code, active: false });
@@ -87,7 +88,7 @@ suite("reference RPCs", (it) => {
     expect(yield* uses).toEqual([]);
     const active = yield* fixtures.customer(zz("C"), { taxCode: tax });
     const gone = yield* fixtures.customer(zz("C"), { taxCode: tax });
-    yield* sql`UPDATE customers SET inactive = true WHERE code = ${gone}`;
+    yield* update("customers", { code: gone }, { inactive: true });
     for (const number of [1, 2]) {
       yield* sql`
         INSERT INTO delivery_addresses (customer_code, number, name, tax_code)
@@ -270,8 +271,7 @@ suite("reference RPCs", (it) => {
   it.rolledBack("keeps exactly one default warehouse", function* () {
     const sql = yield* SqlClient.SqlClient;
     // Start from no warehouses, as a new database would.
-    yield* sql`UPDATE reference_codes SET active = false, attributes = '{}'
-                   WHERE kind = 'warehouse'`;
+    yield* update("reference_codes", { kind: "warehouse" }, { active: false, attributes: "{}" });
     const defaults = () =>
       rpc
         .listReferenceCodes({ kind: "warehouse", limit: 500 })
@@ -441,15 +441,13 @@ suite("reference RPCs", (it) => {
 
   it("lists the number sequences and only raises them", function* () {
     const name = `zz_${zz().toLowerCase()}`;
-    yield* sql`INSERT INTO number_sequences (name, next_value) VALUES (${name}, 1000)`;
+    yield* insert("number_sequences", { name, nextValue: 1000 });
 
     const sequences = yield* rpc.listNumberSequences();
     expect(sequences.map((s) => s.name)).toEqual(expect.arrayContaining(["job", name]));
 
-    const raised = yield* rpc.setNumberSequence({ name, nextValue: 5000 });
-    expect(raised.nextValue).toBe(5000);
-    const same = yield* rpc.setNumberSequence({ name, nextValue: 5000 });
-    expect(same.nextValue).toBe(5000);
+    expect((yield* rpc.setNumberSequence({ name, nextValue: 5000 })).nextValue).toBe(5000);
+    expect((yield* rpc.setNumberSequence({ name, nextValue: 5000 })).nextValue).toBe(5000);
 
     yield* rpc.setNumberSequence({ name, nextValue: 4999 }).pipe(refusedAs("ValidationFailed"));
     yield* rpc
@@ -466,9 +464,7 @@ suite("reference RPCs", (it) => {
   it("keeps every series inside its range", function* () {
     const sql = yield* SqlClient.SqlClient;
     const name = `zz_${zz().toLowerCase()}`;
-    yield* sql`
-      INSERT INTO number_sequences (name, next_value, max_value) VALUES (${name}, 98, 99)
-    `;
+    yield* insert("number_sequences", { name, nextValue: 98, maxValue: 99 });
 
     yield* rpc.setNumberSequence({ name, nextValue: 101 }).pipe(refusedAs("ValidationFailed"));
 

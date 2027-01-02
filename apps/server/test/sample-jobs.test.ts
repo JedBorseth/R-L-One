@@ -1,6 +1,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { asRoles, day, fixtures, refusedAs, rpc, sql, suite } from "./support.ts";
+import { asRoles, day, fixtures, insert, refusedAs, rpc, sql, suite, update } from "./support.ts";
 
 /**
  * A request for 5 samples of a fresh item still in design, whose one step runs on `machine`
@@ -11,11 +11,12 @@ const sampleRequest = Effect.gen(function* () {
   const machine = yield* fixtures.machine();
   const spec = yield* fixtures.spec(customerCode, { machines: [machine], status: "pending" });
   const board = yield* fixtures.boardPart();
-  yield* sql`UPDATE spec_versions SET stock_board_part_id = ${board.partId}
-             WHERE id = ${spec.specVersionId}`;
-  const [pallet] = yield* sql<{ id: number }>`
-    INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${board.partId}, 100, 3.22)
-    RETURNING id`;
+  yield* update("spec_versions", { id: spec.specVersionId }, { stockBoardPartId: board.partId });
+  const palletId = yield* insert("pallets", {
+    partId: board.partId,
+    quantity: 100,
+    unitCost: 3.22,
+  });
   const sample = yield* rpc.createSpecSample({
     specNo: spec.specNo,
     requestedBy: "ZZ Rep",
@@ -29,7 +30,7 @@ const sampleRequest = Effect.gen(function* () {
     Effect.gen(function* () {
       yield* rpc.issueMaterial({
         woNo,
-        palletId: pallet!.id,
+        palletId,
         quantity: 5,
       });
       const job = yield* rpc.getWorksOrder({ woNo });
@@ -86,8 +87,7 @@ suite("making samples", (it) => {
     expect((yield* rpc.getJobSheet({ woNo })).sampleNotes).toContain("three printed");
     const operation = (yield* rpc.getWorksOrder({ woNo })).operations[0]!;
     yield* rpc.unplanOperation({ operationId: operation.id });
-    const unplanned = yield* rpc.unplannedOperations();
-    expect(unplanned.find((o) => o.woNo === woNo)?.sample).toEqual(mark);
+    expect((yield* rpc.unplannedOperations()).find((o) => o.woNo === woNo)?.sample).toEqual(mark);
     yield* rpc.planOperation({ operationId: operation.id, plannedOn: day("2090-01-12") });
     const schedule = yield* rpc.machineSchedule({
       from: day("2090-01-09"),
@@ -152,8 +152,7 @@ suite("making samples", (it) => {
 
     // Its design holds while the sample is being made to it, then opens again.
     const patch = { specNo: spec.specNo, length16ths: 200 };
-    const packing = yield* rpc.updateSpecVersion({ specNo: spec.specNo, straps: 2 });
-    expect(packing.straps).toBe(2);
+    expect((yield* rpc.updateSpecVersion({ specNo: spec.specNo, straps: 2 })).straps).toBe(2);
     const during = yield* rpc.updateSpecVersion(patch).pipe(Effect.flip);
     expect(JSON.stringify(during)).toContain(`job ${job!.woNo}`);
     yield* run(job!.woNo);

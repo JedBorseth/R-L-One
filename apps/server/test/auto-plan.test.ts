@@ -1,6 +1,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { day, fixtures, rpc, sql, suite } from "./support.ts";
+import { day, fixtures, rpc, suite, update } from "./support.ts";
 
 /**
  * Due Friday 2040-03-09. With the default buffer of one working day the last step ends on
@@ -36,7 +36,7 @@ suite("new jobs are planned on their suggested days", (it) => {
 
     // A job with nothing planned keeps the step for the planner to accept with the rest.
     const unplanned = yield* rpc.createStockWorksOrder({ partId, quantity: 1000, dueOn: DUE });
-    yield* sql`UPDATE job_operations SET planned_on = NULL WHERE wo_no = ${unplanned.woNo}`;
+    yield* update("job_operations", { woNo: unplanned.woNo }, { plannedOn: null });
     const waiting = yield* rpc.addJobOperation({
       woNo: unplanned.woNo,
       seq: 50,

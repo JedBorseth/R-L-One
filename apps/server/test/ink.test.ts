@@ -10,16 +10,14 @@ import {
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
-import { decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { decodeIds, fixtures, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
 
 /** An open job for an item whose spec names print plate `plateNumber`. */
 const printedJob = (plateNumber: string) =>
   Effect.gen(function* () {
     const customerCode = yield* fixtures.customer();
     const { specVersionId } = yield* fixtures.spec(customerCode);
-    yield* sql`
-      UPDATE spec_versions SET print_ref = ${plateNumber} WHERE id = ${specVersionId}
-    `;
+    yield* update("spec_versions", { id: specVersionId }, { printRef: plateNumber });
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
     const rows = yield* sql`
       INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
@@ -301,8 +299,7 @@ suite("ink", (it) => {
       minStock: 50,
       orderQty: 25,
     });
-    expect(black.belowMin).toBe(true);
-    expect(black.shortForJobs).toBe(false);
+    expect(black).toMatchObject({ belowMin: true, shortForJobs: false });
     const after = yield* rpc.workQueues({ asOf: businessDate() });
     expect(after.inkBelowMinimum! - before.inkBelowMinimum!).toBe(1);
     const line = (yield* rpc.inkToOrder())

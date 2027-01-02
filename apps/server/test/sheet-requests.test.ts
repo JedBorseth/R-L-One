@@ -2,7 +2,7 @@ import { expect } from "@effect/vitest";
 import { businessDate, type IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import { fixtures, rpc, sql, suite, zz } from "./support.ts";
+import { fixtures, rpc, sql, suite, update, zz } from "./support.ts";
 
 /**
  * Sheet requests and the Forklift screen (Trello card 1mJYpwWj): off until a line is turned on;
@@ -36,10 +36,7 @@ const newJob = (options: { board?: boolean } = {}) =>
       dueOn: "2033-03-03" as IsoDate,
     });
     const op = (code: string) => job.operations.find((o) => o.machineCode === code)!.id;
-    yield* sql`
-      UPDATE job_operations SET planned_on = ${today}::date, sequence_on_day = 1
-      WHERE wo_no = ${job.woNo}
-    `;
+    yield* update("job_operations", { woNo: job.woNo }, { plannedOn: today, sequenceOnDay: 1 });
     return { woNo: job.woNo, m1, m2, op };
   }).pipe(Effect.orDie);
 
@@ -47,8 +44,7 @@ suite("sheet requests", (it) => {
   it("is off until a line is turned on, and then nothing else is needed", function* () {
     const job = yield* newJob();
 
-    const off = yield* rpc.machineSheetRequests({ machineCode: job.m1 });
-    expect(off.on).toBe(false);
+    expect((yield* rpc.machineSheetRequests({ machineCode: job.m1 })).on).toBe(false);
     const refused = yield* rpc
       .requestSheets({
         machineCode: job.m1,
@@ -83,9 +79,7 @@ suite("sheet requests", (it) => {
       inMinutes: 15,
     });
     expect(asked.kind).toBe("sheets");
-    expect(asked.status).toBe("requested");
-    expect(asked.machineCode).toBe(job.m1);
-    expect(asked.woNo).toBe(job.woNo);
+    expect(asked).toMatchObject({ status: "requested", machineCode: job.m1, woNo: job.woNo });
     expect([asked.sheetWidth16ths, asked.sheetLength16ths]).toEqual([768, 1280]);
     // What Issue board issues, its extra sheets included.
     const { boardRequiredQty, boardTargetQty } = yield* rpc.getWorksOrder({ woNo: job.woNo });
@@ -108,13 +102,11 @@ suite("sheet requests", (it) => {
     // The driver's screen shows it with the machine, job, sheet size and quantity.
     const board = yield* rpc.forkliftBoard();
     const shown = board.requests.find((r) => r.id === asked.id);
-    expect(shown?.machineCode).toBe(job.m1);
-    expect(shown?.quantity).toBe(asked.quantity);
+    expect(shown).toMatchObject({ machineCode: job.m1, quantity: asked.quantity });
     const machine = board.machines.find((m) => m.machineCode === job.m1);
     expect(machine?.requestsOn).toBe(true);
     expect(machine?.next[0]?.woNo).toBe(job.woNo);
-    expect(machine?.next[0]?.fromMachineCode).toBeNull();
-    expect(machine?.next[0]?.sheetsNeeded).toBe(asked.quantity);
+    expect(machine?.next[0]).toMatchObject({ fromMachineCode: null, sheetsNeeded: asked.quantity });
 
     const taken = yield* rpc.takeSheetRequest({ requestId: asked.id });
     expect(taken.status).toBe("on_the_way");
@@ -129,8 +121,7 @@ suite("sheet requests", (it) => {
       inMinutes: 30,
     });
     expect(next.id).not.toBe(asked.id);
-    const cancelled = yield* rpc.cancelSheetRequest({ requestId: next.id });
-    expect(cancelled.status).toBe("cancelled");
+    expect((yield* rpc.cancelSheetRequest({ requestId: next.id })).status).toBe("cancelled");
 
     const delivered = yield* rpc.deliverSheetRequest({ requestId: asked.id });
     expect(delivered.status).toBe("delivered");
@@ -199,9 +190,7 @@ suite("sheet requests", (it) => {
       operationId: job.op(job.m2),
       inMinutes: 0,
     });
-    expect(asked.kind).toBe("work");
-    expect(asked.fromMachineCode).toBe(job.m1);
-    expect(asked.sheetWidth16ths).toBeNull();
+    expect(asked).toMatchObject({ kind: "work", fromMachineCode: job.m1, sheetWidth16ths: null });
 
     // A step of another machine is refused.
     const wrong = yield* rpc
@@ -216,8 +205,7 @@ suite("sheet requests", (it) => {
 
     // The other trips need no job.
     const scrap = yield* rpc.requestSheets({ machineCode: job.m2, what: "scrap", inMinutes: 0 });
-    expect(scrap.kind).toBe("scrap");
-    expect(scrap.woNo).toBeNull();
+    expect(scrap).toMatchObject({ kind: "scrap", woNo: null });
   });
 
   it("shows the job a machine is running on the Forklift screen", function* () {

@@ -1,7 +1,7 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { fixtures, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
 
 /**
  * A price typed per area, weight or pallet is billed by the piece's size, weight or pallet
@@ -18,7 +18,7 @@ const setup = Effect.gen(function* () {
   const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 0 });
   const customerCode = yield* fixtures.customer(zz("C"), { taxCode });
   const sheet = yield* fixtures.boardPart(zz("G"), 768, 1536);
-  yield* sql`UPDATE materials SET lbs_per_msf = 125 WHERE id = ${sheet.materialId}`;
+  yield* update("materials", { id: sheet.materialId }, { lbsPerMsf: 125 });
   const { specVersionId, specNo } = yield* fixtures.spec(customerCode);
   yield* sql`
     UPDATE spec_versions
@@ -65,9 +65,7 @@ suite("prices per area, weight and pallet", (it) => {
 
   it("refuses a unit when what one piece comes to is not on file", function* () {
     const { customerCode, itemId, specVersionId } = yield* setup;
-    yield* sql`
-      UPDATE spec_versions SET blank_width_16ths = 0, pallet_qty = 0 WHERE id = ${specVersionId}
-    `;
+    yield* update("spec_versions", { id: specVersionId }, { blankWidth16ths: 0, palletQty: 0 });
     const refused = (priceUnitCode: string, partId?: number) =>
       rpc
         .createManualInvoice({

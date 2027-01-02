@@ -2,7 +2,7 @@ import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { decodeIds, fixtures, refusedAs, rpc, sql, suite } from "./support.ts";
+import { decodeIds, fixtures, insert, refusedAs, rpc, sql, suite, update } from "./support.ts";
 
 /**
  * Shop-floor loading (PCKt024, PCKt003, PCKt036): the loaded quantity and the bookable flag
@@ -17,7 +17,7 @@ const newJob = (options: { board?: boolean; mill?: boolean } = {}) =>
     const m1 = yield* fixtures.machine();
     const m2 = yield* fixtures.machine();
     const spec = yield* fixtures.spec(customerCode, { machines: [m1, m2] });
-    yield* sql`UPDATE spec_versions SET customer_ref = 'ZZ-REF-9' WHERE id = ${spec.specVersionId}`;
+    yield* update("spec_versions", { id: spec.specVersionId }, { customerRef: "ZZ-REF-9" });
     const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
     const board = yield* fixtures.boardPart();
     if (options.board) {
@@ -39,10 +39,7 @@ const newJob = (options: { board?: boolean; mill?: boolean } = {}) =>
       `;
     }
     const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code, customer_po)
-      VALUES (${orderNo}, ${customerCode}, 'ZZPO-77')
-    `;
+    yield* insert("sales_orders", { orderNo, customerCode, customerPo: "ZZPO-77" });
     const [line] = yield* sql`
       INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
                                      price_unit_code, cost_price, due_on)
@@ -153,8 +150,7 @@ suite("shop-floor loading", (it) => {
       .pipe(refusedAs("ValidationFailed"));
 
     // A job whose spec names no board needs none.
-    const plain = yield* newJob();
-    expect((yield* plain.ops).job.boardRequiredQty).toBeNull();
+    expect((yield* (yield* newJob()).ops).job.boardRequiredQty).toBeNull();
   });
 
   it("issues stock board with 5% more than needed, added once over part issues", function* () {

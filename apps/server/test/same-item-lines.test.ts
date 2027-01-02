@@ -49,8 +49,7 @@ suite("lines for one item share its price break", (it) => {
     });
     const ask = { specNo, versionNo: 1, quantity: 600 };
     expect((yield* rpc.previewOrderLine(ask)).proposed?.price).toBe(3);
-    const preview = yield* rpc.previewOrderLine({ ...ask, otherQuantity: 400 });
-    expect(preview).toMatchObject({
+    expect(yield* rpc.previewOrderLine({ ...ask, otherQuantity: 400 })).toMatchObject({
       orderQuantity: 1000,
       proposed: { source: "break", fromQuantity: 1000, price: 1.5 },
       lineValue: 900,
@@ -122,8 +121,7 @@ suite("lines for one item share its price break", (it) => {
     });
 
     // Kept, nothing else moves; the others alone can be re-priced too.
-    const kept = yield* rpc.amendOrderLine({ lineId: first.id, quantity: 200 });
-    expect(pricesOf(kept)).toEqual([
+    expect(pricesOf(yield* rpc.amendOrderLine({ lineId: first.id, quantity: 200 }))).toEqual([
       [200, 2],
       [400, 2],
     ]);

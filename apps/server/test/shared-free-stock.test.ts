@@ -2,7 +2,7 @@ import { expect } from "@effect/vitest";
 import type { IsoDate, OrderStage } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { Sequences } from "../src/shared/index.ts";
-import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { fixtures, insert, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * One item's free stock wanted by several lines and orders: it is promised once, in due order, and
@@ -20,15 +20,12 @@ const shop = (free: number) =>
     const customerCode = yield* fixtures.customer(zz("C"), { taxCode });
     const { specVersionId } = yield* fixtures.spec(customerCode);
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-    yield* sql`INSERT INTO pallets (part_id, quantity) VALUES (${partId}, ${free})`;
+    yield* insert("pallets", { partId, quantity: free });
 
     const order = (dueOn: IsoDate, quantities: ReadonlyArray<number>) =>
       Effect.gen(function* () {
         const orderNo = yield* sequences.next("sales_order");
-        yield* sql`
-          INSERT INTO sales_orders (order_no, customer_code, customer_po)
-          VALUES (${orderNo}, ${customerCode}, 'PO-ZZ')
-        `;
+        yield* insert("sales_orders", { orderNo, customerCode, customerPo: "PO-ZZ" });
         const lineIds: Array<number> = [];
         for (const [i, quantity] of quantities.entries()) {
           const [line] = yield* sql<{ id: number }>`
@@ -59,9 +56,7 @@ suite("free stock several lines want", (it) => {
       INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
       VALUES (${woNo}, ${late.lineIds[0]!}, ${partId}, 50, ${LATE}::date)
     `;
-    yield* sql`
-      INSERT INTO pallets (part_id, quantity, works_order_no) VALUES (${partId}, 20, ${woNo})
-    `;
+    yield* insert("pallets", { partId, quantity: 20, worksOrderNo: woNo });
 
     const lines = yield* rpc.listDespatchableLines({ customerCode });
     expect(lines.map((l) => [l.orderNo, l.lineNo, l.freeStock, l.readyQty])).toEqual([

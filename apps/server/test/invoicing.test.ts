@@ -2,7 +2,18 @@ import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { asRoles, decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import {
+  asRoles,
+  decodeIds,
+  fixtures,
+  insert,
+  refusedAs,
+  rpc,
+  sql,
+  suite,
+  update,
+  zz,
+} from "./support.ts";
 
 /** A customer on a 13% tax code. */
 const customer = () =>
@@ -18,7 +29,7 @@ const despatchInvoice = (customerCode: string) =>
     const { specVersionId } = yield* fixtures.spec(customerCode);
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
     const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customerCode})`;
+    yield* insert("sales_orders", { orderNo, customerCode });
     const [line] = yield* sql`
       INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
       VALUES (${orderNo}, 1, ${partId}, 'sales_only', 400, 2.5, '2026-12-01')
@@ -136,7 +147,7 @@ suite("invoice RPCs", (it) => {
   it("says what decides the tax while an invoice to another province is pending", function* () {
     const { customerCode, taxCode } = yield* customer();
     const hst = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 15 });
-    yield* sql`UPDATE customers SET region = 'AB' WHERE code = ${customerCode}`;
+    yield* update("customers", { code: customerCode }, { region: "AB" });
     const sites = yield* sql`
       INSERT INTO delivery_addresses (customer_code, number, name, region)
       VALUES (${customerCode}, 1, 'ZZ Near', 'AB'), (${customerCode}, 2, 'ZZ Far', 'NS')
@@ -190,11 +201,9 @@ suite("invoice RPCs", (it) => {
     yield* rpc
       .issueInvoices({ invoiceNos: [a, b] })
       .pipe(refusedAs("InvalidState", { key: String(a) }));
-    const untouched = yield* rpc.getInvoice({ invoiceNo: b });
-    expect(untouched.status).toBe("pending");
+    expect((yield* rpc.getInvoice({ invoiceNo: b })).status).toBe("pending");
 
-    const issued = yield* rpc.issueInvoices({ invoiceNos: [b] });
-    expect(issued[0]!.issuedAt).toBeInstanceOf(Date);
+    expect((yield* rpc.issueInvoices({ invoiceNos: [b] }))[0]!.issuedAt).toBeInstanceOf(Date);
     const posted = yield* rpc.markInvoicesPosted({ invoiceNos: [a, b], postingRef: "BATCH-ZZ" });
     expect(posted.map((i) => [i.status, i.postingRef])).toEqual([
       ["posted", "BATCH-ZZ"],
@@ -211,7 +220,7 @@ suite("invoice RPCs", (it) => {
     const waiting = yield* despatchInvoice(customerCode);
     const free = yield* despatchInvoice(other.customerCode);
     expect((yield* rpc.getInvoice({ invoiceNo: waiting })).signedBol).toBeNull();
-    yield* sql`UPDATE customers SET signed_bol_required = true WHERE code = ${customerCode}`;
+    yield* update("customers", { code: customerCode }, { signedBolRequired: true });
     const pending = yield* rpc.getInvoice({ invoiceNo: waiting });
     expect(pending.signedBol).toBe("required");
 
@@ -259,7 +268,7 @@ suite("invoice RPCs", (it) => {
 
     // Setting the customer's code puts it, and its tax, on the pending invoice at issue.
     const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
-    yield* sql`UPDATE customers SET tax_code = ${taxCode} WHERE code = ${customerCode}`;
+    yield* update("customers", { code: customerCode }, { taxCode });
     yield* rpc.issueInvoices({ invoiceNos: [invoiceNo] });
     const issued = yield* rpc.getInvoice({ invoiceNo });
     expect(issued.status).toBe("issued");
@@ -306,11 +315,8 @@ suite("invoice RPCs", (it) => {
     `;
     expect((yield* rpc.getInvoice({ invoiceNo })).lines[0]!.customerRef).toBe("ZZBOX32");
     // Goods that don't come from price x unit, as an imported line's can be.
-    yield* sql`UPDATE invoice_lines SET goods_value = 600, tax_value = 78 WHERE id = ${line.id}`;
-    yield* sql`
-      UPDATE invoices SET goods_total = 600, tax_total = 78, total = 678
-      WHERE invoice_no = ${invoiceNo}
-    `;
+    yield* update("invoice_lines", { id: line.id }, { goodsValue: 600, taxValue: 78 });
+    yield* update("invoices", { invoiceNo }, { goodsTotal: 600, taxTotal: 78, total: 678 });
     const edited = yield* rpc.updatePendingInvoice({
       invoiceNo,
       lines: [{ invoiceLineId: line.id, customerPo: "ZZ-PO-8", spaceBefore: true, price: 2.5 }],
@@ -347,7 +353,7 @@ suite("invoice RPCs", (it) => {
     yield* (yield* StockLedger)
       .receive({ type: "production_receipt", partId, quantity: 100, unitCost: 1, reference: "ZZ" })
       .pipe(Effect.orDie);
-    yield* sql`UPDATE customers SET credit_status = 'on_stop' WHERE code = ${customerCode}`;
+    yield* update("customers", { code: customerCode }, { creditStatus: "on_stop" });
     const line = { description: "", partId, quantity: 10, price: 1, costPrice: 1 };
 
     yield* rpc
@@ -358,10 +364,7 @@ suite("invoice RPCs", (it) => {
     expect(billOnly.invoiceOnly).toBe(true);
 
     // A despatch override lets one through, and is used up by it.
-    yield* sql`
-      INSERT INTO credit_overrides (customer_code, kind, reason)
-      VALUES (${customerCode}, 'despatch', 'ZZ approved')
-    `;
+    yield* insert("credit_overrides", { customerCode, kind: "despatch", reason: "ZZ approved" });
     const shipped = yield* rpc.createManualInvoice({
       customerCode,
       invoiceOnly: false,

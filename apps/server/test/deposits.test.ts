@@ -3,7 +3,7 @@ import { depositsOff, IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { decodeIds, fixtures, insert, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
 
 /**
  * What was billed before the goods shipped: deposits, which an order's invoices take off
@@ -25,10 +25,7 @@ const order = (of: { readonly customerCode?: string } = {}) =>
     const { specVersionId } = yield* fixtures.spec(customerCode);
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
     const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code, customer_po)
-      VALUES (${orderNo}, ${customerCode}, 'ZZ-PO-1')
-    `;
+    yield* insert("sales_orders", { orderNo, customerCode, customerPo: "ZZ-PO-1" });
     const [line] = yield* sql`
       INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
                                      cost_price, due_on)
@@ -119,8 +116,7 @@ suite("deposits", (it) => {
     expect(deposit.depositsNotIssued).toEqual([]);
     const second = yield* ship(o, 500);
     expect(second.invoice).toMatchObject({ goodsTotal: 800, taxTotal: 40 });
-    const third = yield* ship(o, 300);
-    expect(third.invoice).toMatchObject({ goodsTotal: 600, taxTotal: 30 });
+    expect((yield* ship(o, 300)).invoice).toMatchObject({ goodsTotal: 600, taxTotal: 30 });
     expect(yield* rpc.getInvoice({ invoiceNo: deposit.invoiceNo })).toMatchObject({
       deposit: {
         used: 600,
@@ -379,10 +375,7 @@ suite("crediting and sending invoices", (it) => {
       UPDATE invoice_lines SET tax_value = 0.52
       WHERE invoice_id = (SELECT id FROM invoices WHERE invoice_no = ${invoice.invoiceNo})
     `;
-    yield* sql`
-      UPDATE invoices SET tax_total = 1.04, total = 21.64
-      WHERE invoice_no = ${invoice.invoiceNo}
-    `;
+    yield* update("invoices", { invoiceNo: invoice.invoiceNo }, { taxTotal: 1.04, total: 21.64 });
     const amend = (change: { customerPo: string } | { price: number }) =>
       rpc.amendIssuedInvoice({
         invoiceNo: invoice.invoiceNo,

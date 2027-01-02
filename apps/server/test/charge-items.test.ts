@@ -1,7 +1,7 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { asRoles, decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { asRoles, decodeIds, fixtures, insert, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Income accounts and charge items (docs/finance.md, "Income accounts and charge items"):
@@ -42,16 +42,13 @@ const despatchInvoice = (customerCode: string, styleNo?: string) =>
     }
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
     const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customerCode})`;
+    yield* insert("sales_orders", { orderNo, customerCode });
     const [line] = yield* sql`
       INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
       VALUES (${orderNo}, 1, ${partId}, 'sales_only', 100, 2, '2026-12-01')
       RETURNING id
     `.pipe(Effect.flatMap(decodeIds));
-    yield* sql`
-      INSERT INTO sales_order_charges (order_no, description, value)
-      VALUES (${orderNo}, 'ZZ plates', 40)
-    `;
+    yield* insert("sales_order_charges", { orderNo, description: "ZZ plates", value: 40 });
     yield* (yield* StockLedger).receive({
       type: "production_receipt",
       partId,
@@ -216,8 +213,7 @@ suite("charge items and income accounts", (it) => {
         invoiceNo: invoice.invoiceNo,
         lines: [{ invoiceLineId: invoice.lines[3]!.id, incomeAccount: feeAccount }],
       });
-      expect(changed.lines[3]!.incomeAccount).toBe(feeAccount);
-      expect(changed.lines[3]!.goodsValue).toBe(5);
+      expect(changed.lines[3]).toMatchObject({ incomeAccount: feeAccount, goodsValue: 5 });
       yield* rpc
         .updatePendingInvoice({
           invoiceNo: invoice.invoiceNo,
@@ -270,10 +266,7 @@ suite("charge items and income accounts", (it) => {
       ];
       const styleNo = zz("ST").slice(0, 10);
       yield* sql`INSERT INTO flutes (code) VALUES ('ZZF') ON CONFLICT (code) DO NOTHING`;
-      yield* sql`
-        INSERT INTO styles (style_no, flute_code, description)
-        VALUES (${styleNo}, 'ZZF', 'ZZ tray')
-      `;
+      yield* insert("styles", { styleNo, fluteCode: "ZZF", description: "ZZ tray" });
       const invoiceLines = Effect.gen(function* () {
         const invoiceNo = yield* despatchInvoice(customerCode, styleNo);
         return (yield* rpc.getInvoice({ invoiceNo })).lines.map((l) => l.incomeAccount);

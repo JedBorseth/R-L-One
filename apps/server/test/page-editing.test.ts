@@ -2,15 +2,14 @@ import { expect } from "@effect/vitest";
 import { EDITING_LAPSES_MS, staffUserWithRoles } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
-import { as, rolledBack, rpc, sql, suite, zz } from "./support.ts";
+import { as, insert, rolledBack, rpc, sql, suite, zz } from "./support.ts";
 
 /** A signed-in member of staff called `name`. */
 const staff = (name: string) =>
   Effect.gen(function* () {
     const id = `zz-${zz("E").toLowerCase()}`;
     const email = `${id}@rlpackaging.ca`;
-    yield* sql`
-      INSERT INTO auth_user (id, name, email, email_verified) VALUES (${id}, ${name}, ${email}, true)`;
+    yield* insert("auth_user", { id, name, email, emailVerified: true });
     return staffUserWithRoles({ id, email, name }, ["readonly"]);
   });
 

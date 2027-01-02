@@ -2,7 +2,7 @@ import { expect } from "@effect/vitest";
 import { type CustomerCode, type IsoDate, invoiceTaxWarning, taxPlaces } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { StockLedger } from "../src/shared/index.ts";
-import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { fixtures, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
 
 /**
  * Tax by province (docs/departures.md, "Tax codes come from a table by province"): which code
@@ -14,8 +14,7 @@ const customer = (region: string, ratePct: number, country = "CA") =>
   Effect.gen(function* () {
     const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct });
     const customerCode = yield* fixtures.customer(zz("C"), { name: "ZZ Provinces", taxCode });
-    yield* sql`UPDATE customers SET region = ${region}, country = ${country}
-               WHERE code = ${customerCode}`;
+    yield* update("customers", { code: customerCode }, { region, country });
     return { customerCode: customerCode as CustomerCode, taxCode };
   }).pipe(Effect.orDie);
 
@@ -127,13 +126,11 @@ suite("tax by province", (it) => {
       orderType: "sales_only",
     });
     // A deposit is taxed by where its order goes: 13% in Ontario.
-    yield* sql`UPDATE sales_orders SET delivery_address_id = ${ontario}
-                   WHERE order_no = ${line.orderNo}`;
+    yield* update("sales_orders", { orderNo: line.orderNo }, { deliveryAddressId: ontario });
     const deposit = yield* rpc.createDeposit({ salesOrderNo: line.orderNo, of: { amount: 100 } });
     expect(deposit).toMatchObject({ goodsTotal: 100, taxTotal: 13 });
     yield* rpc.voidInvoice({ invoiceNo: deposit.invoiceNo, reason: "ZZ" });
-    yield* sql`UPDATE sales_orders SET delivery_address_id = NULL
-                   WHERE order_no = ${line.orderNo}`;
+    yield* update("sales_orders", { orderNo: line.orderNo }, { deliveryAddressId: null });
     yield* (yield* StockLedger)
       .receive({
         type: "production_receipt",
@@ -158,8 +155,7 @@ suite("tax by province", (it) => {
 
   it("says when the province's code adds a PST that the customer's leaves off", function* () {
     const { customerCode } = yield* customer("WA", 5, "US");
-    yield* sql`UPDATE customers SET tax_code = 'GE', payment_terms = 'Net 30'
-                 WHERE code = ${customerCode}`;
+    yield* update("customers", { code: customerCode }, { taxCode: "GE", paymentTerms: "Net 30" });
     const bc = yield* address(customerCode, 1, "BC");
     const chosen = yield* address(customerCode, 2, "BC", { taxCode: "GP" });
 
@@ -169,7 +165,7 @@ suite("tax by province", (it) => {
     // An address's own code was chosen for it.
     expect(invoiceTaxWarning((yield* invoiceTo(customerCode, chosen)).taxCheck)).toBeNull();
 
-    yield* sql`UPDATE customers SET payment_terms = ' ' WHERE code = ${customerCode}`;
+    yield* update("customers", { code: customerCode }, { paymentTerms: " " });
     const again = yield* rpc.getInvoice({ invoiceNo: raised.invoiceNo });
     expect(again).toMatchObject({ termsMissing: true, dueOn: null });
   });
@@ -196,7 +192,7 @@ suite("tax by province", (it) => {
     const billed = (region: string, country: string, taxCode: string | null) =>
       Effect.gen(function* () {
         const { customerCode } = yield* customer(region, 5, country);
-        yield* sql`UPDATE customers SET tax_code = ${taxCode} WHERE code = ${customerCode}`;
+        yield* update("customers", { code: customerCode }, { taxCode });
         const tax = yield* rpc.taxForShipTo({ customerCode, region, country });
         expect(tax.taxCode).toBe(taxCode);
         const { rows } = yield* rpc.pageCustomers({ search: customerCode, limit: 5 });

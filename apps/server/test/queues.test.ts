@@ -8,11 +8,13 @@ import {
   asRoles,
   firstId,
   fixtures,
+  insert,
   refusedAs,
   rolledBack,
   rpc,
   sql,
   suite,
+  update,
   zz,
 } from "./support.ts";
 
@@ -37,19 +39,14 @@ const boardJob = (
     });
     const board = yield* fixtures.boardPart();
     if (options.stockSheet) {
-      yield* sql`
-        UPDATE spec_versions SET stock_board_part_id = ${board.partId} WHERE id = ${specVersionId}
-      `;
+      yield* update("spec_versions", { id: specVersionId }, { stockBoardPartId: board.partId });
     } else if (!options.boughtIn) {
       const supplierCode = options.supplierCode ?? (yield* fixtures.supplier());
       const supplierMaterialId = yield* firstId(sql`
         INSERT INTO supplier_materials (material_id, supplier_code)
         VALUES (${board.materialId}, ${supplierCode}) RETURNING id
       `);
-      yield* sql`
-        UPDATE spec_versions SET supplier_material_id = ${supplierMaterialId}
-        WHERE id = ${specVersionId}
-      `;
+      yield* update("spec_versions", { id: specVersionId }, { supplierMaterialId });
     }
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
     const woNo = yield* firstId(sql`
@@ -74,10 +71,7 @@ const order = (
 ) =>
   Effect.gen(function* () {
     const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code, customer_po)
-      VALUES (${orderNo}, ${customerCode}, 'ZZ-PO-1')
-    `;
+    yield* insert("sales_orders", { orderNo, customerCode, customerPo: "ZZ-PO-1" });
     const lineId = yield* firstId(sql`
       INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
       VALUES (${orderNo}, 1, ${partId}, ${orderType}, 500, 2, current_date + 10)
@@ -142,9 +136,7 @@ suite("queues", (it) => {
       .listJobBoardProposals({})
       .pipe(Effect.map((all) => all.find((p) => p.worksOrderNo === unordered.woNo)));
     expect((yield* proposalOf)?.runsOn).toBe(null);
-    yield* sql`
-      UPDATE job_operations SET planned_on = ${dueOn}::date WHERE wo_no = ${unordered.woNo}
-    `;
+    yield* update("job_operations", { woNo: unordered.woNo }, { plannedOn: dueOn });
     expect(yield* proposalOf).toMatchObject({ runsOn: dueOn, requiredBy: dueOn });
 
     // Board in and held for the job: received; once some is issued: issued.
@@ -160,7 +152,7 @@ suite("queues", (it) => {
       INSERT INTO material_issues (wo_no, pallet_id, part_id, quantity)
       VALUES (${job.woNo}, ${palletId}, ${job.boardPartId}, 600)
     `;
-    yield* sql`UPDATE pallets SET quantity = 0 WHERE id = ${palletId}`;
+    yield* update("pallets", { id: palletId }, { quantity: 0 });
     expect(yield* stateOf()).toMatchObject({ state: "issued", issuedQty: 600 });
     expect(yield* rpc.listPallets({ boardToIssue: true, worksOrderNo: job.woNo })).toHaveLength(0);
   });
@@ -210,15 +202,14 @@ suite("queues", (it) => {
     expect((yield* rpc.getSalesOrder({ orderNo })).ackChangedSinceSent).toBe(false);
 
     // A new quantity is not what the customer was told.
-    yield* sql`UPDATE sales_order_lines SET quantity = 600 WHERE id = ${lineId}`;
+    yield* update("sales_order_lines", { id: lineId }, { quantity: 600 });
     expect(yield* awaiting()).toEqual([[orderNo, "changed"]]);
     expect((yield* rpc.getSalesOrder({ orderNo })).ackChangedSinceSent).toBe(true);
     expect((yield* rpc.getOrderAcknowledgement({ orderNo })).changedSinceSent).toBe(true);
 
     // Sending it again puts it right; shipping some changes nothing it prints.
-    const again = yield* rpc.markOrderAcknowledgementSent({ orderNo });
-    expect(again.changedSinceSent).toBe(false);
-    yield* sql`UPDATE sales_order_lines SET despatched_qty = 100 WHERE id = ${lineId}`;
+    expect((yield* rpc.markOrderAcknowledgementSent({ orderNo })).changedSinceSent).toBe(false);
+    yield* update("sales_order_lines", { id: lineId }, { despatchedQty: 100 });
     expect(yield* awaiting()).toEqual([]);
   });
 
@@ -306,8 +297,7 @@ suite("queues", (it) => {
       boardToIssue: expect.any(Number),
       latePurchaseOrderLines: null,
     });
-    expect(buyer.quotesToApprove).toBeNull();
-    expect(buyer.ordersToAcknowledge).toBeNull();
+    expect(buyer).toMatchObject({ quotesToApprove: null, ordersToAcknowledge: null });
     expect(buyer.floorProblemsOpen).not.toBeNull();
 
     const estimator = yield* rpc.workQueues({ asOf: today }).pipe(asRoles(["estimating"]));
@@ -316,8 +306,7 @@ suite("queues", (it) => {
     // Only for those who can approve: the order desk asks for it instead (`askStaff`).
     const desk = yield* rpc.workQueues({ asOf: today }).pipe(asRoles(["orderdesk"]));
     expect(desk.specsToApprove).toBeNull();
-    expect(estimator.jobsToBookToStock).toBeNull();
-    expect(estimator.floorProblemsOpen).toBeNull();
+    expect(estimator).toMatchObject({ jobsToBookToStock: null, floorProblemsOpen: null });
 
     // A supervisor on the Shop floor role answers problems from the tablets.
     const floor = yield* rpc.workQueues({ asOf: today }).pipe(asRoles(["shopfloor"]));
@@ -331,8 +320,7 @@ suite("queues", (it) => {
     const sales = yield* queues(["sales"]);
     expect(sales.myCrmTasksDue).not.toBeNull();
     expect(sales.quotesAwaitingReply).not.toBeNull();
-    expect(sales.invoicesToIssue).toBeNull();
-    expect(sales.planArrears).toBeNull();
+    expect(sales).toMatchObject({ invoicesToIssue: null, planArrears: null });
 
     const planner = yield* queues(["production"]);
     expect(planner.planArrears).not.toBeNull();
@@ -346,8 +334,7 @@ suite("queues", (it) => {
     const buyer = yield* queues(["purchasing"]);
     expect(buyer.goodsDueToday).not.toBeNull();
     expect(buyer.supplierFollowUps).not.toBeNull();
-    expect(buyer.tripsToday).toBeNull();
-    expect(buyer.supplierInvoicesToPost).toBeNull();
+    expect(buyer).toMatchObject({ tripsToday: null, supplierInvoicesToPost: null });
 
     // Goods in, board to issue and what goes out are the warehouse's.
     const warehouse = yield* queues(["warehouse"]);
@@ -401,10 +388,7 @@ suite("queues", (it) => {
         yield* sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ`;
         const before = yield* rpc.workQueues({ asOf: today });
         yield* sql`DELETE FROM job_operations WHERE wo_no = ${unrouted.woNo}`;
-        yield* sql`
-          UPDATE job_operations SET planned_on = ${addDays(today, -1)}::date
-          WHERE wo_no = ${planned.woNo}
-        `;
+        yield* update("job_operations", { woNo: planned.woNo }, { plannedOn: addDays(today, -1) });
         const after = yield* rpc.workQueues({ asOf: today });
         expect(after.jobsWithoutRoute).toBe(before.jobsWithoutRoute! + 1);
         expect(after.planArrears).toBe(before.planArrears! + 1);
@@ -418,8 +402,8 @@ suite("queues", (it) => {
     const count = () =>
       rpc.workQueues({ asOf: today }).pipe(Effect.map((q) => q.jobsToBookToStock!));
     const before = yield* count();
-    yield* sql`UPDATE job_operations SET booked_qty = 1000 WHERE wo_no = ${job.woNo}`;
-    yield* sql`UPDATE works_orders SET status = 'complete' WHERE wo_no = ${job.woNo}`;
+    yield* update("job_operations", { woNo: job.woNo }, { bookedQty: 1000 });
+    yield* update("works_orders", { woNo: job.woNo }, { status: "complete" });
     // Other test files add finished jobs to the same database in parallel, so the count can
     // only be checked to have gone up by at least this one.
     expect(yield* count()).toBeGreaterThanOrEqual(before + 1);
@@ -441,7 +425,7 @@ const listed = (
     for (const [name, p] of Object.entries(prices)) {
       const code = yield* fixtures.supplier();
       names.set(code, name);
-      yield* sql`UPDATE suppliers SET currency_code = ${p.currency} WHERE code = ${code}`;
+      yield* update("suppliers", { code }, { currencyCode: p.currency });
       yield* sql`
         INSERT INTO supplier_part_prices (supplier_code, part_id, price, unit_code)
         VALUES (${code}, ${partId}, ${p.price}, ${p.unitCode})

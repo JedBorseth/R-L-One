@@ -2,7 +2,7 @@ import { expect } from "@effect/vitest";
 import { type GlobalSearchInput, SEARCH_KINDS, type SearchKind } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
-import { asRoles, fixtures, rpc, sql, suite, zz } from "./support.ts";
+import { asRoles, fixtures, insert, rpc, sql, suite, update, zz } from "./support.ts";
 
 /** The hits for `query`, as "kind key" in order. */
 const keys = (input: GlobalSearchInput) =>
@@ -87,7 +87,7 @@ const liveCustomers = Effect.gen(function* () {
 const inactiveCustomer = (code: string, name = "Test Customer") =>
   Effect.gen(function* () {
     yield* fixtures.customer(code, { name });
-    yield* sql`UPDATE customers SET inactive = true WHERE code = ${code}`;
+    yield* update("customers", { code }, { inactive: true });
     return code;
   });
 
@@ -111,11 +111,8 @@ suite("global search", (it) => {
     const { specVersionId } = yield* fixtures.spec(customer);
     const partId = yield* fixtures.finishedPart(specVersionId, customer);
     const at = yield* fixtures.referenceCode("location", zz("L"));
-    const [pallet] = yield* sql<{ id: number }>`
-      INSERT INTO pallets (part_id, location_code, quantity) VALUES (${partId}, ${at}, 40)
-      RETURNING id
-    `;
-    const id = pallet!.id;
+    const palletId = yield* insert("pallets", { partId, locationCode: at, quantity: 40 });
+    const id = palletId;
     for (const query of [String(id), `#${id}`, `P${id}`, `p${id}`]) {
       const { hits } = yield* rpc.globalSearch({ query });
       expect(hits.find((h) => h.kind === "pallet")).toMatchObject({
@@ -129,7 +126,7 @@ suite("global search", (it) => {
       "pallet",
     );
     // Used up, it still says where it was.
-    yield* sql`UPDATE pallets SET quantity = 0 WHERE id = ${id}`;
+    yield* update("pallets", { id }, { quantity: 0 });
     const { hits } = yield* rpc.globalSearch({ query: `#${id}`, kinds: ["pallet"] });
     expect(hits.map((h) => h.subtitle)).toEqual([`Used up; last at ${at}`]);
   });
@@ -294,12 +291,10 @@ suite("global search", (it) => {
     const lineId = yield* orderLine(orderNo, partId, "Carton");
     const tripNo = yield* number("trip");
     const truck = zz("K");
-    yield* sql`INSERT INTO trucks (code, name, floor_spots, max_weight_lb)
-                 VALUES (${truck}, 'ZZ Truck', 10, 1000)`;
+    yield* insert("trucks", { code: truck, name: "ZZ Truck", floorSpots: 10, maxWeightLb: 1000 });
     yield* sql`INSERT INTO trips (trip_no, trip_date, truck_code)
                  VALUES (${tripNo}, current_date, ${truck})`;
-    yield* sql`INSERT INTO trip_order_lines (trip_no, seq, sales_order_line_id)
-                 VALUES (${tripNo}, 1, ${lineId})`;
+    yield* insert("trip_order_lines", { tripNo, seq: 1, salesOrderLineId: lineId });
     for (const query of [`rt-${tripNo}`, String(tripNo), name, `${truck} ${orderNo}`]) {
       expect((yield* keys({ query, kinds: ["trip"] }))[0], query).toBe(`trip ${tripNo}`);
     }
@@ -331,8 +326,8 @@ suite("global search", (it) => {
     const customer = yield* fixtures.customer();
     const { specId, specNo } = yield* fixtures.spec(customer);
     const old = 1_000_000_000 + specId;
-    yield* sql`UPDATE specs SET spec_no = ${old}, latest_version = 2 WHERE id = ${specId}`;
-    yield* sql`INSERT INTO spec_versions (spec_id, version_no) VALUES (${specId}, 2)`;
+    yield* update("specs", { id: specId }, { specNo: old, latestVersion: 2 });
+    yield* insert("spec_versions", { specId, versionNo: 2 });
     for (const query of [specNo, specNo.toLowerCase(), `${specNo}.1`, String(old)])
       expect((yield* keys({ query, kinds: ["spec"] }))[0], query).toBe(`spec ${specNo}`);
   });
@@ -379,7 +374,7 @@ suite("global search", (it) => {
 
     const last = String(Math.floor(Math.random() * 1e7)).padStart(7, "0");
     const phone = `(604) ${last.slice(0, 3)}-${last.slice(3)}`;
-    yield* sql`UPDATE customers SET phone = ${phone} WHERE code = ${customer}`;
+    yield* update("customers", { code: customer }, { phone });
     for (const typed of [phone, `604${last}`, `+1 604.${last.slice(0, 3)}.${last.slice(3)}`]) {
       expect(yield* keys({ query: typed, kinds: ["customer"] }), typed).toContain(
         `customer ${customer}`,
@@ -446,7 +441,7 @@ suite("global search", (it) => {
     const customer = yield* fixtures.customer(undefined, { name: `Test ${shared}` });
     yield* order(customer);
     const supplier = yield* fixtures.supplier();
-    yield* sql`UPDATE suppliers SET name = ${`Test ${shared}`} WHERE code = ${supplier}`;
+    yield* update("suppliers", { code: supplier }, { name: `Test ${shared}` });
     const { specVersionId } = yield* fixtures.spec(customer);
     yield* fixtures.finishedPart(specVersionId, customer);
 
@@ -487,7 +482,7 @@ suite("global search", (it) => {
     expect(new Set(found.hits.map((h) => h.kind))).not.toContain("order");
     // Suppliers too.
     const supplier = yield* fixtures.supplier();
-    yield* sql`UPDATE suppliers SET name = ${`${name} Mills`} WHERE code = ${supplier}`;
+    yield* update("suppliers", { code: supplier }, { name: `${name} Mills` });
     const suppliers = yield* rpc.globalSearch({ query, kinds: ["supplier"] });
     // Closest first: another test's random name can be a little like it too.
     expect(suppliers.approximate).toBe(true);
@@ -521,14 +516,14 @@ suite("global search", (it) => {
     ];
     expect(yield* keys({ query: before })).toEqual([`customer ${code}`, ...records]);
 
-    yield* sql`UPDATE customers SET name = ${`Test ${after}`} WHERE code = ${code}`;
+    yield* update("customers", { code }, { name: `Test ${after}` });
     expect(yield* keys({ query: after })).toEqual([`customer ${code}`, ...records]);
     // Nothing has the old name any more; names like it may still be offered.
     const old = yield* rpc.globalSearch({ query: before, kinds: ["order", "job", "customer"] });
     expect(old.approximate || old.hits.length === 0).toBe(true);
 
     const newCode = zz("N");
-    yield* sql`UPDATE customers SET code = ${newCode} WHERE code = ${code}`;
+    yield* update("customers", { code }, { code: newCode });
     const { hits } = yield* rpc.globalSearch({ query: newCode });
     expect(hits.map((h) => `${h.kind} ${h.key}`)).toEqual([`customer ${newCode}`, ...records]);
     expect(new Set(hits.map((h) => h.accountCode))).toEqual(new Set([newCode]));
@@ -540,7 +535,7 @@ suite("global search", (it) => {
     const { quoteNo } = yield* quote(customer, "ZZ shipper");
     const ref = word();
     expect(yield* keys({ query: ref, kinds: ["quote"] })).toEqual([]);
-    yield* sql`UPDATE quotes SET your_ref = ${ref} WHERE quote_no = ${quoteNo}`;
+    yield* update("quotes", { quoteNo }, { yourRef: ref });
     const { hits } = yield* rpc.globalSearch({ query: ref, kinds: ["quote"] });
     expect(hits.map((h) => `${h.kind} ${h.key}`)).toEqual([`quote ${quoteNo}`]);
     expect(hits[0]!.subtitle).toContain(ref);
@@ -556,13 +551,11 @@ suite("global search", (it) => {
 
     const lineId = yield* orderLine(orderNo, partId, `Box ${goods}`);
     expect(yield* keys({ query: goods })).toEqual(found);
-    yield* sql`UPDATE sales_order_lines SET description = ${changed} WHERE id = ${lineId}`;
+    yield* update("sales_order_lines", { id: lineId }, { description: changed });
     expect(yield* keys({ query: changed })).toEqual(found);
     expect(yield* keys({ query: goods, kinds: ["order"] })).toEqual([]);
     // The customer's reference is the spec's, so it changes there.
-    yield* sql`
-      UPDATE spec_versions SET customer_ref = ${reference} WHERE id = ${specVersionId}
-    `;
+    yield* update("spec_versions", { id: specVersionId }, { customerRef: reference });
     expect(yield* keys({ query: reference, kinds: ["order"] })).toEqual(found);
     yield* sql`DELETE FROM sales_order_lines WHERE id = ${lineId}`;
     expect(yield* keys({ query: changed, kinds: ["order"] })).toEqual([]);
@@ -572,7 +565,7 @@ suite("global search", (it) => {
     `;
     const { id } = contacts[0]!;
     expect(yield* keys({ query: surname })).toEqual([`contact ${id}`]);
-    yield* sql`UPDATE contacts SET email = ${`${email}@example.com`} WHERE id = ${id}`;
+    yield* update("contacts", { id }, { email: `${email}@example.com` });
     expect(yield* keys({ query: email })).toEqual([`contact ${id}`]);
     yield* sql`DELETE FROM contacts WHERE id = ${id}`;
     expect(yield* keys({ query: surname, kinds: ["contact"] })).toEqual([]);

@@ -2,7 +2,7 @@ import { expect } from "@effect/vitest";
 import { type IsoDate, palletsToOrderQty } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { fixtures, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
 
 const CodeRow = Schema.Struct({ code: Schema.NullOr(Schema.String), active: Schema.Boolean });
 const decodeCodes = Schema.decodeUnknownEffect(Schema.Array(CodeRow));
@@ -37,9 +37,7 @@ suite("empty pallets", (it) => {
       `;
       const customerCode = yield* fixtures.customer();
       const { specVersionId } = yield* fixtures.spec(customerCode);
-      yield* sql`
-        UPDATE spec_versions SET pallet_type_code = ${twin} WHERE id = ${specVersionId}
-      `;
+      yield* update("spec_versions", { id: specVersionId }, { palletTypeCode: twin });
 
       // Only these two codes: other tests' pallet types are left alone.
       yield* sql`
@@ -104,10 +102,7 @@ suite("empty pallets", (it) => {
     const customerCode = yield* fixtures.customer();
     const machine = yield* fixtures.machine();
     const { specVersionId } = yield* fixtures.spec(customerCode, { machines: [machine] });
-    yield* sql`
-      UPDATE spec_versions SET pallet_type_code = ${code}, pallet_qty = 200
-      WHERE id = ${specVersionId}
-    `;
+    yield* update("spec_versions", { id: specVersionId }, { palletTypeCode: code, palletQty: 200 });
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
     const { woNo } = yield* rpc.createStockWorksOrder({
       partId,

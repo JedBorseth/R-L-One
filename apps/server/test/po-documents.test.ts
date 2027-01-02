@@ -10,11 +10,13 @@ import {
   day,
   decodeIds,
   fixtures,
+  insert,
   refusedAs,
   rpc,
   sql,
   suite,
   testUser,
+  update,
 } from "./support.ts";
 
 /**
@@ -109,10 +111,8 @@ suite("po documents", (it) => {
 
     // Unlock, change, and it is back in the batch to print again.
     const unlocked = yield* rpc.unlockPurchaseOrder({ poNo: first.poNo });
-    expect(unlocked.printedAt).toBeNull();
-    expect(unlocked.unlockedByName).toBe(testUser.name);
-    const changed = yield* rpc.updatePurchaseOrderLine({ id: lineId, quantity: 120 });
-    expect(changed.quantity).toBe(120);
+    expect(unlocked).toMatchObject({ printedAt: null, unlockedByName: testUser.name });
+    expect((yield* rpc.updatePurchaseOrderLine({ id: lineId, quantity: 120 })).quantity).toBe(120);
     yield* rpc.unlockPurchaseOrder({ poNo: first.poNo }).pipe(refusedAs("InvalidState"));
     const reprint = yield* rpc.listPurchaseOrdersToPrint({
       type: "board",
@@ -123,8 +123,7 @@ suite("po documents", (it) => {
 
     // Marking a PO sent locks it too; goods can still be received on a locked PO.
     yield* rpc.recordPurchaseOrderSent({ poNo: sundry.poNo, method: "email" });
-    const sent = yield* rpc.getPurchaseOrder({ poNo: sundry.poNo });
-    expect(sent.printedAt).not.toBeNull();
+    expect((yield* rpc.getPurchaseOrder({ poNo: sundry.poNo })).printedAt).not.toBeNull();
     const receipt = yield* rpc.receiveGoods({
       poNo: second.poNo,
       lines: [
@@ -241,9 +240,7 @@ suite("po documents", (it) => {
       VALUES (${IMPORT_USER.id}, ${IMPORT_USER.name}, ${IMPORT_USER.email}, false)
       ON CONFLICT (id) DO NOTHING
     `;
-    yield* sql`
-      UPDATE purchase_orders SET created_by = ${IMPORT_USER.id} WHERE po_no = ${imported.poNo}
-    `;
+    yield* update("purchase_orders", { poNo: imported.poNo }, { createdBy: IMPORT_USER.id });
     // Not sundry: tooling has its own queue, board its own.
     yield* rpc.createPurchaseOrder({
       type: "board",
@@ -313,10 +310,7 @@ suite("po documents", (it) => {
     const job = (status: string) =>
       Effect.gen(function* () {
         const woNo = yield* (yield* Sequences).next("sales_order");
-        yield* sql`
-          INSERT INTO works_orders (wo_no, part_id, quantity, due_on, status)
-          VALUES (${woNo}, ${partId}, 100, '2020-02-01', ${status})
-        `;
+        yield* insert("works_orders", { woNo, partId, quantity: 100, dueOn: "2020-02-01", status });
         return woNo;
       });
     const doneJob = yield* job("complete");
@@ -581,8 +575,7 @@ suite("po documents", (it) => {
     "proposes a PO line's due date from the purchase lead time; 0 proposes none",
     function* () {
       const supplierCode = yield* fixtures.supplier();
-      const before = yield* rpc.getLeadTimes();
-      expect(before).toMatchObject({ salesDays: 0, purchaseDays: 0 });
+      expect(yield* rpc.getLeadTimes()).toMatchObject({ salesDays: 0, purchaseDays: 0 });
       const none = yield* rpc.createPurchaseOrder({
         type: "sundry",
         supplierCode,
@@ -622,10 +615,7 @@ suite("po documents", (it) => {
     const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
     const jobStep = Effect.gen(function* () {
       const woNo = yield* (yield* Sequences).next("sales_order");
-      yield* sql`
-        INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-        VALUES (${woNo}, ${partId}, 1000, '2033-03-31')
-      `;
+      yield* insert("works_orders", { woNo, partId, quantity: 1000, dueOn: "2033-03-31" });
       const [op] = yield* sql`
         INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty, setup_minutes,
                                     run_speed, operators)

@@ -2,7 +2,7 @@ import { expect } from "@effect/vitest";
 import { linesNeedingItem, poLineItemCode } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { fixtures, rpc, sql, suite } from "./support.ts";
+import { fixtures, rpc, sql, suite, update } from "./support.ts";
 
 /**
  * Board POs for a customer order carry a disguised item code after the PO number (Trello card
@@ -61,7 +61,7 @@ suite("board PO item codes", (it) => {
     yield* rpc.markPurchaseOrdersPrinted({ poNos: [po.poNo] });
     const printed = yield* rpc.getPurchaseOrder({ poNo: po.poNo });
     expect(printed.lines.map((l) => l.sentItemCode)).toEqual([job.code, other.code, ""]);
-    yield* sql`UPDATE specs SET item_no = ${`ZZR${job.specNo.slice(3)}`} WHERE id = ${job.specId}`;
+    yield* update("specs", { id: job.specId }, { itemNo: `ZZR${job.specNo.slice(3)}` });
     const renumbered = yield* rpc.getPurchaseOrder({ poNo: po.poNo });
     expect(renumbered.lines[0]!.itemNo).toBe(`ZZR${job.specNo.slice(3)}`);
     expect(poLineItemCode(renumbered.lines[0]!)).toBe(job.code);

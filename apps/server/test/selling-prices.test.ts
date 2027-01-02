@@ -17,6 +17,7 @@ import {
   sql,
   testLayer,
   testUser,
+  update,
   ZZ_GRADE,
   zz,
 } from "./support.ts";
@@ -116,8 +117,7 @@ layer(
       dueOn: DUE,
       orderDate: BEFORE,
     });
-    expect(first.line.price).toBe(1.5);
-    expect(first.line.priceSource).toBe("break");
+    expect(first.line).toMatchObject({ price: 1.5, priceSource: "break" });
     // The price list starts at the first order's price.
     expect(yield* bandPrices(customerCode)).toEqual([[0, 1.5]]);
 
@@ -129,8 +129,7 @@ layer(
       dueOn: DUE,
       orderDate: BEFORE,
     });
-    expect(repeat.line.price).toBe(2);
-    expect(repeat.line.priceSource).toBe("break");
+    expect(repeat.line).toMatchObject({ price: 2, priceSource: "break" });
     // A repeat line on another order of theirs: the break too.
     const machine = yield* fixtures.machine();
     const other = yield* fixtures.spec(customerCode, { machines: [machine] });
@@ -169,8 +168,7 @@ layer(
       price: 1.25,
       priceReason: "ZZ agreed",
     });
-    expect(changed.price).toBe(1.25);
-    expect(changed.priceSource).toBe("manual");
+    expect(changed).toMatchObject({ price: 1.25, priceSource: "manual" });
     expect(yield* bandPrices(customerCode)).toEqual([[0, 1.5]]);
     expect(yield* breakPrices(specVersionId)).toEqual([2, 1.5]);
 
@@ -230,8 +228,7 @@ layer(
       dueOn: DUE,
       orderDate: BEFORE,
     });
-    expect(before.line.price).toBe(1.5);
-    expect(before.line.priceIncreaseId).toBeNull();
+    expect(before.line).toMatchObject({ price: 1.5, priceIncreaseId: null });
     expect(yield* bandPrices(customerCode)).toEqual([[0, 1.65]]);
 
     // Repeats: before the date the old price, from the date the new one.
@@ -279,8 +276,7 @@ layer(
       dueOn: DUE,
       orderDate: EFFECTIVE,
     });
-    expect(afterUndo.line.price).toBe(1.5);
-    expect(afterUndo.line.priceIncreaseId).toBeNull();
+    expect(afterUndo.line).toMatchObject({ price: 1.5, priceIncreaseId: null });
   });
 
   it("takes increases in date order and lets a hand edit stand", function* () {
@@ -303,16 +299,13 @@ layer(
     expect(yield* priceOn(LATER)).toEqual([2.42, second.id]);
 
     // A break edited by hand after the increases is taken as it is, on any date.
-    yield* sql`
-      UPDATE spec_qty_breaks SET price_each = 2.05
-      WHERE spec_version_id = ${specVersionId} AND seq = 1
-    `;
+    yield* update("spec_qty_breaks", { specVersionId, seq: 1 }, { priceEach: 2.05 });
     expect(yield* priceOn(BEFORE)).toEqual([2.05, null]);
   });
 
   it("keeps a price per 1,000 to the cent through an increase and its undo", function* () {
     const { customerCode, specNo, specVersionId } = yield* setup;
-    yield* sql`UPDATE spec_versions SET price_unit_code = 'THO' WHERE id = ${specVersionId}`;
+    yield* update("spec_versions", { id: specVersionId }, { priceUnitCode: "THO" });
     // An item with no quantity break: what its first order paid prices the next ones.
     yield* sql`DELETE FROM spec_qty_breaks WHERE spec_version_id = ${specVersionId}`;
     const order = { specNo, quantity: 750, dueOn: DUE };
@@ -477,8 +470,7 @@ layer(
       customers: [{ customerCode, pct: 5, reason: "" }],
     });
     expect(past.recordOnly).toBe(true);
-    const recorded = yield* rpc.applyPriceIncrease({ id: past.id });
-    expect(recorded.status).toBe("applied");
+    expect((yield* rpc.applyPriceIncrease({ id: past.id })).status).toBe("applied");
     expect(yield* bandPrices(customerCode)).toEqual([[0, 1.65]]);
     expect(yield* breakPrices(specVersionId)).toEqual([2.2, 1.65]);
     expect(yield* rpc.priceIncreaseLetters({ id: past.id })).toEqual([]);
@@ -512,8 +504,7 @@ layer(
     expect(spec.lastOrder?.increasesSince).toHaveLength(2);
 
     // Undoing a record-only increase puts it back to a draft and changes no price.
-    const undone = yield* rpc.undoPriceIncrease({ id: past.id });
-    expect(undone.status).toBe("draft");
+    expect((yield* rpc.undoPriceIncrease({ id: past.id })).status).toBe("draft");
     expect(yield* bandPrices(customerCode)).toEqual([[0, 1.65]]);
     expect((yield* preview()).lastOrder!.increasesSince).toHaveLength(1);
   });
@@ -521,8 +512,7 @@ layer(
   it("hides the last order's prices from staff who don't see prices", function* () {
     const { specNo } = yield* setup;
     yield* rpc.createOrderFromSpec({ specNo, quantity: 1000, dueOn: DUE, orderDate: BEFORE });
-    const hidden = yield* rpc.getSpec({ specNo }).pipe(asRoles(["production"]));
-    expect(hidden.lastOrder).toMatchObject({
+    expect((yield* rpc.getSpec({ specNo }).pipe(asRoles(["production"]))).lastOrder).toMatchObject({
       quantity: 1000,
       price: null,
       increasesSince: [],
@@ -647,7 +637,7 @@ layer(
         SET value = quoting_settings.value || '{"usdSell": 1.25}'::jsonb
       `;
       const { customerCode, specNo } = yield* setup;
-      yield* sql`UPDATE customers SET currency_code = 'USD' WHERE code = ${customerCode}`;
+      yield* update("customers", { code: customerCode }, { currencyCode: "USD" });
       // A second item with its own US dollar price list, which is not converted.
       const listed = yield* fixtures.spec(customerCode);
       yield* rpc.setCustomerPriceBands({

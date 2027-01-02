@@ -150,8 +150,7 @@ suite("comments and notifications", (it) => {
       path: `/customers/${customer}#comment-${posted.comment.id}`,
       excerpt: "@ZZ Austin can we deliver today? cc @ZZ Driver",
     });
-    const driversPage = yield* rpc.listNotifications({}).pipe(as(driver));
-    expect(driversPage.notifications).toEqual([]);
+    expect((yield* rpc.listNotifications({}).pipe(as(driver))).notifications).toEqual([]);
     const mine = yield* rpc.listNotifications({});
     expect(mine.notifications.some((n) => n.recordKey === customer)).toBe(false);
 
@@ -236,10 +235,8 @@ suite("comments and notifications", (it) => {
 
     // Marking read deletes what has left the bell; the comments stay.
     yield* rpc.markNotificationsRead({ ids: [third!.id] }).pipe(as(austin));
-    const left = yield* sql`SELECT id FROM notifications WHERE id = ${first!.id}`;
-    expect(left).toEqual([]);
-    const thread = yield* rpc.listComments({ kind: "customer", key: customer });
-    expect(thread).toHaveLength(3);
+    expect(yield* sql`SELECT id FROM notifications WHERE id = ${first!.id}`).toEqual([]);
+    expect(yield* rpc.listComments({ kind: "customer", key: customer })).toHaveLength(3);
   });
 
   it("counts what is unread on every page, even one with nothing on it", function* () {

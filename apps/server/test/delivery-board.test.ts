@@ -3,7 +3,18 @@ import { type IsoDate, ROLE_DEFINITIONS, ROLES } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { Sequences } from "../src/shared/index.ts";
 import { boardDays, lanePositions, mondayOf } from "../src/transport/DeliveryBoardService.ts";
-import { asRoles, decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import {
+  asRoles,
+  decodeIds,
+  fixtures,
+  insert,
+  refusedAs,
+  rpc,
+  sql,
+  suite,
+  update,
+  zz,
+} from "./support.ts";
 
 /** A Monday far from any real one, so the board holds only this test's deliveries. */
 const testMonday = (): IsoDate => {
@@ -24,10 +35,7 @@ const orderLine = (dueOn: string) =>
     const { specVersionId } = yield* fixtures.spec(customerCode);
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
     const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code, customer_po)
-      VALUES (${orderNo}, ${customerCode}, 'PO-ZZ7')
-    `;
+    yield* insert("sales_orders", { orderNo, customerCode, customerPo: "PO-ZZ7" });
     const [line] = yield* sql`
       INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
                                      price_unit_code, cost_price, due_on)
@@ -136,9 +144,9 @@ suite("delivery board RPCs", (it) => {
 
     // Out on the road, it stays put. (Set straight in the table: a trip with order lines
     // and no BOLs can't be sent out.)
-    yield* sql`UPDATE trips SET status = 'dispatched' WHERE trip_no = ${trip.tripNo}`;
+    yield* update("trips", { tripNo: trip.tripNo }, { status: "dispatched" });
     yield* rpc.moveDeliveryCard({ ...key, lane: "pickup" }).pipe(refusedAs("InvalidState"));
-    yield* sql`UPDATE trips SET status = 'planned' WHERE trip_no = ${trip.tripNo}`;
+    yield* update("trips", { tripNo: trip.tripNo }, { status: "planned" });
 
     // To the pick-up lane: off the trip.
     yield* rpc.moveDeliveryCard({ ...key, lane: "pickup" });
@@ -599,7 +607,7 @@ suite("delivery board RPCs", (it) => {
     expect(yield* courierLane()).toEqual([b!.lineId, a!.lineId]);
 
     // A trip that has left keeps its order.
-    yield* sql`UPDATE trips SET status = 'dispatched' WHERE trip_no = ${trip.tripNo}`;
+    yield* update("trips", { tripNo: trip.tripNo }, { status: "dispatched" });
     yield* rpc
       .orderDeliveryLane({ ...onTrip, items: [item(d!), item(c!)] })
       .pipe(refusedAs("InvalidState"));
@@ -735,9 +743,7 @@ suite("delivery board RPCs", (it) => {
     function* () {
       const monday = testMonday();
       const { orderNo, lineId } = yield* orderLine(monday);
-      yield* sql`
-        UPDATE sales_orders SET special_instructions = 'ZZ tail lift' WHERE order_no = ${orderNo}
-      `;
+      yield* update("sales_orders", { orderNo }, { specialInstructions: "ZZ tail lift" });
       const added = yield* sql`
         INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
                                        price_unit_code, cost_price, due_on, status)

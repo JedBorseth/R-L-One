@@ -3,7 +3,17 @@ import { dateText, type IsoDate, notOnTimeText } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { ORDER_IMPORT_USER_ID } from "../src/orderline-import/importUser.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { fixtures, refusedAs, rpc, sql, suite, takeNumbers, zz } from "./support.ts";
+import {
+  fixtures,
+  insert,
+  refusedAs,
+  rpc,
+  sql,
+  suite,
+  takeNumbers,
+  update,
+  zz,
+} from "./support.ts";
 
 /**
  * What a load is billed for, and what its papers say (docs/transport.md, "Shipped direct" and
@@ -33,10 +43,7 @@ const order = (dueOn: IsoDate = day(), quantity = 1000) =>
       VALUES (${customerCode}, 1, 'ZZ Dock', ${["1 ZZ Road"]}, 'ZZ Town', 'BC') RETURNING id
     `;
     const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code, delivery_address_id)
-      VALUES (${orderNo}, ${customerCode}, ${address!.id})
-    `;
+    yield* insert("sales_orders", { orderNo, customerCode, deliveryAddressId: address!.id });
     const [line] = yield* sql<{ id: number }>`
       INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
       VALUES (${orderNo}, 1, ${partId}, 'bought_in', ${quantity}, 2, ${dueOn}::date) RETURNING id
@@ -360,9 +367,7 @@ suite("what a load's papers say", (it) => {
     const said = { despatchNo: prepaid.despatchNo, freightTerms: "third_party" };
     expect((yield* invoice).freightOthersPay).toEqual({ ...said, reason: "ZZ agreed" });
     // Billed before anyone was asked why: told all the same, until the freight comes off.
-    yield* sql`
-      UPDATE despatch_notes SET freight_reason = '' WHERE despatch_no = ${prepaid.despatchNo}
-    `;
+    yield* update("despatch_notes", { despatchNo: prepaid.despatchNo }, { freightReason: "" });
     expect((yield* invoice).freightOthersPay).toEqual({ ...said, reason: "" });
     yield* rpc.setDespatchFreight({ despatchNo: prepaid.despatchNo, freight: null });
     expect((yield* invoice).freightOthersPay).toBeNull();
@@ -393,7 +398,7 @@ suite("what a load's papers say", (it) => {
     yield* rpc.issueInvoices({ invoiceNos: [gone.invoiceNo!] });
     expect(yield* invoice).toMatchObject(went);
     // Changed again, it keeps the first.
-    yield* sql`UPDATE delivery_addresses SET city = 'ZZ Third' WHERE id = ${line.addressId}`;
+    yield* update("delivery_addresses", { id: line.addressId }, { city: "ZZ Third" });
     expect((yield* rpc.getDespatch({ despatchNo: gone.despatchNo })).deliveryAddress).toEqual(
       expect.objectContaining({ city: "ZZ Town" }),
     );
@@ -407,7 +412,7 @@ suite("what a load's papers say", (it) => {
     const arrived = yield* shipDirect(line, 1000);
     const waiting = yield* shipDirect(line, 1000);
     yield* received(po, 1000);
-    yield* sql`UPDATE delivery_addresses SET city = 'ZZ City' WHERE id = ${line.addressId}`;
+    yield* update("delivery_addresses", { id: line.addressId }, { city: "ZZ City" });
     expect(yield* rpc.getDespatch({ despatchNo: arrived.despatchNo })).toMatchObject({
       deliveryAddress: { city: "ZZ Town" },
       addressChangedSince: true,

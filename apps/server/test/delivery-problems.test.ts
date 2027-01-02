@@ -15,6 +15,7 @@ import {
   staffNamed,
   suite,
   testUser,
+  update,
   zz,
 } from "./support.ts";
 
@@ -107,8 +108,7 @@ suite("deliveries from the office", (it) => {
 
     yield* rpc.recordDeliveryWithoutTrip(record);
     yield* rpc.recordDeliveryWithoutTrip(record);
-    const bol = yield* rpc.getDespatch({ despatchNo: no });
-    expect(bol).toMatchObject({
+    expect(yield* rpc.getDespatch({ despatchNo: no })).toMatchObject({
       delivery: { outcome: "delivered", receiverName: "ZZ Receiver", tripNo: null },
       pastDeliveries: [],
       deliveryProblem: null,
@@ -675,7 +675,7 @@ suite("deliveries from the office", (it) => {
     const bystander = yield* staffNamed("ZZ Bystander", ["sales"]);
     const { no, customerCode, orderNo } = yield* shipped("carrier", desk.id);
     const repCode = yield* fixtures.referenceCode("rep", zz("R"), {});
-    yield* sql`UPDATE customers SET rep_code = ${repCode} WHERE code = ${customerCode}`;
+    yield* update("customers", { code: customerCode }, { repCode });
     yield* rpc.setStaffPreferences({
       userId: rep.id,
       defaultLocationCode: null,
@@ -704,7 +704,7 @@ suite("deliveries from the office", (it) => {
     const heard = yield* rolledBack(
       Effect.gen(function* () {
         const nobodys = yield* shipped("carrier");
-        yield* sql`UPDATE sales_orders SET created_by = NULL WHERE order_no = ${nobodys.orderNo}`;
+        yield* update("sales_orders", { orderNo: nobodys.orderNo }, { createdBy: null });
         yield* rpc.recordDeliveryWithoutTrip({
           ...recorded(nobodys.no),
           outcome: "refused",

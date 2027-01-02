@@ -66,9 +66,13 @@ suite("a ship-to per order line", (it) => {
     yield* stock(first!.partId, 1000);
     yield* stock(second!.partId, 500);
 
-    const ready = yield* rpc.listDespatchableLines({ customerCode });
     expect(
-      Object.fromEntries(ready.map((l) => [l.salesOrderLineId, l.deliveryAddressId])),
+      Object.fromEntries(
+        (yield* rpc.listDespatchableLines({ customerCode })).map((l) => [
+          l.salesOrderLineId,
+          l.deliveryAddressId,
+        ]),
+      ),
     ).toMatchObject({ [first!.id]: depot, [second!.id]: us });
 
     const mixed = yield* rpc
@@ -157,8 +161,7 @@ suite("a ship-to per order line", (it) => {
       UPDATE invoice_lines SET price = 1.0525, goods_value = 263.13
       WHERE despatch_line_id = ${bol.lines[0]!.id}
     `;
-    const corrected = yield* rpc.getDespatch({ despatchNo: bol.despatchNo });
-    expect(corrected.customs).toMatchObject({
+    expect((yield* rpc.getDespatch({ despatchNo: bol.despatchNo })).customs).toMatchObject({
       lines: [
         { quantity: 250, unitValue: 1.0525, value: 263.13 },
         { quantity: 100, unitValue: 2.25, value: 225 },
@@ -170,8 +173,7 @@ suite("a ship-to per order line", (it) => {
       UPDATE invoice_lines SET price = 2, discount_pct = 10, goods_value = 450
       WHERE despatch_line_id = ${bol.lines[0]!.id}
     `;
-    const discounted = yield* rpc.getDespatch({ despatchNo: bol.despatchNo });
-    expect(discounted.customs).toMatchObject({
+    expect((yield* rpc.getDespatch({ despatchNo: bol.despatchNo })).customs).toMatchObject({
       lines: [{ unitValue: 1.8, value: 450 }, { value: 225 }],
       total: 675,
     });

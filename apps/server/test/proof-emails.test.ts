@@ -280,8 +280,7 @@ layer(
     expect((yield* emailing(short)).emails).toEqual([]);
 
     // Once the office has spoken to the customer.
-    const byHand = yield* rpc.emailProofOfDelivery({ despatchNo: short });
-    expect(byHand.email).toMatchObject({
+    expect((yield* rpc.emailProofOfDelivery({ despatchNo: short })).email).toMatchObject({
       automatic: false,
       outcome: "sent",
       recipients: ["zz.dock@example.com"],

@@ -4,7 +4,17 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { StockLedger } from "../src/shared/index.ts";
 import { holdNumbers, SEQUENCE_NAMES } from "../src/shared/Sequences.ts";
-import { asRoles, fixtures, refusedAs, rpc, sql, suite, withoutCalendar, zz } from "./support.ts";
+import {
+  asRoles,
+  fixtures,
+  refusedAs,
+  rpc,
+  sql,
+  suite,
+  update,
+  withoutCalendar,
+  zz,
+} from "./support.ts";
 
 /**
  * A closed accounting period's figures never change (docs/finance.md, "A closed period stays as it
@@ -138,16 +148,14 @@ suite("a closed accounting period", (it) => {
   it.within(alone)(
     "is opened again by an Admin alone, the last one first, with a reason kept",
     function* () {
-      const made = yield* close;
-      expect(made).toMatchObject({ current: { periodNo: 4 }, lastClosed: { periodNo: 3 } });
+      expect(yield* close).toMatchObject({ current: { periodNo: 4 }, lastClosed: { periodNo: 3 } });
       const reopen = (periodNo: number) =>
         rpc.reopenAccountingPeriod({ yearNo: YEAR, periodNo, reason: "ZZ late freight bill" });
       for (const role of ["accounts", "manager"] as const) {
         yield* reopen(3).pipe(asRoles([role]), refusedAs("Forbidden"));
       }
       yield* reopen(2).pipe(refusedAs("InvalidState"));
-      const opened = yield* reopen(3);
-      expect(opened).toMatchObject({
+      expect(yield* reopen(3)).toMatchObject({
         current: { periodNo: 3 },
         lastClosed: { periodNo: 2 },
         events: [
@@ -385,7 +393,7 @@ suite("a closed accounting period", (it) => {
         specNo: kit.specNo,
         components: [{ componentSpecNo: part.specNo, qtyPerKit: 1 }],
       });
-      yield* sql`UPDATE spec_versions SET status = 'approved' WHERE id = ${kit.specVersionId}`;
+      yield* update("spec_versions", { id: kit.specVersionId }, { status: "approved" });
       yield* (yield* StockLedger).receive({
         type: "production_receipt",
         partId: yield* fixtures.finishedPart(part.specVersionId, customerCode),

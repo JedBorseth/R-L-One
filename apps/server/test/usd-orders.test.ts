@@ -2,7 +2,7 @@ import { expect } from "@effect/vitest";
 import { specChargeAt } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { StockLedger } from "../src/shared/index.ts";
-import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
 
 /**
  * Customers on US dollars are ordered and invoiced in US dollars (docs/sales.md, "Orders in
@@ -34,7 +34,7 @@ const account = (currency: "CAD" | "USD") =>
   Effect.gen(function* () {
     const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 13 });
     const customerCode = yield* fixtures.customer(zz("C"), { name: "ZZ Dollars", taxCode });
-    yield* sql`UPDATE customers SET currency_code = ${currency} WHERE code = ${customerCode}`;
+    yield* update("customers", { code: customerCode }, { currencyCode: currency });
     const machine = yield* fixtures.machine();
     const a = yield* fixtures.spec(customerCode, { machines: [machine] });
     const b = yield* fixtures.spec(customerCode, { machines: [machine] });
@@ -188,7 +188,7 @@ suite("orders in US dollars", (it) => {
       lines: [{ specNo: a.specNo, quantity: 500, dueOn: DUE }],
     });
     // The account moves to Canadian dollars: the US$ order stays in US dollars.
-    yield* sql`UPDATE customers SET currency_code = 'CAD' WHERE code = ${customerCode}`;
+    yield* update("customers", { code: customerCode }, { currencyCode: "CAD" });
     const cad = yield* rpc.enterSalesOrder({
       customerCode,
       lines: [{ specNo: b.specNo, quantity: 500, dueOn: DUE }],
@@ -268,8 +268,7 @@ suite("orders in US dollars", (it) => {
       });
       expect(order.lines.map((l) => l.palletPrice)).toEqual([14.4, 12, null]);
       // The item keeps its own price.
-      const again = yield* rpc.previewOrderLine(ask);
-      expect(again.palletPriceCad).toBe(18);
+      expect((yield* rpc.previewOrderLine(ask)).palletPriceCad).toBe(18);
 
       // Changed on the saved order, as typed: nothing is converted, and the invoice bills it.
       const first = order.lines[0]!;
@@ -375,7 +374,7 @@ suite("orders in US dollars", (it) => {
       expect(yield* offered(saved.orderNo)).toEqual([[264, 240]]);
 
       // The account moves to Canadian dollars: they are as the item keeps them.
-      yield* sql`UPDATE customers SET currency_code = 'CAD' WHERE code = ${usd.customerCode}`;
+      yield* update("customers", { code: usd.customerCode }, { currencyCode: "CAD" });
       expect(yield* offered()).toEqual([[330, 300]]);
     },
   );

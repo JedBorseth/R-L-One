@@ -2,7 +2,19 @@ import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { asRoles, day, decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import {
+  asRoles,
+  day,
+  decodeIds,
+  fixtures,
+  insert,
+  refusedAs,
+  rpc,
+  sql,
+  suite,
+  update,
+  zz,
+} from "./support.ts";
 
 /**
  * Outwork (go-live questionnaire P9): a route step, or a whole order line, done by a supplier
@@ -28,10 +40,7 @@ const newJob = (options: { job?: boolean } = {}) =>
     const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
     const operatorCode = yield* fixtures.referenceCode("operator", "ZZOP1");
     const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code, customer_po)
-      VALUES (${orderNo}, ${customerCode}, 'PO-ZZ1')
-    `;
+    yield* insert("sales_orders", { orderNo, customerCode, customerPo: "PO-ZZ1" });
     const [line] = yield* sql`
       INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
                                      price_unit_code, cost_price, due_on)
@@ -76,7 +85,7 @@ const newJob = (options: { job?: boolean } = {}) =>
 suite("outwork", (it) => {
   it("an edited outwork line still covers its step, and is costed in local currency", function* () {
     const t = yield* newJob();
-    yield* sql`UPDATE suppliers SET currency_code = 'USD' WHERE code = ${t.supplierCode}`;
+    yield* update("suppliers", { code: t.supplierCode }, { currencyCode: "USD" });
     const step = yield* t.opId(t.m1);
     const po = yield* rpc.raiseOutworkOrder({
       operationId: step,
@@ -131,8 +140,7 @@ suite("outwork", (it) => {
     expect(po.lines.map((l) => l.worksOrderNo)).toEqual([t.woNo, null]);
     // It is none of the job's board, on its sheet or in what it waits for.
     const sheet = yield* rpc.getJobSheet({ woNo: t.woNo });
-    expect(sheet.boardOrders).toEqual([]);
-    expect(sheet.supplierOrders).toEqual([]);
+    expect(sheet).toMatchObject({ boardOrders: [], supplierOrders: [] });
     expect(yield* rpc.listOutwork({ woNo: t.woNo })).toEqual([]);
     expect((yield* t.job).costs).toMatchObject({ outwork: 0 });
 
@@ -324,8 +332,7 @@ suite("outwork", (it) => {
     });
     expect(poLine.description).toMatch(/^Print/i);
     // Supplier pallet labels name the PO.
-    const sheet = yield* rpc.getJobSheet({ woNo: t.woNo });
-    expect(sheet.supplierOrders).toEqual([
+    expect((yield* rpc.getJobSheet({ woNo: t.woNo })).supplierOrders).toEqual([
       expect.objectContaining({
         poNo: po.poNo,
         kind: "outwork",
@@ -399,8 +406,7 @@ suite("outwork", (it) => {
 
     // Back in two deliveries; the second brings 10 damaged sheets.
     yield* rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: poLine.id, quantity: 200 }] });
-    const partBack = yield* t.job;
-    expect(partBack.operations[0]).toMatchObject({ bookedQty: 400, completedAt: null });
+    expect((yield* t.job).operations[0]).toMatchObject({ bookedQty: 400, completedAt: null });
     expect((yield* rpc.listOutwork({ woNo: t.woNo }))[0]!.status).toBe("part_back");
     yield* rpc.receiveGoods({
       poNo: po.poNo,
@@ -412,8 +418,7 @@ suite("outwork", (it) => {
     // Not the last step, so the job goes on, carrying what the outwork cost.
     expect(back.status).toBe("in_progress");
     expect(back.nextMachineCode).toBe(t.m2);
-    expect(back.costs).toMatchObject({ material: 0, labour: 0, outwork: 100 });
-    expect(back.bookings).toEqual([]);
+    expect(back).toMatchObject({ costs: { material: 0, labour: 0, outwork: 100 }, bookings: [] });
     expect(yield* rpc.listOutwork({ woNo: t.woNo, openOnly: true })).toEqual([]);
 
     const hidden = yield* rpc.getWorksOrder({ woNo: t.woNo }).pipe(asRoles(["production"]));
@@ -521,9 +526,7 @@ suite("outwork", (it) => {
       WHERE part_id = ${t.partId}
     `.pipe(Effect.flatMap(decodePallets));
     expect(pallets).toEqual([{ quantity: 1000, woNo: t.woNo }]);
-    const done = yield* t.job;
-    expect(done.status).toBe("complete");
-    expect(done.costs?.outwork).toBe(900);
+    expect(yield* t.job).toMatchObject({ status: "complete", costs: { outwork: 900 } });
     expect(yield* t.lineStatus).toBe("open");
   });
 
@@ -557,10 +560,7 @@ suite("outwork", (it) => {
 
   it("carries an outside step from the item, and suggests days around it", function* () {
     const t = yield* newJob({ job: false });
-    yield* sql`
-      UPDATE spec_route_ops SET outside_process_code = 'PRINT'
-      WHERE machine_code = ${t.m1}
-    `;
+    yield* update("spec_route_ops", { machineCode: t.m1 }, { outsideProcessCode: "PRINT" });
     const job = yield* rpc.createStockWorksOrder({
       partId: t.partId,
       quantity: 1000,
@@ -570,7 +570,7 @@ suite("outwork", (it) => {
     // The machine step is planned as the job is made; the outside one never is.
     expect(job.operations[0]!.plannedOn).toBeNull();
     expect(job.operations[1]!.plannedOn).not.toBeNull();
-    yield* sql`UPDATE job_operations SET planned_on = NULL WHERE wo_no = ${job.woNo}`;
+    yield* update("job_operations", { woNo: job.woNo }, { plannedOn: null });
     const po = yield* rpc.raiseOutworkOrder({
       operationId: job.operations[0]!.id,
       supplierCode: t.supplierCode,
@@ -589,7 +589,7 @@ suite("outwork", (it) => {
   it("orders outside work at what the item's quote priced it at, with its shipping", function* () {
     const t = yield* newJob();
     const step = yield* t.opId(t.m1);
-    yield* sql`UPDATE job_operations SET outside_process_code = 'PRINT' WHERE id = ${step}`;
+    yield* update("job_operations", { id: step }, { outsideProcessCode: "PRINT" });
     const work = [
       {
         process: "PRINT",
@@ -674,7 +674,7 @@ suite("outwork", (it) => {
 
   it("books hand work by crew, costs it at the standard rate and reports it so", function* () {
     const t = yield* newJob();
-    yield* sql`UPDATE machines SET capabilities = '{assembler}' WHERE code = ${t.m2}`;
+    yield* update("machines", { code: t.m2 }, { capabilities: "{assembler}" });
     const hand = yield* t.opId(t.m2);
     const machine = yield* t.opId(t.m1);
     const { operatorCode } = t;

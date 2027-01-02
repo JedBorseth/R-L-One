@@ -2,7 +2,7 @@ import { expect } from "@effect/vitest";
 import type { IsoDate, ScheduleRow } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { asRoles, decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { asRoles, decodeIds, fixtures, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
 
 /** A day far from any real one, a Wednesday so the plant works it, and the day after. */
 const testWednesday = (): IsoDate => {
@@ -253,9 +253,8 @@ suite("transport planning RPCs", (it) => {
       const ours = new Set<number>([trip.tripNo, other.tripNo, later.tripNo]);
       const all = yield* rpc.listTrips(range);
       expect(new Set(all.map((t) => t.tripNo).filter((no) => ours.has(no)))).toEqual(ours);
-      const outstanding = yield* rpc.listTrips({ ...range, status: "outstanding" });
       expect(
-        outstanding
+        (yield* rpc.listTrips({ ...range, status: "outstanding" }))
           .map((t) => t.tripNo)
           .filter((no) => ours.has(no))
           .sort(),
@@ -280,7 +279,7 @@ suite("transport planning RPCs", (it) => {
       // Boxes of 293 x 736 sixteenths (5.8498 ft2) on board of 200 lb per 1,000 ft2, 10 to a
       // pallet of 20 kg (44.09 lb).
       const sheet = yield* fixtures.boardPart();
-      yield* sql`UPDATE materials SET lbs_per_msf = 200 WHERE id = ${sheet.materialId}`;
+      yield* update("materials", { id: sheet.materialId }, { lbsPerMsf: 200 });
       const pallet = yield* fixtures.referenceCode("pallet_type", zz("P"), { weightKg: 20 });
       yield* sql`
         UPDATE spec_versions SET stock_board_part_id = ${sheet.partId}, pallet_type_code = ${pallet}
@@ -294,8 +293,7 @@ suite("transport planning RPCs", (it) => {
         orderNo: planned.orderNo,
         includeWithoutStock: true,
       });
-      expect(ready!.unitWeightLb).toBeCloseTo(1.17, 3);
-      expect(ready!.piecesPerPallet).toBe(10);
+      expect(ready).toMatchObject({ unitWeightLb: expect.closeTo(1.17, 3), piecesPerPallet: 10 });
 
       const trip = yield* rpc.createTrip({ tripDate: date, truckCode: lorry.code });
       yield* rpc.planOrderLines({
@@ -314,12 +312,12 @@ suite("transport planning RPCs", (it) => {
 
       // A BOL with no gross weight is weighed from its lines; one with a weight keeps it.
       const despatchNo = yield* shipLine(c, shipped.lineId, date, 30);
-      yield* sql`UPDATE despatch_notes SET gross_weight = NULL WHERE despatch_no = ${despatchNo}`;
+      yield* update("despatch_notes", { despatchNo }, { grossWeight: null });
       const withStop = yield* rpc.setTripStops({ tripNo: trip.tripNo, stops: [{ despatchNo }] });
       // 30 boxes (35.1 lb) on the 3 pallets they were taken from (132.3 lb).
       expect(withStop.stops[0]).toMatchObject({ weightLb: 167, weightEstimated: true });
       expect(withStop.weightLb).toBe(725);
-      yield* sql`UPDATE despatch_notes SET gross_weight = 150 WHERE despatch_no = ${despatchNo}`;
+      yield* update("despatch_notes", { despatchNo }, { grossWeight: 150 });
       const weighed = yield* rpc.getTrip({ tripNo: trip.tripNo });
       expect(weighed.stops[0]).toMatchObject({ weightLb: 150, weightEstimated: false });
     },
@@ -509,9 +507,8 @@ suite("transport planning RPCs", (it) => {
       VALUES (${line.lineId}, 1, ${plusDays(date, 1)}::date, 100)
     `;
     expect(yield* mine).toEqual([100]);
-    const days = yield* rpc.deliveryScheduleByDay({ from: date });
     expect(
-      days
+      (yield* rpc.deliveryScheduleByDay({ from: date }))
         .flatMap((d) => d.rows)
         .filter((r) => r.customerCode === c.customerCode)
         .map((r) => r.quantity),
@@ -571,8 +568,7 @@ suite("transport planning RPCs", (it) => {
       expect(days).toHaveLength(11);
       expect([days[0]!.overdue, ids(days[0]!.rows)]).toEqual([true, [later.lineId]]);
       expect([days[1]!.date, ids(days[1]!.rows)]).toEqual([date, [first.lineId]]);
-      yield* sql`UPDATE sales_order_lines SET due_on = ${plusDays(date, 2)}::date
-                   WHERE id = ${later.lineId}`;
+      yield* update("sales_order_lines", { id: later.lineId }, { dueOn: plusDays(date, 2) });
       // Asking for later days only doesn't hand it stock an earlier order needs.
       expect(yield* read(plusDays(date, 2))).toEqual([last]);
     },

@@ -1,7 +1,7 @@
 import { expect } from "@effect/vitest";
 import { businessDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
 
 /**
  * What a week of buying does to a PO line's money: goods billed before they come, sent back and
@@ -191,8 +191,7 @@ suite("a week of buying", (it) => {
       creditDate: TODAY,
       lines: [{ description: "ZZ never sent", value: 20, followUpId: waiting!.id }],
     });
-    const settled = yield* rpc.billedNotReceived({ supplierCode: po.supplierCode });
-    expect(settled.lineCount).toBe(0);
+    expect((yield* rpc.billedNotReceived({ supplierCode: po.supplierCode })).lineCount).toBe(0);
     const kept = yield* rpc
       .removePurchaseInvoiceLine({ id: invoice.lines[0]!.id })
       .pipe(Effect.flip);
@@ -273,9 +272,8 @@ suite("a week of buying", (it) => {
     expect(saved).toMatchObject({ supplierOrderNo: supplierNo });
     expect(saved.printedAt).not.toBeNull();
     for (const search of [supplierNo.toLowerCase(), "38.25 x 49", "38.25x49"]) {
-      const found = yield* rpc.pagePurchaseOrders({ supplierCode, search });
       expect(
-        found.rows.map((p) => p.poNo),
+        (yield* rpc.pagePurchaseOrders({ supplierCode, search })).rows.map((p) => p.poNo),
         search,
       ).toEqual([po.poNo]);
     }
@@ -288,13 +286,10 @@ suite("a week of buying", (it) => {
     const customer = yield* fixtures.customer();
     // The sheet the item's blank is ordered as: a custom one, bought for its job.
     const board = yield* fixtures.boardPart(zz("G"), 293, 736);
-    yield* sql`UPDATE parts SET is_stock_board = false WHERE id = ${board.partId}`;
+    yield* update("parts", { id: board.partId }, { isStockBoard: false });
     const supplierMaterialId = yield* fixtures.supplies(supplierCode, board.materialId);
     const { specVersionId } = yield* fixtures.spec(customer);
-    yield* sql`
-      UPDATE spec_versions SET supplier_material_id = ${supplierMaterialId}
-      WHERE id = ${specVersionId}
-    `;
+    yield* update("spec_versions", { id: specVersionId }, { supplierMaterialId });
     const partId = yield* fixtures.finishedPart(specVersionId, customer);
     const [job] = yield* sql<{ woNo: number }>`
       INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
@@ -308,9 +303,9 @@ suite("a week of buying", (it) => {
     expect(yield* line()).toMatchObject({ required: 1000, available: -1000 });
     // Kept in stock too, the size is not what the job is short of: its board is bought for it,
     // and Board to order lists it.
-    yield* sql`UPDATE parts SET is_stock_board = true WHERE id = ${board.partId}`;
+    yield* update("parts", { id: board.partId }, { isStockBoard: true });
     expect(yield* line()).toMatchObject({ required: 0, available: 0 });
-    yield* sql`UPDATE parts SET is_stock_board = false WHERE id = ${board.partId}`;
+    yield* update("parts", { id: board.partId }, { isStockBoard: false });
 
     const po = yield* rpc.createPurchaseOrder({
       type: "board",

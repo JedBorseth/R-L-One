@@ -98,8 +98,7 @@ suite("transport setup RPCs", (it) => {
       location: { lat: 49.2, lng: -122.9 },
     });
     expect(site.location).toEqual({ lat: 49.2, lng: -122.9 });
-    const cleared = yield* rpc.updateDeliveryAddress({ id: site.id, location: null });
-    expect(cleared.location).toBeNull();
+    expect((yield* rpc.updateDeliveryAddress({ id: site.id, location: null })).location).toBeNull();
   });
 
   it("leaves the place on the map behind when an address moves", function* () {

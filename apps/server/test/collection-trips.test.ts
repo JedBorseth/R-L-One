@@ -1,7 +1,17 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { asRoles, fixtures, refusedAs, rpc, sql, suite, takeNumbers, zz } from "./support.ts";
+import {
+  asRoles,
+  fixtures,
+  refusedAs,
+  rpc,
+  sql,
+  suite,
+  takeNumbers,
+  update,
+  zz,
+} from "./support.ts";
 
 /**
  * Collection trips (OrderlineBOX PCKm031) and the collection schedule's status and trip
@@ -86,9 +96,7 @@ suite("collection trips", (it) => {
       UPDATE suppliers SET address_lines = ARRAY['7 ZZ Road'], phone = '604-555-0105'
       WHERE code = ${b.supplierCode}
     `;
-    yield* sql`
-      UPDATE trips SET notes = 'ZZ ring 604-555-0106' WHERE trip_no = ${trip.tripNo}
-    `;
+    yield* update("trips", { tripNo: trip.tripNo }, { notes: "ZZ ring 604-555-0106" });
     const seen = yield* rpc.getCollectionTrip({ tripNo: trip.tripNo }).pipe(asRoles(["readonly"]));
     expect(seen.notes).toBe("ZZ ring 604-555-0106");
     expect(seen.collections[0]!.collectFrom).toMatchObject({
@@ -228,8 +236,7 @@ suite("collection trips", (it) => {
 
     // The rest goes on the second trip; the first keeps the line and what it collected.
     yield* rpc.planCollections({ tripNo: second.tripNo, poLineIds: [id] });
-    const rest = yield* rpc.getCollectionTrip({ tripNo: second.tripNo });
-    expect(rest.collections[0]).toMatchObject({
+    expect((yield* rpc.getCollectionTrip({ tripNo: second.tripNo })).collections[0]).toMatchObject({
       tripQty: 4,
       collectedQty: null,
       otherTripNos: [first.tripNo],
@@ -494,8 +501,7 @@ suite("collection trips", (it) => {
       poLineIds: [a.ids[0]!],
     });
 
-    const plan = yield* rpc.planTrips({ date });
-    expect(plan.collecting).toContainEqual({
+    expect((yield* rpc.planTrips({ date })).collecting).toContainEqual({
       truckCode: lorry.code,
       truckName: lorry.name,
       tripNo: trip.tripNo,

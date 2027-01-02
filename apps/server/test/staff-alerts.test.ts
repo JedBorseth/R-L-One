@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import { RpcHandlers } from "../src/handlers.ts";
 import { sentPushes } from "../src/notifications/PushSender.ts";
 import { StaffAlerts } from "../src/notifications/StaffAlerts.ts";
-import { as, layer, refusedAs, rpc, sql, staffNamed, testLayer, zz } from "./support.ts";
+import { as, insert, layer, refusedAs, rpc, sql, staffNamed, testLayer, zz } from "./support.ts";
 
 /** Every notification of `userId`, read or not. */
 const told = (userId: string) =>
@@ -27,7 +27,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, StaffAlerts.layer)), {
     const pending = yield* staffNamed("ZZ Pending", []);
     const outsider = yield* staffNamed("ZZ Outside", ["designer"]);
     const both = yield* staffNamed("ZZ Both", ["designer", "shopfloor"]);
-    yield* sql`INSERT INTO staff_disabled (user_id) VALUES (${leaver.id})`;
+    yield* insert("staff_disabled", { userId: leaver.id });
 
     const message = `ZZ ${"closed on Friday ".repeat(20)}\nZZ end`;
     const first = yield* rpc.sendStaffAlert({ message, from: "system" }).pipe(as(admin));
@@ -85,7 +85,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, StaffAlerts.layer)), {
     const outsider = yield* staffNamed("ZZ Outside", ["designer"]);
     const leaver = yield* staffNamed("ZZ Leaver", ["shopfloor"]);
     const pending = yield* staffNamed("ZZ Pending", []);
-    yield* sql`INSERT INTO staff_disabled (user_id) VALUES (${leaver.id})`;
+    yield* insert("staff_disabled", { userId: leaver.id });
 
     // People alone: those two, and not whoever sent it.
     const picked = yield* rpc

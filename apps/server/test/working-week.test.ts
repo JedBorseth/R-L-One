@@ -4,7 +4,17 @@ import * as Effect from "effect/Effect";
 import { describe, it as vit } from "vitest";
 import { addDays, type CalendarView, isoWeekday } from "../src/production/Calendar.ts";
 import { suggestJob } from "../src/production/PlanSuggestions.ts";
-import { day, fixtures, refusedAs, rolledBack, rpc, sql, suite } from "./support.ts";
+import {
+  day,
+  fixtures,
+  insert,
+  refusedAs,
+  rolledBack,
+  rpc,
+  sql,
+  suite,
+  update,
+} from "./support.ts";
 
 /** The owner's week: Monday catch-up 8 h, Tuesday to Friday 9.5 h, weekends closed. */
 const ownersWeek: CalendarView = {
@@ -143,7 +153,7 @@ const stockJob = (machines: ReadonlyArray<string>, dueOn: string) =>
 /** Takes a job's steps back to the drawer, as a job made before auto-planning would be. */
 const unplan = (woNo: number) =>
   Effect.gen(function* () {
-    yield* sql`UPDATE job_operations SET planned_on = NULL WHERE wo_no = ${woNo}`;
+    yield* update("job_operations", { woNo }, { plannedOn: null });
   });
 
 suite("working week and suggestions", (it) => {
@@ -234,11 +244,9 @@ suite("working week and suggestions", (it) => {
     // while this one runs: the rest runs in a transaction that is always rolled back.
     yield* rolledBack(
       Effect.gen(function* () {
-        const settings = yield* rpc.updatePlanningSettings({ bufferDays: 1 });
-        expect(settings.bufferDays).toBe(1);
+        expect((yield* rpc.updatePlanningSettings({ bufferDays: 1 })).bufferDays).toBe(1);
 
-        expect(job.sheetWidth16ths).toBe(293);
-        expect(job.sheetLength16ths).toBe(736);
+        expect(job).toMatchObject({ sheetWidth16ths: 293, sheetLength16ths: 736 });
         const unplanned = (yield* rpc.unplannedOperations()).filter((o) => o.woNo === job.woNo);
         expect(unplanned.map((o) => [o.sheetWidth16ths, o.sheetLength16ths])).toEqual([
           [293, 736],
@@ -253,8 +261,7 @@ suite("working week and suggestions", (it) => {
           ],
         );
         expect(suggested[0]).toMatchObject({ machineHours: 1.5, days: 1, finishesAfterDue: false });
-        const all = yield* rpc.planSuggestions({});
-        expect(all.filter((s) => s.woNo === job.woNo)).toHaveLength(2);
+        expect((yield* rpc.planSuggestions({})).filter((s) => s.woNo === job.woNo)).toHaveLength(2);
 
         // A bigger buffer moves the suggestion earlier.
         yield* rpc.updatePlanningSettings({ bufferDays: 2 });
@@ -328,8 +335,7 @@ suite("working week and suggestions", (it) => {
     yield* fixtures.machine();
     expect(yield* proposed("2040-04-04", 0)).toBe("2040-04-05");
     // The plant's own row says otherwise.
-    yield* sql`INSERT INTO calendar_days (machine_code, day, hours)
-                     VALUES (NULL, '2040-04-04', 8)`;
+    yield* insert("calendar_days", { machineCode: null, day: "2040-04-04", hours: 8 });
     expect(yield* proposed("2040-04-04", 0)).toBe("2040-04-04");
   });
 
@@ -359,8 +365,7 @@ suite("working week and suggestions", (it) => {
     expect(planned >= today && planned <= addDays(today, 7)).toBe(true);
     yield* unplan(job.woNo);
     const [only] = yield* rpc.planSuggestions({ woNo: job.woNo });
-    expect(only!.late).toBe(true);
-    expect(only!.finishesAfterDue).toBe(true);
+    expect(only).toMatchObject({ late: true, finishesAfterDue: true });
     expect(only!.latestStart < today).toBe(true);
     expect(only!.suggestedOn >= today).toBe(true);
     expect(only!.suggestedOn <= addDays(today, 7)).toBe(true);

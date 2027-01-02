@@ -2,7 +2,18 @@ import { expect } from "@effect/vitest";
 import { businessDate, type CustomerCode, type IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { asRoles, fixtures, inSnapshot, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import {
+  asRoles,
+  fixtures,
+  inSnapshot,
+  insert,
+  refusedAs,
+  rpc,
+  sql,
+  suite,
+  update,
+  zz,
+} from "./support.ts";
 
 /**
  * What accounts are asked to act on before and after goods ship: orders paid for first
@@ -26,9 +37,7 @@ const customerWithStock = Effect.gen(function* () {
   });
   const order = Effect.gen(function* () {
     const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customerCode})
-    `;
+    yield* insert("sales_orders", { orderNo, customerCode });
     const [line] = yield* sql<{ id: number }>`
       INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
                                      pallet_price, due_on)
@@ -175,7 +184,7 @@ suite("orders paid for before they ship", (it) => {
       dueOn: "2034-03-01" as IsoDate,
     });
     const woNo = line.worksOrderNo!;
-    yield* sql`UPDATE job_operations SET planned_on = NULL WHERE wo_no = ${woNo}`;
+    yield* update("job_operations", { woNo }, { plannedOn: null });
     const planned = rpc
       .unplannedOperations()
       .pipe(Effect.map((ops) => ops.find((op) => op.woNo === woNo)?.customerOnStop));

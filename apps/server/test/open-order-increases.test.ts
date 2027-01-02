@@ -2,7 +2,7 @@ import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { StockLedger } from "../src/shared/index.ts";
-import { day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { day, fixtures, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
 
 /**
  * Customer price increases by ship date (docs/departures.md, "Price increases apply by ship
@@ -21,7 +21,7 @@ const account = (currency = "CAD") =>
   Effect.gen(function* () {
     const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
     const customerCode = yield* fixtures.customer(zz("C"), { name: "ZZ Ship date", taxCode });
-    yield* sql`UPDATE customers SET currency_code = ${currency} WHERE code = ${customerCode}`;
+    yield* update("customers", { code: customerCode }, { currencyCode: currency });
     return { customerCode, spec: yield* fixtures.spec(customerCode) };
   }).pipe(Effect.orDie);
 

@@ -4,7 +4,19 @@ import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { addDays } from "../src/production/Calendar.ts";
-import { as, asRoles, firstId, fixtures, rpc, sql, suite, testUser, zz } from "./support.ts";
+import {
+  as,
+  asRoles,
+  firstId,
+  fixtures,
+  insert,
+  rpc,
+  sql,
+  suite,
+  testUser,
+  update,
+  zz,
+} from "./support.ts";
 
 /**
  * The brief reads the whole company, and other tests share the database. So each test asks for
@@ -42,19 +54,17 @@ const job = (options: {
     const board = yield* fixtures.boardPart();
     const supplierCode = yield* fixtures.supplier();
     if (options.board === "stock") {
-      yield* sql`UPDATE spec_versions SET stock_board_part_id = ${board.partId}
-                 WHERE id = ${specVersionId}`;
+      yield* update("spec_versions", { id: specVersionId }, { stockBoardPartId: board.partId });
     } else if (options.board === "mill") {
       const id = yield* fixtures.supplies(supplierCode, board.materialId);
-      yield* sql`UPDATE spec_versions SET supplier_material_id = ${id} WHERE id = ${specVersionId}`;
+      yield* update("spec_versions", { id: specVersionId }, { supplierMaterialId: id });
     }
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
     let orderNo: number | null = null;
     let lineId: number | null = null;
     if (!options.forStock) {
       orderNo = number();
-      yield* sql`INSERT INTO sales_orders (order_no, customer_code, customer_po)
-                 VALUES (${orderNo}, ${customerCode}, 'ZZ-PO-1')`;
+      yield* insert("sales_orders", { orderNo, customerCode, customerPo: "ZZ-PO-1" });
       lineId = yield* firstId(sql`
         INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
         VALUES (${orderNo}, 1, ${partId}, 'sales_and_works', 1000, 2, ${options.due}) RETURNING id
@@ -115,10 +125,7 @@ const purchase = (options: {
   }).pipe(Effect.orDie);
 
 const pallet = (partId: number, quantity: number, woNo: number | null = null) =>
-  SqlClient.SqlClient.use((sql) =>
-    firstId(sql`INSERT INTO pallets (part_id, quantity, works_order_no)
-                VALUES (${partId}, ${quantity}, ${woNo}) RETURNING id`),
-  );
+  SqlClient.SqlClient.use((sql) => insert("pallets", { partId, quantity, worksOrderNo: woNo }));
 
 const brief = (asOf: IsoDate) =>
   RpcTest.makeClient(BriefRpcs).pipe(Effect.flatMap((client) => client.operationsBrief({ asOf })));
@@ -131,13 +138,11 @@ suite("operations brief", (it) => {
     // Over the weekend and the plant's Monday, a catch-up day, which is no normal day.
     expect(yield* next(friday)).toEqual([friday, addDays(FUTURE, 8)]);
     // Nor is a day the plant is shut.
-    yield* sql`INSERT INTO calendar_days (machine_code, day, hours)
-                   VALUES (NULL, ${addDays(FUTURE, 8)}, 0)`;
+    yield* insert("calendar_days", { machineCode: null, day: addDays(FUTURE, 8), hours: 0 });
     expect(yield* next(friday)).toEqual([friday, addDays(FUTURE, 9)]);
     // One machine working that day does not open the plant.
     const machine = yield* fixtures.machine();
-    yield* sql`INSERT INTO calendar_days (machine_code, day, hours)
-                   VALUES (${machine}, ${addDays(FUTURE, 8)}, 8)`;
+    yield* insert("calendar_days", { machineCode: machine, day: addDays(FUTURE, 8), hours: 8 });
     expect((yield* next(friday))[1]).toBe(addDays(FUTURE, 9));
   });
 
@@ -331,12 +336,11 @@ suite("operations brief", (it) => {
       const press = yield* fixtures.machine();
       const carried = yield* fixtures.machine();
       const other = yield* fixtures.machine();
-      yield* sql`UPDATE machines SET planning_resource_code = ${press} WHERE code = ${carried}`;
+      yield* update("machines", { code: carried }, { planningResourceCode: press });
       // Eight hours a day for the press and the other machine, whatever the plant works.
       for (const code of [press, other]) {
         for (let day = 1; day <= 5; day++) {
-          yield* sql`INSERT INTO working_week_days (machine_code, weekday, hours)
-                       VALUES (${code}, ${day}, 8)`;
+          yield* insert("working_week_days", { machineCode: code, weekday: day, hours: 8 });
         }
       }
       const due = addDays(FUTURE, 60);
@@ -478,11 +482,9 @@ suite("operations brief", (it) => {
 
   it.rolledBack("lists deliveries short of stock or on no trip", function* () {
     const truck = zz("V");
-    yield* sql`INSERT INTO trucks (code, name, floor_spots, max_weight_lb)
-                   VALUES (${truck}, 'ZZ Truck', 24, 10000)`;
+    yield* insert("trucks", { code: truck, name: "ZZ Truck", floorSpots: 24, maxWeightLb: 10000 });
     const tripNo = number();
-    yield* sql`INSERT INTO trips (trip_no, trip_date, truck_code)
-                   VALUES (${tripNo}, ${FUTURE}, ${truck})`;
+    yield* insert("trips", { tripNo, tripDate: FUTURE, truckCode: truck });
     const delivery = (options: {
       readonly due: IsoDate;
       readonly stock?: number;
@@ -494,12 +496,10 @@ suite("operations brief", (it) => {
         const j = yield* job({ due: options.due });
         if (options.stock) yield* pallet(j.partId, options.stock, j.woNo);
         if (options.onTrip) {
-          yield* sql`INSERT INTO trip_order_lines (trip_no, sales_order_line_id, seq)
-                         VALUES (${tripNo}, ${j.lineId}, 1)`;
+          yield* insert("trip_order_lines", { tripNo, salesOrderLineId: j.lineId, seq: 1 });
         }
         if (options.method) {
-          yield* sql`UPDATE customers SET delivery_method = ${options.method}
-                         WHERE code = ${j.customerCode}`;
+          yield* update("customers", { code: j.customerCode }, { deliveryMethod: options.method });
         }
         if (options.supplierShips) {
           yield* sql`
@@ -529,9 +529,9 @@ suite("operations brief", (it) => {
     yield* delivery({ due: day(8) });
     yield* delivery({ due: day(-1) });
     const shipped = yield* delivery({ due: day(2) });
-    yield* sql`UPDATE sales_order_lines SET despatched_qty = 1000 WHERE id = ${shipped.lineId}`;
+    yield* update("sales_order_lines", { id: shipped.lineId }, { despatchedQty: 1000 });
     const closed = yield* delivery({ due: day(2) });
-    yield* sql`UPDATE sales_order_lines SET status = 'cancelled' WHERE id = ${closed.lineId}`;
+    yield* update("sales_order_lines", { id: closed.lineId }, { status: "cancelled" });
 
     const atRisk = (yield* brief(FUTURE)).deliveriesAtRisk!;
     expect(atRisk.count).toBe(6);

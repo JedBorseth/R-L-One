@@ -2,7 +2,7 @@ import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { Sequences } from "../src/shared/index.ts";
-import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { fixtures, insert, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** What a cancelled BOL, or board issued and returned, must not go on standing in the way of. */
 
@@ -10,7 +10,7 @@ import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 const order = (customerCode: string, partId: number, quantity: number) =>
   Effect.gen(function* () {
     const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customerCode})`;
+    yield* insert("sales_orders", { orderNo, customerCode });
     const [line] = yield* sql<{ id: number }>`
       INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
       VALUES (${orderNo}, 1, ${partId}, 'sales_only', ${quantity}, 2.5, '2034-05-01')

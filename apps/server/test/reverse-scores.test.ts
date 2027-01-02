@@ -50,8 +50,7 @@ suite("reverse scores", (it) => {
     const customerCode = yield* fixtures.customer();
     const spec = yield* fixtures.spec(customerCode, { status: "pending" });
 
-    const before = yield* rpc.getSpec({ specNo: spec.specNo });
-    expect(before.crossReverseScores).toEqual([]);
+    expect((yield* rpc.getSpec({ specNo: spec.specNo })).crossReverseScores).toEqual([]);
 
     const saved = yield* rpc.updateSpecVersion({
       specNo: spec.specNo,

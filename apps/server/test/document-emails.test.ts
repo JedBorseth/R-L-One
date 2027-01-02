@@ -17,6 +17,7 @@ import {
   asRoles,
   decodeIds,
   fixtures,
+  insert,
   layer,
   orderEntry,
   refusedAs,
@@ -24,6 +25,7 @@ import {
   sql,
   testLayer,
   testUser,
+  update,
   zz,
 } from "./support.ts";
 
@@ -170,7 +172,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
         yield* rpc.issueInvoices({ invoiceNos: [invoiceNo] });
         expect(yield* refused(true), "no signed BOL to go with it").toBe("InvalidState");
 
-        yield* sql`UPDATE customers SET signed_bol_required = true WHERE code = ${customerCode}`;
+        yield* update("customers", { code: customerCode }, { signedBolRequired: true });
         expect(yield* refused(false), "the customer wants the signed BOL").toBe("InvalidState");
         yield* rpc.uploadProofOfDelivery({
           despatchNo,
@@ -537,10 +539,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
         `.pipe(Effect.flatMap(decodeIds));
         const { id } = increase!;
         for (const code of [customerCode, other]) {
-          yield* sql`
-            INSERT INTO price_increase_customers (increase_id, customer_code, pct)
-            VALUES (${id}, ${code}, 5)
-          `;
+          yield* insert("price_increase_customers", { increaseId: id, customerCode: code, pct: 5 });
         }
         const sent = capturing();
         const email = (code: CustomerCode) =>
@@ -557,7 +556,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
             Effect.map((e) => e._tag),
           );
         expect(yield* refused(customerCode), "a draft").toBe("InvalidState");
-        yield* sql`UPDATE price_increases SET status = 'applied' WHERE id = ${id}`;
+        yield* update("price_increases", { id }, { status: "applied" });
         expect(yield* refused(uncovered), "not in the increase").toBe("InvalidState");
         expect(sent).toEqual([]);
 

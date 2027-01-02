@@ -34,13 +34,11 @@ suite("saves sent again", (it) => {
     const key = newKey();
     const add = rpc.createContact({ customerCode: code, surname: "ZZ Once" });
     const first = yield* add.pipe(under(key));
-    const again = yield* add.pipe(under(key));
-    expect(again).toEqual(first);
+    expect(yield* add.pipe(under(key))).toEqual(first);
     expect(yield* contacts(code)).toBe(1);
 
     // Pressed again on purpose, it goes under a new key.
-    const second = yield* add.pipe(under(newKey()));
-    expect(second.id).not.toBe(first.id);
+    expect((yield* add.pipe(under(newKey()))).id).not.toBe(first.id);
     expect(yield* contacts(code)).toBe(2);
   });
 

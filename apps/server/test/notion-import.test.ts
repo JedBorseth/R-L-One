@@ -29,7 +29,7 @@ import {
   startsTheOther,
   takePostcode,
 } from "../src/notion-import/mapping.ts";
-import { fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
+import { fixtures, insert, layer, rpc, sql, testLayer, zz } from "./support.ts";
 
 // ---- reading a row -----------------------------------------------------------------------
 
@@ -119,8 +119,7 @@ describe("Notion rows", () => {
       { on: "2026-05-20", text: "sent samples\ntwo styles\n  RSC\n2026-02-30 - not a real date" },
       { on: "2026-06-01", text: "" },
     ]);
-    expect(page.actions).toEqual(["call back"]);
-    expect(page.unreadable).toBe(1);
+    expect(page).toMatchObject({ actions: ["call back"], unreadable: 1 });
   });
 });
 
@@ -196,9 +195,7 @@ const countOf = (query: Effect.Effect<ReadonlyArray<unknown>, unknown, SqlClient
 const makeRep = Effect.gen(function* () {
   const code = zz("R");
   const surname = `Zq${zz().slice(2, 8).toLowerCase()}`;
-  yield* sql`
-    INSERT INTO reference_codes (kind, code, description) VALUES ('rep', ${code}, ${`Samuel ${surname}`})
-  `;
+  yield* insert("reference_codes", { kind: "rep", code, description: `Samuel ${surname}` });
   return { code, notionName: `Sam ${surname}` };
 });
 
@@ -294,11 +291,10 @@ layer(testLayer(Layer.mergeAll(CustomerHandlers, NotionImport.layer)), { timeout
         repCode: rep.code,
         accountType: "customer",
         pipelineStage: null,
-      });
-      expect(matched.notes).toBe(
-        "Made in RL One\n\nFrom the Notion CRM:\nBackground:\nBuys mailers\nAlso looked after by: Kit Zz\n" +
+        notes:
+          "Made in RL One\n\nFrom the Notion CRM:\nBackground:\nBuys mailers\nAlso looked after by: Kit Zz\n" +
           `Email in Notion: notion@m${tag}.test`,
-      );
+      });
       const people = yield* rpc.listContacts({ customerCode: existing as never });
       expect(people.map((c) => `${c.forename} ${c.surname}`).sort()).toEqual([
         "Lee Roe",
@@ -332,8 +328,7 @@ layer(testLayer(Layer.mergeAll(CustomerHandlers, NotionImport.layer)), { timeout
       const [first, second] = report.placements.filter((p) => p.notionName === name);
       expect(second!.code).toBe(first!.code);
       expect(report.counts["reps changed to Notion's account holder"]).toBeUndefined();
-      const account = yield* rpc.getCustomer({ code: first!.code as never });
-      expect(account.repCode).toBe(recent.code);
+      expect((yield* rpc.getCustomer({ code: first!.code as never })).repCode).toBe(recent.code);
     });
 
     it("a dry run reports and leaves nothing behind", function* () {

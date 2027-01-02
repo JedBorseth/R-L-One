@@ -21,6 +21,7 @@ import {
   rpc,
   sql,
   suite,
+  update,
   zz,
 } from "./support.ts";
 
@@ -242,9 +243,7 @@ suite("morning numbers RPC", (it) => {
       lines: [{ invoiceLineId: issued.lines[0]!.id, quantity: 2 }],
     });
     yield* rpc.issueInvoices({ invoiceNos: [credit.invoiceNo] });
-    yield* sql`
-      UPDATE invoices SET invoice_date = ${march(4)}::date WHERE invoice_no = ${credit.invoiceNo}
-    `;
+    yield* update("invoices", { invoiceNo: credit.invoiceNo }, { invoiceDate: march(4) });
 
     // Bookings: the first step finished on Tuesday (standard 0.5 h setup + 1000 at 1000 an
     // hour against 2 h booked), the second still running (0.5 h + 400 made, against 0.5 h);
@@ -305,12 +304,11 @@ suite("morning numbers RPC", (it) => {
     expect(of(l11)).toEqual([["not_shipped", null, 90, 2]]);
     expect(of(l6).length).toBe(2);
     expect(of(l8)).toEqual([]);
-    const nobody = yield* fixtures.customer();
     expect(
       yield* rpc.onTimeDeliveries({
         from: day(mon),
         to: day(asOf),
-        customerCode: nobody,
+        customerCode: yield* fixtures.customer(),
       }),
     ).toEqual([]);
     expect(numbers.downtime).toEqual({
@@ -347,8 +345,7 @@ suite("morning numbers RPC", (it) => {
 
     // A planner sees hours but no sales figures; a reader with no despatch view no on-time.
     const planner = yield* rpc.morningNumbers({ asOf: day(asOf) }).pipe(asRoles(["production"]));
-    expect(planner.quotesWon).toBeNull();
-    expect(planner.revenuePerLabourHour).toBeNull();
+    expect(planner).toMatchObject({ quotesWon: null, revenuePerLabourHour: null });
     expect(planner.onTime).not.toBeNull();
     expect(planner.efficiency).toEqual(numbers.efficiency);
     const floor = yield* rpc.morningNumbers({ asOf: day(asOf) }).pipe(asRoles(["shopfloor"]));
@@ -363,7 +360,7 @@ suite("morning numbers RPC", (it) => {
       carriedOver: 2,
       rate: null,
     });
-    yield* sql`UPDATE sales_order_lines SET status = 'complete' WHERE part_id = ${partId}`;
+    yield* update("sales_order_lines", { partId }, { status: "complete" });
     // Nothing at all in another far-off week: no rates, no shares.
     const empty = yield* rpc.morningNumbers({ asOf: day(`${Number(y) + 1}-03-12`) });
     expect(empty.onTime?.week).toMatchObject({ delivered: 0, rate: null });
@@ -390,10 +387,7 @@ suite("morning numbers RPC", (it) => {
         Effect.gen(function* () {
           const lineId = yield* orderLine(customerCode, partId, dueOn);
           const despatchNo = yield* despatch(customerCode, partId, mon, [{ lineId }]);
-          yield* sql`
-            UPDATE despatch_notes SET delivery_method = ${method}
-            WHERE despatch_no = ${despatchNo}
-          `;
+          yield* update("despatch_notes", { despatchNo }, { deliveryMethod: method });
           yield* sql`UPDATE sales_order_lines SET despatched_qty = quantity WHERE id = ${lineId}`;
           return { lineId, despatchNo };
         }).pipe(Effect.orDie);
@@ -485,10 +479,7 @@ suite("morning numbers RPC", (it) => {
       Effect.gen(function* () {
         const lineId = yield* orderLine(customerCode, partId, dueOn);
         const despatchNo = yield* despatch(customerCode, partId, shipsOn, [{ lineId }]);
-        yield* sql`
-          UPDATE despatch_notes SET delivery_method = ${method}
-          WHERE despatch_no = ${despatchNo}
-        `;
+        yield* update("despatch_notes", { despatchNo }, { deliveryMethod: method });
         yield* sql`UPDATE sales_order_lines SET despatched_qty = quantity WHERE id = ${lineId}`;
         return lineId;
       }).pipe(Effect.orDie);
@@ -586,9 +577,7 @@ suite("morning numbers RPC", (it) => {
     // Once January has a delivery of its own there is a figure, and they count against it.
     const lineId = yield* orderLine(customerCode, partId, first);
     const despatchNo = yield* despatch(customerCode, partId, first, [{ lineId }]);
-    yield* sql`
-      UPDATE despatch_notes SET delivery_method = 'carrier' WHERE despatch_no = ${despatchNo}
-    `;
+    yield* update("despatch_notes", { despatchNo }, { deliveryMethod: "carrier" });
     yield* sql`UPDATE sales_order_lines SET despatched_qty = quantity WHERE id = ${lineId}`;
     expect(yield* january).toEqual({
       onTime: 1,
@@ -616,8 +605,7 @@ suite("morning numbers RPC", (it) => {
       });
       expect(saved.revenuePerLabourHourTarget).toBe(175);
       // Saving without the field keeps it.
-      const kept = yield* rpc.updateCompanySettings(fields);
-      expect(kept.revenuePerLabourHourTarget).toBe(175);
+      expect((yield* rpc.updateCompanySettings(fields)).revenuePerLabourHourTarget).toBe(175);
       const numbers = yield* rpc.morningNumbers({ asOf: day("2399-03-12") });
       expect(numbers.revenuePerLabourHour?.target).toBe(175);
       const hidden = yield* rpc.getCompanySettings().pipe(asRoles(["production"]));

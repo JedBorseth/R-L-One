@@ -224,8 +224,7 @@ suite("moved dates, rush and new jobs", (it) => {
         as(user),
         Effect.map((page) => page.notifications.filter((n) => n.kind === "newJob")),
       );
-    const told = yield* newJobs(planner);
-    expect(told.find((n) => n.recordKey === String(woNo))).toMatchObject({
+    expect((yield* newJobs(planner)).find((n) => n.recordKey === String(woNo))).toMatchObject({
       recordKind: "job",
       recordKey: String(woNo),
       path: `/production/${woNo}`,

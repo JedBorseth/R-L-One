@@ -1,7 +1,7 @@
 import { expect } from "@effect/vitest";
 import type { CustomerCode, StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { as, fixtures, refusedAs, rpc, sql, staffNamed, suite, zz } from "./support.ts";
+import { as, fixtures, refusedAs, rpc, sql, staffNamed, suite, update, zz } from "./support.ts";
 
 /**
  * Asking a colleague for a step only their role may do (docs/notifications.md). Each test rolls
@@ -86,7 +86,7 @@ suite("asking a colleague", (it) => {
     expect(yield* t.bell(t.accounts)).toEqual([
       "ZZ Desk asked you to change its credit or terms: ZZ limit of 5,000",
     ]);
-    yield* sql`UPDATE customers SET credit_limit = 5000 WHERE code = ${t.customerCode}`;
+    yield* update("customers", { code: t.customerCode }, { creditLimit: 5000 });
     expect(yield* rpc.getStaffAsk(about).pipe(as(t.desk))).toBeNull();
     expect(yield* t.asked(t.accounts)).not.toContain(t.customerCode);
   });

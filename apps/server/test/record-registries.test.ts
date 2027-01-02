@@ -9,7 +9,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { findRecords } from "../src/shared/recordNames.ts";
-import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { asRoles, fixtures, insert, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * The records that got files, comments and history after orders and jobs did: supplier invoices,
@@ -28,10 +28,9 @@ const records = Effect.gen(function* () {
     899_000_001, 899_000_002, 899_000_003, 899_000_004, 899_000_005,
   ];
   const id = (rows: ReadonlyArray<{ readonly id: number }>) => String(rows[0]!.id);
-  yield* sql`INSERT INTO purchase_orders (po_no, type, category, supplier_code)
-             VALUES (${poNo}, 'sundry', 'sundries', ${supplierCode})`;
-  yield* sql`INSERT INTO purchase_order_lines (po_no, line_no, quantity) VALUES (${poNo}, 1, 50)`;
-  yield* sql`INSERT INTO goods_receipts (grn_no, po_no) VALUES (${grnNo}, ${poNo})`;
+  yield* insert("purchase_orders", { poNo, type: "sundry", category: "sundries", supplierCode });
+  yield* insert("purchase_order_lines", { poNo, lineNo: 1, quantity: 50 });
+  yield* insert("goods_receipts", { grnNo, poNo });
   const grnLine = yield* sql<{ id: number }>`
     INSERT INTO goods_receipt_lines (grn_no, po_line_id, quantity)
     SELECT ${grnNo}, id, 50 FROM purchase_order_lines WHERE po_no = ${poNo} RETURNING id`;
@@ -41,14 +40,12 @@ const records = Effect.gen(function* () {
   const invoice = yield* sql<{ id: number }>`
     INSERT INTO purchase_invoices (supplier_code, invoice_no, invoice_date, currency_code)
     VALUES (${supplierCode}, 'ZZ-77', current_date, 'CAD') RETURNING id`;
-  yield* sql`INSERT INTO despatch_notes (despatch_no, customer_code)
-             VALUES (${despatchNo}, ${customerCode})`;
+  yield* insert("despatch_notes", { despatchNo, customerCode });
   const customerReturn = yield* sql<{ id: number }>`
     INSERT INTO customer_returns (despatch_no, customer_code, reason)
     VALUES (${despatchNo}, ${customerCode}, 'damaged') RETURNING id`;
   const truck = zz("").slice(0, 6);
-  yield* sql`INSERT INTO trucks (code, name, floor_spots, max_weight_lb)
-             VALUES (${truck}, 'ZZ truck', 26, 40000)`;
+  yield* insert("trucks", { code: truck, name: "ZZ truck", floorSpots: 26, maxWeightLb: 40000 });
   yield* sql`INSERT INTO trips (trip_no, trip_date, truck_code, kind) VALUES
              (${deliveryNo}, '2031-03-04', ${truck}, 'delivery'),
              (${collectionNo}, '2031-03-04', ${truck}, 'collection')`;
@@ -138,9 +135,10 @@ suite("records with shared panels", (it) => {
         documents: 1,
         comments: 1,
       });
-      const history = yield* rpc.listRecordHistory({ kind, key });
       expect(
-        history.entries.some((e) => e.action === "insert" && e.recordId === key),
+        (yield* rpc.listRecordHistory({ kind, key })).entries.some(
+          (e) => e.action === "insert" && e.recordId === key,
+        ),
         kind,
       ).toBe(true);
       expect((yield* findRecords(sql, kind, [key])).get(key)).toMatchObject({ label, path });

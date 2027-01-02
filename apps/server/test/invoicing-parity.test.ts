@@ -2,7 +2,7 @@ import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { decodeIds, fixtures, insert, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
 
 /** A customer on a 13% tax code, with an email for invoices. */
 const customer = () =>
@@ -22,7 +22,7 @@ const order = (customerCode: string) =>
     const { specVersionId } = yield* fixtures.spec(customerCode);
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
     const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customerCode})`;
+    yield* insert("sales_orders", { orderNo, customerCode });
     const [line] = yield* sql`
       INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
       VALUES (${orderNo}, 1, ${partId}, 'sales_only', 400, 2.5, '2026-12-01')
@@ -52,13 +52,10 @@ suite("invoicing parity", (it) => {
     expect(none).toMatchObject({ price: null, priceSource: null, costPrice: 1.3 });
 
     // The customer's price list from 600 up.
-    const [price] = yield* sql`
-      INSERT INTO customer_prices (customer_code, part_id) VALUES (${customerCode}, ${partId})
-      RETURNING id
-    `.pipe(Effect.flatMap(decodeIds));
+    const priceId = yield* insert("customer_prices", { customerCode, partId });
     yield* sql`
       INSERT INTO customer_price_bands (customer_price_id, from_qty, price_each)
-      VALUES (${price!.id}, 600, 1.75)
+      VALUES (${priceId}, 600, 1.75)
     `;
     const atBand = yield* rpc.manualInvoiceLineDefaults({ customerCode, partId, quantity: 700 });
     expect(atBand).toMatchObject({ price: 1.75, priceSource: "band" });
@@ -133,7 +130,7 @@ suite("invoicing parity", (it) => {
   it("needs a cost price for a part that has none", function* () {
     const { customerCode } = yield* customer();
     const board = yield* fixtures.boardPart();
-    yield* sql`UPDATE parts SET sheet_cost = 0 WHERE id = ${board.partId}`;
+    yield* update("parts", { id: board.partId }, { sheetCost: 0 });
     const defaults = yield* rpc.manualInvoiceLineDefaults({
       customerCode,
       partId: board.partId,
@@ -177,8 +174,7 @@ suite("invoicing parity", (it) => {
     });
     expect(despatch).toMatchObject({ grossWeight: 820.5, netWeight: 760, volume: 96.25 });
 
-    const invoice = yield* rpc.getInvoice({ invoiceNo: despatch.invoiceNo! });
-    expect(invoice).toMatchObject({
+    expect(yield* rpc.getInvoice({ invoiceNo: despatch.invoiceNo! })).toMatchObject({
       haulier: "ZZ Haulage",
       despatchedOn: "2026-12-03",
       grossWeight: 820.5,
@@ -231,8 +227,7 @@ suite("invoicing parity", (it) => {
         { salesOrderLineId: second.lineId, quantity: 400 },
       ],
     });
-    const both = yield* rpc.getInvoice({ invoiceNo: despatch.invoiceNo! });
-    expect(both.salesOrderNo).toBeNull();
+    expect((yield* rpc.getInvoice({ invoiceNo: despatch.invoiceNo! })).salesOrderNo).toBeNull();
     // Linked to the first order on its header only, with no order lines.
     const manual = yield* rpc.createManualInvoice({
       customerCode,

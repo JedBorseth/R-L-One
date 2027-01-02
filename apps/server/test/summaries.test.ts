@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import { addDays } from "../src/production/Calendar.ts";
 import { Sequences } from "../src/shared/index.ts";
 import { monthOf, weekStart } from "../src/summaries/SummaryRepo.ts";
-import { asRoles, day, fixtures, rpc, sql, suite, zz } from "./support.ts";
+import { asRoles, day, fixtures, insert, rpc, sql, suite, update, zz } from "./support.ts";
 
 const usedYears = new Set<number>();
 /** A random year no other test in this file has: two that drew the same one saw each other's orders. */
@@ -29,10 +29,7 @@ const order = (
 ) =>
   Effect.gen(function* () {
     const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code, order_date, status)
-      VALUES (${orderNo}, ${customerCode}, ${orderDate}::date, ${status})
-    `;
+    yield* insert("sales_orders", { orderNo, customerCode, orderDate, status });
     for (const [i, line] of lines.entries()) {
       yield* sql`
         INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
@@ -107,8 +104,7 @@ suite("summary RPCs", (it) => {
     ]);
     // Other tests open and close orders meanwhile, so only this test's own count.
     expect(blind.open.count).toBeGreaterThanOrEqual(3);
-    expect(blind.open.outstandingValue).toBe(0);
-    expect(blind.overdueLines.value).toBe(0);
+    expect(blind).toMatchObject({ open: { outstandingValue: 0 }, overdueLines: { value: 0 } });
     expect(blind.late.oldest.every((o) => o.outstandingValue === 0)).toBe(true);
     expect(summary.late.count).toBeGreaterThanOrEqual(1);
     expect(summary.late.oldest.length).toBeLessThanOrEqual(5);
@@ -175,10 +171,7 @@ suite("summary RPCs", (it) => {
     const sequences = yield* Sequences;
     for (const dueOn of [`${y}-03-01`, String(addDays(asOf, 2))]) {
       const woNo = yield* sequences.next("job");
-      yield* sql`
-        INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-        VALUES (${woNo}, ${partId}, 100, ${dueOn}::date)
-      `;
+      yield* insert("works_orders", { woNo, partId, quantity: 100, dueOn });
     }
 
     const summary = yield* rpc.dashboardSummary({ asOf });
@@ -282,10 +275,10 @@ suite("summary RPCs", (it) => {
 
     // Closed, so later runs don't find them late.
     for (const { orderNo } of [onTime, missed]) {
-      yield* sql`UPDATE sales_order_lines SET status = 'complete' WHERE order_no = ${orderNo}`;
-      yield* sql`UPDATE sales_orders SET status = 'complete' WHERE order_no = ${orderNo}`;
+      yield* update("sales_order_lines", { orderNo }, { status: "complete" });
+      yield* update("sales_orders", { orderNo }, { status: "complete" });
     }
-    yield* sql`UPDATE works_orders SET status = 'complete' WHERE wo_no = ${woNo}`;
+    yield* update("works_orders", { woNo }, { status: "complete" });
   });
 
   it("sums invoiced and credited goods by month, the queues and the top customers", function* () {
@@ -318,7 +311,7 @@ suite("summary RPCs", (it) => {
       lines: [{ invoiceLineId: early.lines[0]!.id, quantity: 2 }],
     });
     yield* rpc.issueInvoices({ invoiceNos: [credit.invoiceNo] });
-    yield* sql`UPDATE invoices SET invoice_date = ${`${y}-03-04`}::date WHERE invoice_no = ${credit.invoiceNo}`;
+    yield* update("invoices", { invoiceNo: credit.invoiceNo }, { invoiceDate: `${y}-03-04` });
 
     const summary = yield* rpc.invoiceSummary({
       asOf: day(`${y}-03-10`),

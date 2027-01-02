@@ -13,6 +13,7 @@ import {
   sql,
   staffNamed,
   suite,
+  update,
   zz,
 } from "./support.ts";
 
@@ -103,8 +104,7 @@ suite("office follow-ups", (it) => {
     expect(po.lines[0]).toMatchObject({ receivedQty: 100, status: "complete" });
 
     // Nothing arrived here, and there is no rest to ask for.
-    const pallets = yield* sql`SELECT id FROM pallets WHERE part_id = ${line.partId}`;
-    expect(pallets).toEqual([]);
+    expect(yield* sql`SELECT id FROM pallets WHERE part_id = ${line.partId}`).toEqual([]);
     const followUps = yield* sql`
       SELECT id FROM purchase_follow_ups WHERE po_line_id = ${poLineId}
     `;
@@ -238,8 +238,7 @@ suite("office follow-ups", (it) => {
     expect(booked).toMatchObject({ etaOn: eta, etaSet: true, dueOn: addDays(today, -7) });
 
     const { token } = yield* rpc.createStatusLink({ orderNo: line.orderNo });
-    const view = yield* rpc.getOrderStatus({ token });
-    expect(view.orders[0]!.lines[0]!.eta).toBe(eta);
+    expect((yield* rpc.getOrderStatus({ token })).orders[0]!.lines[0]!.eta).toBe(eta);
     const { notifications } = yield* rpc.listNotifications({}).pipe(as(watcher));
     expect(notifications.map((n) => n.excerpt)).toEqual([
       expect.stringContaining(`Goods on PO ${poNo} are now expected after the order is due`),
@@ -273,9 +272,7 @@ suite("office follow-ups", (it) => {
       VALUES (${line.customerCode}, 'ZZ', 'Buyer', '604 555 0100', 'zz-buyer@example.com')
       RETURNING id
     `;
-    yield* sql`
-      UPDATE sales_orders SET contact_id = ${contact!.id} WHERE order_no = ${line.orderNo}
-    `;
+    yield* update("sales_orders", { orderNo: line.orderNo }, { contactId: contact!.id });
     yield* rpc.amendOrderLine({
       lineId: line.lineId,
       dueOn: day("2001-02-09"),
@@ -316,9 +313,10 @@ suite("office follow-ups", (it) => {
     yield* rpc.setLateOrderStep({ salesOrderLineId: line.lineId, nextStep: "", owner: null });
     expect(yield* find).toMatchObject({ nextStep: "", owner: null, ownerName: null });
     // The order's History keeps the step after it is taken off.
-    const history = yield* rpc.listRecordHistory({ kind: "salesOrder", key: String(line.orderNo) });
     expect(
-      history.entries.filter((e) => e.table === "late_order_steps").map((e) => e.action),
+      (yield* rpc.listRecordHistory({ kind: "salesOrder", key: String(line.orderNo) })).entries
+        .filter((e) => e.table === "late_order_steps")
+        .map((e) => e.action),
     ).toEqual(["delete", "insert"]);
     yield* rpc
       .setLateOrderStep({ salesOrderLineId: 2_000_000_000, nextStep: "ZZ", owner: null })
@@ -334,9 +332,7 @@ suite("office follow-ups", (it) => {
       freightBillTo: "ZZ Third Party, acct 1",
       freightClass: "55",
     });
-    yield* sql`
-      UPDATE delivery_addresses SET freight_bill_to = 'ZZ Site payer' WHERE id = ${line.addressId}
-    `;
+    yield* update("delivery_addresses", { id: line.addressId }, { freightBillTo: "ZZ Site payer" });
     const ship = (given: object) =>
       rpc.createDespatch({
         customerCode: line.customerCode as never,
@@ -444,7 +440,7 @@ suite("office follow-ups", (it) => {
     const line = yield* orderLine("2033-04-01");
     // Somebody's order: nobody's would tell the whole order desk, other tests' people too.
     const seller = yield* staffNamed("ZZ Seller", ["sales"]);
-    yield* sql`UPDATE sales_orders SET created_by = ${seller.id} WHERE order_no = ${line.orderNo}`;
+    yield* update("sales_orders", { orderNo: line.orderNo }, { createdBy: seller.id });
     yield* stocked(line.partId);
     const customerCode = line.customerCode as never;
     const { despatchNo } = yield* rpc.createDespatch({
@@ -512,9 +508,7 @@ suite("office follow-ups", (it) => {
     const customerCode = line.customerCode as never;
     // The customer asks for one, the ship-to for the other: both hold.
     yield* rpc.updateCustomer({ code: customerCode, notifyBeforeShipping: true });
-    yield* sql`
-      UPDATE delivery_addresses SET invoice_before_shipping = true WHERE id = ${line.addressId}
-    `;
+    yield* update("delivery_addresses", { id: line.addressId }, { invoiceBeforeShipping: true });
     const [ready] = yield* rpc.listDespatchableLines({ customerCode });
     expect(ready).toMatchObject({ notifyBeforeShipping: true, invoiceBeforeShipping: true });
 
@@ -559,8 +553,7 @@ suite("office follow-ups", (it) => {
 
     // Whoever may not see contacts gets it without the number, on the BOL and the trip.
     const floor = asRoles(["shopfloor"]);
-    const seen = yield* rpc.getDespatch({ despatchNo }).pipe(floor);
-    expect(seen.driverNote).not.toContain("555");
+    expect((yield* rpc.getDespatch({ despatchNo }).pipe(floor)).driverNote).not.toContain("555");
     const truck = yield* rpc.saveTruck({
       code: zz("T"),
       name: "ZZ Truck",
@@ -606,13 +599,11 @@ suite("office follow-ups", (it) => {
     expect(recounted.lines[0]).toMatchObject({ palletCount: 5, palletGroups: [] });
 
     // With nothing typed, the stock pallets say it, unless the count says otherwise.
-    const derived = yield* ship(35);
-    expect(derived.lines[0]!.palletGroups).toEqual([
+    expect((yield* ship(35)).lines[0]!.palletGroups).toEqual([
       { pallets: 1, quantity: 20 },
       { pallets: 1, quantity: 15 },
     ]);
-    const lump = yield* ship(20, {}, { palletCount: 3 });
-    expect(lump.lines[0]!.palletGroups).toEqual([]);
+    expect((yield* ship(20, {}, { palletCount: 3 })).lines[0]!.palletGroups).toEqual([]);
   });
 
   it.rolledBack(
@@ -639,9 +630,7 @@ suite("office follow-ups", (it) => {
       expect(home.weightPerPallet).toBeNull();
       expect(home.lines[0]!.originMarks).toEqual([]);
 
-      yield* sql`
-        UPDATE delivery_addresses SET region = 'NY', country = 'US' WHERE id = ${line.addressId}
-      `;
+      yield* update("delivery_addresses", { id: line.addressId }, { region: "NY", country: "US" });
       const abroad = yield* invoiced;
       expect(abroad.weightPerPallet).toBe(250.5);
       expect(abroad.lines[0]!.originMarks).toEqual([
