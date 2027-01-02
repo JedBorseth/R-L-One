@@ -1,4 +1,4 @@
-import { numOr } from "../common.ts";
+import { num, numOr } from "../common.ts";
 
 /** Small helpers the quote types in this folder share. */
 
@@ -40,6 +40,10 @@ export const r3 = (v: number) => Math.round(v * 1000) / 1000;
 /** Whole pieces along a span. */
 export const fit = (span: number, piece: number) =>
   piece > 0 && span > 0 ? Math.max(0, Math.floor(span / piece + 1e-9)) : 0;
+
+/** The quantity columns as typed: whole, above 0, each once, smallest first. */
+export const wholeQuantities = (values: ReadonlyArray<number>) =>
+  [...new Set(values.map((v) => Math.round(num(v))).filter((v) => v > 0))].sort((a, b) => a - b);
 
 /** A gross profit % as a fraction, 95% at most. */
 export const gpFraction = (pct: number) => Math.min(0.95, Math.max(0, pct / 100));

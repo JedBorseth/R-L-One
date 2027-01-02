@@ -21,6 +21,7 @@ import {
   specDieSize,
 } from "./boxes/die-sheet.ts";
 import { boxesRatesOf } from "./boxes.ts";
+import { wholeQuantities } from "./shared.ts";
 
 /**
  * A laminated product cut several out of one laminated sheet (docs/quoting.md, "Die cutting a
@@ -131,9 +132,7 @@ export const calcOnDieSheet = <I extends BaseInputs>(
   ctx: QuotingContext,
 ): CalcResult => {
   const on = type.onSheet(inputs, lay.sheetW, lay.sheetL);
-  const qtys = [
-    ...new Set(inputs.columns.values.map((v) => Math.round(num(v))).filter((v) => v > 0)),
-  ].sort((a, b) => a - b);
+  const qtys = wholeQuantities(inputs.columns.values);
   // A sheet count two quantities share can be at another gross profit for each.
   const runs = qtys.map((qty) => {
     const sheets = sheetsFor(qty, lay);

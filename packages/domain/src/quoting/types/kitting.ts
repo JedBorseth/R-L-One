@@ -24,6 +24,7 @@ import type {
   SpecDraft,
   SpecRouteDraft,
 } from "../types.ts";
+import { div, gpFraction, isRecord, recordOf, wholeQuantities } from "./shared.ts";
 
 /**
  * Kitted (rl-erp `legacy/js/templates/laminate.js`, type 'kitting', CONTRACT-10 round 19), and
@@ -40,7 +41,7 @@ import type {
  * The selling price per kit is rounded like every quote's unit price (3 dp).
  */
 
-export type KittingBasis = "perHr" | "minPer" | "hours";
+type KittingBasis = "perHr" | "minPer" | "hours";
 
 export interface KittingLine {
   /** Stable id: the bottom-table row is `l_<id>`. */
@@ -130,7 +131,7 @@ export const KITTING_BASES: ReadonlyArray<{
 ];
 
 /** The next free id with a prefix ("k1", "k2" ...), deterministic. */
-export const nextKittingId = (prefix: string, taken: ReadonlyArray<{ readonly id: string }>) => {
+const nextKittingId = (prefix: string, taken: ReadonlyArray<{ readonly id: string }>) => {
   const used = new Set(taken.map((x) => x.id));
   let i = taken.length + 1;
   while (used.has(`${prefix}${i}`)) i += 1;
@@ -214,25 +215,20 @@ const atOrBelow = <T>(
 /** The part costs a kit's quantities can't be trusted at, for the warnings. */
 const costDoubts = (parts: ReadonlyArray<KittingPart>, quantities: ReadonlyArray<number>) =>
   parts.flatMap((p) => {
-    const least = Math.min(...p.costs.map((c) => c.qty));
-    if (p.costAt === undefined && p.cost !== null) {
-      return quantities.length > 1 && p.cost > 0
-        ? [
-            `${partName(p)}: the $${unitText(p.cost)} typed is used at every quantity${
-              p.costs.length > 1
-                ? `, where its own costing is ${quantities
-                    .map((q) => {
-                      const own = kittingPartCost({ ...p, cost: null }, q);
-                      return `$${unitText(own ?? 0)} at ${intText(q)}`;
-                    })
-                    .join(", ")}. Clear it to use those`
-                : ""
-            }.`,
-          ]
-        : [];
+    if (p.costAt !== undefined) return [];
+    if (p.cost !== null) {
+      if (quantities.length < 2 || !(p.cost > 0)) return [];
+      const own = quantities.map(
+        (q) => `$${unitText(kittingPartCost({ ...p, cost: null }, q) ?? 0)} at ${intText(q)}`,
+      );
+      const instead = `, where its own costing is ${own.join(", ")}. Clear it to use those`;
+      return [
+        `${partName(p)}: the $${unitText(p.cost)} typed is used at every quantity${p.costs.length > 1 ? instead : ""}.`,
+      ];
     }
-    const short = p.costAt === undefined ? quantities.filter((q) => q * p.per < least) : [];
     // A bought-in part's one cost is at 1, so nothing is under it.
+    const least = Math.min(...p.costs.map((c) => c.qty));
+    const short = quantities.filter((q) => q * p.per < least);
     return p.costs.length > 0 && short.length > 0
       ? [
           `${partName(p)} is costed from ${intText(least)} up, so ${short.map(intText).join(", ")} kits take that cost, which is too low for a smaller run.`,
@@ -241,8 +237,6 @@ const costDoubts = (parts: ReadonlyArray<KittingPart>, quantities: ReadonlyArray
   });
 
 const unitText = (v: number) => roundUnitPrice(v).toFixed(3);
-
-const div = (a: number, b: number) => (b && Number.isFinite(b) ? a / b : 0);
 
 /** One labour line for q kits: cost, person-hours and elapsed hours. */
 export const kittingLineCost = (l: KittingLine, q: number) => {
@@ -257,30 +251,58 @@ export const kittingLineCost = (l: KittingLine, q: number) => {
 };
 
 const money = (v: number) => `$${v.toFixed(2)}`;
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown, d = "") =>
   typeof v === "string" ? v : typeof v === "number" ? String(v) : d;
 
-/** Quantities: whole, positive, unique, ascending (as rl-erp). */
-const quantities = (I: KittingInputs) =>
-  [...new Set(I.columns.values.map((x) => Math.round(num(x))).filter((x) => x > 0))].sort(
-    (a, b) => a - b,
-  );
+/** One row of the kit's cost: a part, a labour line or another cost. */
+interface KitRow {
+  readonly key: string;
+  readonly label: string;
+  readonly section: string;
+  /** What it costs for `q` kits, by the kit and in all. */
+  readonly at: (q: number) => { readonly perKit: number; readonly all: number };
+}
 
-const marginFraction = (I: KittingInputs, colKey: string) =>
-  Math.min(0.95, Math.max(0, breakGp(I.gpByCol, colKey, I.marginPct) / 100));
+const kitRows = (I: KittingInputs, parts: ReadonlyArray<KittingPart>): ReadonlyArray<KitRow> => [
+  ...parts.map((p) => ({
+    key: `p_${p.id}`,
+    label: `${partName(p)} × ${p.per}`,
+    section: "What goes in the kit",
+    at: (q: number) => {
+      const perKit = (kittingPartCost(p, q) ?? 0) * p.per;
+      return { perKit, all: perKit * q };
+    },
+  })),
+  ...I.lines.map((l) => ({
+    key: `l_${l.id}`,
+    label: `${l.task || "Labour"} (${l.people} × ${money(l.rate)}/hr)`,
+    section: "Labour",
+    at: (q: number) => {
+      const { cost } = kittingLineCost(l, q);
+      return { perKit: cost / q, all: cost };
+    },
+  })),
+  ...I.costs.map((c) => ({
+    key: `x_${c.id}`,
+    label: `${c.desc || "Other cost"}${c.per === "job" ? " (per job)" : ""}`,
+    section: "Other costs",
+    at: (q: number) => {
+      const all = c.per === "job" ? c.amount : c.amount * q;
+      return { perKit: all / q, all };
+    },
+  })),
+];
 
-const calc = (I: KittingInputs, _ctx: QuotingContext): CalcResult => {
-  const warnings: Array<string> = [];
+const calc = (I: KittingInputs): CalcResult => {
+  const quantities = wholeQuantities(I.columns.values);
   const parts = (I.parts ?? []).filter(isPickedPart);
+  const warnings: Array<string> = [];
   if (I.parts !== undefined && parts.length === 0) {
     warnings.push(
       "Nothing is in the kit yet, so the price is the labour alone. Add the items and bought-in parts, unless the customer supplies them all.",
     );
   }
-  const noCost = parts.filter((p) => kittingPartCost(p, 1) === null).map(partName);
-  warnings.push(...costDoubts(parts, quantities(I)));
+  warnings.push(...costDoubts(parts, quantities));
   if (!I.lines.length && !I.costs.length && !I.priceExtras?.length && !I.rateExtras?.length)
     warnings.push("Add a labour line to price the kitting.");
   for (const l of I.lines) {
@@ -288,37 +310,15 @@ const calc = (I: KittingInputs, _ctx: QuotingContext): CalcResult => {
       warnings.push(`${l.task || "A labour line"}: enter kits per hour.`);
     }
   }
-  const columns: Array<CalcColumn> = quantities(I).map((q) => {
-    const values: Record<string, number | string | null> = {};
-    let cost = 0;
-    let hrs = 0;
-    for (const p of parts) {
-      const each = (kittingPartCost(p, q) ?? 0) * Math.max(0, p.per);
-      values[`p_${p.id}`] = each;
-      cost += each * q;
-    }
-    for (const l of I.lines) {
-      const r = kittingLineCost(l, q);
-      values[`l_${l.id}`] = div(r.cost, q);
-      cost += r.cost;
-      hrs += r.ph;
-    }
-    for (const c of I.costs) {
-      const v = c.per === "job" ? c.amount : c.amount * q;
-      values[`x_${c.id}`] = div(v, q);
-      cost += v;
-    }
-    const pc = div(cost, q);
-    const m = marginFraction(I, `q${q}`);
-    const price = roundUnitPrice(q > 0 ? pc / (1 - m) : 0);
+  const noCost = parts.filter((p) => kittingPartCost(p, 1) === null).map(partName);
+  const kit = kitRows(I, parts);
+  const columns = quantities.map((q): CalcColumn => {
+    const costs = kit.map((row) => ({ key: row.key, ...row.at(q) }));
+    const pc = costs.reduce((a, c) => a + c.all, 0) / q;
+    const labourHrs = I.lines.reduce((a, l) => a + kittingLineCost(l, q).ph, 0);
+    const margin = gpFraction(breakGp(I.gpByCol, `q${q}`, I.marginPct));
+    const price = roundUnitPrice(pc / (1 - margin));
     const total = r2(price * q);
-    Object.assign(values, {
-      costShown: pc,
-      marginShown: m * 100,
-      sell: price,
-      orderTotal: total,
-      labourHrs: hrs,
-    });
     return {
       key: `q${q}`,
       label: columnLabel("qty", q),
@@ -329,36 +329,27 @@ const calc = (I: KittingInputs, _ctx: QuotingContext): CalcResult => {
       pricePerPc: price,
       total,
       marginPct: marginOf(price, pc),
-      gpPct: m * 100,
-      labourHrs: hrs,
-      values,
+      gpPct: margin * 100,
+      labourHrs,
+      values: {
+        ...Object.fromEntries(costs.map((c) => [c.key, c.perKit])),
+        costShown: pc,
+        marginShown: margin * 100,
+        sell: price,
+        orderTotal: total,
+        labourHrs,
+      },
       orderSheets: [],
       ...(noCost.length > 0 ? { unpriced: `no cost for ${noCost.join(", ")}` } : {}),
     };
   });
-  const rows: Array<CalcRow> = [
-    ...parts.map(
-      (p, i): CalcRow => ({
-        key: `p_${p.id}`,
-        label: `${partName(p)} × ${num(p.per)}`,
+  const rows: ReadonlyArray<CalcRow> = [
+    ...kit.map(
+      ({ key, label, section }, i): CalcRow => ({
+        key,
+        label,
         fmt: "money4",
-        ...(i === 0 ? { section: "What goes in the kit" } : {}),
-      }),
-    ),
-    ...I.lines.map(
-      (l, i): CalcRow => ({
-        key: `l_${l.id}`,
-        label: `${l.task || "Labour"} (${num(l.people)} × ${money(l.rate)}/hr)`,
-        fmt: "money4",
-        ...(i === 0 ? { section: "Labour" } : {}),
-      }),
-    ),
-    ...I.costs.map(
-      (c, i): CalcRow => ({
-        key: `x_${c.id}`,
-        label: `${c.desc || "Other cost"}${c.per === "job" ? " (per job)" : ""}`,
-        fmt: "money4",
-        ...(i === 0 ? { section: "Other costs" } : {}),
+        ...(kit[i - 1]?.section === section ? {} : { section }),
       }),
     ),
     { key: "costShown", label: "Total cost / kit", fmt: "money4", strong: true, section: "Price" },
@@ -367,29 +358,21 @@ const calc = (I: KittingInputs, _ctx: QuotingContext): CalcResult => {
     { key: "orderTotal", label: "Total $", fmt: "money" },
     { key: "labourHrs", label: "Labour hrs", fmt: "num", hint: "Person-hours" },
   ];
+  const paceOf = (l: KittingLine) =>
+    l.basis === "minPer"
+      ? `${l.minPer} min per kit`
+      : l.basis === "hours"
+        ? `${l.hours} h fixed`
+        : `${intText(l.speed)} kits/hr`;
   const summary = [
     ...(I.desc ? [{ label: "Kit", value: I.desc }] : []),
-    ...parts.map((p) => ({ label: `${num(p.per)} per kit`, value: partName(p) })),
+    ...parts.map((p) => ({ label: `${p.per} per kit`, value: partName(p) })),
     ...I.lines.map((l) => ({
       label: l.task || "Labour",
-      value: `${num(l.people)} people × ${money(l.rate)}/hr · ${
-        l.basis === "minPer"
-          ? `${l.minPer} min per kit`
-          : l.basis === "hours"
-            ? `${l.hours} h fixed`
-            : `${intText(l.speed)} kits/hr`
-      }${l.setupMin ? ` · set-up ${l.setupMin} min` : ""}`,
+      value: `${l.people} people × ${money(l.rate)}/hr · ${paceOf(l)}${l.setupMin ? ` · set-up ${l.setupMin} min` : ""}`,
     })),
   ];
-  return {
-    columns,
-    rows,
-    summary,
-    warnings,
-    nearBreaks: [],
-    oneTime: [],
-    alternatives: [],
-  };
+  return { columns, rows, summary, warnings, nearBreaks: [], oneTime: [], alternatives: [] };
 };
 
 const describe = (I: KittingInputs): QuoteDescription => ({
@@ -405,29 +388,26 @@ const describe = (I: KittingInputs): QuoteDescription => ({
         : "Kitting (labour)",
     ...(I.parts ?? [])
       .filter((p) => isPickedPart(p) && p.per > 0)
-      .map((p) => `${num(p.per)} × ${p.name || partName(p)}`),
+      .map((p) => `${p.per} × ${p.name || partName(p)}`),
     ...I.lines.map((l) => l.task).filter(Boolean),
   ],
   boardLabel: null,
 });
 
 const toSpec = (I: KittingInputs, column: CalcColumn, ctx: QuotingContext): SpecDraft => {
-  const R = kittingRates(ctx);
+  const { machineCode } = kittingRates(ctx);
   const q = num(column.qty);
-  const route: Array<SpecRouteDraft> = I.lines.map((l) => {
-    const r = kittingLineCost(l, q);
+  const route = I.lines.map((l): SpecRouteDraft => {
+    const runHours = Math.max(1e-9, kittingLineCost(l, q).elapsed - l.setupMin / 60);
     return {
       machineKey: "assembly",
-      label: `${l.task || "Kitting"} — ${num(l.people)} people`,
+      label: `${l.task || "Kitting"} — ${l.people} people`,
       ...(l.task.trim() ? { words: l.task.trim() } : {}),
       setupMinutes: l.setupMin,
-      runPerHour:
-        l.basis === "perHr"
-          ? l.speed
-          : Math.round(div(q, Math.max(1e-9, r.elapsed - l.setupMin / 60)) * 100) / 100,
+      runPerHour: l.basis === "perHr" ? l.speed : Math.round((q / runHours) * 100) / 100,
       basis: "pieces",
-      operators: Math.max(1, num(l.people)),
-      machineCode: R.machineCode,
+      operators: Math.max(1, l.people),
+      machineCode,
     };
   });
   return {
@@ -451,8 +431,8 @@ const toSpec = (I: KittingInputs, column: CalcColumn, ctx: QuotingContext): Spec
     jobNotes: [
       `Kitting${I.desc ? `: ${I.desc}` : ""}`,
       `${intText(q)} kits`,
-      ...(I.parts ?? []).filter(isPickedPart).map((p) => `· ${num(p.per)} × ${partName(p)}`),
-      ...I.lines.map((l) => `· ${l.task || "Labour"}, ${num(l.people)} people`),
+      ...(I.parts ?? []).filter(isPickedPart).map((p) => `· ${p.per} × ${partName(p)}`),
+      ...I.lines.map((l) => `· ${l.task || "Labour"}, ${l.people} people`),
       ...I.costs.filter((c) => c.desc).map((c) => `· ${c.desc}`),
     ],
     ...outsideWorkPart(I.costs),
@@ -487,78 +467,74 @@ const atTodaysRates = (I: KittingInputs, ctx: QuotingContext): KittingInputs => 
   };
 };
 
+/** A stored list's records; one with no id, or an id an earlier one has, is given the next. */
+const readList = <T>(
+  raw: unknown,
+  prefix: string,
+  read: (o: Readonly<Record<string, unknown>>) => T,
+): ReadonlyArray<T & { readonly id: string }> => {
+  const list: Array<T & { readonly id: string }> = [];
+  for (const o of (Array.isArray(raw) ? raw : []).map(recordOf)) {
+    const id = str(o.id);
+    const taken = id === "" || list.some((x) => x.id === id);
+    list.push({ id: taken ? nextKittingId(prefix, list) : id, ...read(o) });
+  }
+  return list;
+};
+
+const readLine = (o: Readonly<Record<string, unknown>>, rate: number) => ({
+  task: str(o.task),
+  people: num(o.people),
+  rate: numOr(o.rate, rate),
+  ...(typeof o.setupRate === "number" && Number.isFinite(o.setupRate)
+    ? { setupRate: o.setupRate }
+    : {}),
+  basis: KITTING_BASES.find((b) => b.value === o.basis)?.value ?? "perHr",
+  speed: num(o.speed),
+  minPer: num(o.minPer),
+  hours: num(o.hours),
+  setupMin: num(o.setupMin),
+});
+
+/** What one costs at each quantity, whose field is `key`; rows that don't say both are dropped. */
+const readCosts = <K extends string>(raw: unknown, key: K) =>
+  (Array.isArray(raw) ? raw : [])
+    .map(recordOf)
+    .filter((c) => num(c[key]) > 0 && typeof c.cost === "number" && c.cost >= 0)
+    .map((c) => ({ [key]: num(c[key]), cost: c.cost }) as Record<K | "cost", number>);
+
+const readPart = (o: Readonly<Record<string, unknown>>): Omit<KittingPart, "id"> => ({
+  kind: o.kind === "part" || o.kind === "quote" ? o.kind : "item",
+  ...(num(o.quoteNo) > 0 ? { quoteNo: Math.round(num(o.quoteNo)) } : {}),
+  itemNo: str(o.itemNo),
+  partId: Math.max(0, Math.round(num(o.partId))),
+  name: str(o.name),
+  per: Math.max(0, num(o.per)),
+  cost: typeof o.cost === "number" && o.cost >= 0 ? o.cost : null,
+  ...(Array.isArray(o.costAt) ? { costAt: readCosts(o.costAt, "kits") } : {}),
+  costs: readCosts(o.costs, "qty"),
+});
+
+const readCost = (o: Readonly<Record<string, unknown>>): Omit<KittingCost, "id"> => ({
+  desc: str(o.desc),
+  amount: num(o.amount),
+  per: o.per === "job" ? "job" : "kit",
+});
+
 const normalize = (raw: unknown, ctx: QuotingContext): KittingInputs => {
   const d = defaults(ctx);
   if (!isRecord(raw)) return d;
-  const R = kittingRates(ctx);
-  const lines: Array<KittingLine> = [];
-  for (const v of Array.isArray(raw.lines) ? raw.lines : []) {
-    const o = isRecord(v) ? v : {};
-    const id = str(o.id);
-    lines.push({
-      id: id && !lines.some((x) => x.id === id) ? id : nextKittingId("k", lines),
-      task: str(o.task),
-      people: num(o.people),
-      rate: numOr(o.rate, R.ratePerPerson),
-      ...(typeof o.setupRate === "number" && Number.isFinite(o.setupRate)
-        ? { setupRate: o.setupRate }
-        : {}),
-      basis: o.basis === "minPer" || o.basis === "hours" ? o.basis : "perHr",
-      speed: num(o.speed),
-      minPer: num(o.minPer),
-      hours: num(o.hours),
-      setupMin: num(o.setupMin),
-    });
-  }
-  const parts: Array<KittingPart> = [];
-  for (const v of Array.isArray(raw.parts) ? raw.parts : []) {
-    const o = isRecord(v) ? v : {};
-    const id = str(o.id);
-    parts.push({
-      id: id && !parts.some((x) => x.id === id) ? id : nextKittingId("p", parts),
-      kind: o.kind === "part" || o.kind === "quote" ? o.kind : "item",
-      ...(num(o.quoteNo) > 0 ? { quoteNo: Math.round(num(o.quoteNo)) } : {}),
-      itemNo: str(o.itemNo),
-      partId: Math.max(0, Math.round(num(o.partId))),
-      name: str(o.name),
-      per: Math.max(0, num(o.per)),
-      cost: typeof o.cost === "number" && o.cost >= 0 ? o.cost : null,
-      ...(Array.isArray(o.costAt)
-        ? {
-            costAt: o.costAt.flatMap((c) =>
-              isRecord(c) && num(c.kits) > 0 && typeof c.cost === "number" && c.cost >= 0
-                ? [{ kits: num(c.kits), cost: c.cost }]
-                : [],
-            ),
-          }
-        : {}),
-      costs: (Array.isArray(o.costs) ? o.costs : []).flatMap((c) =>
-        isRecord(c) && num(c.qty) > 0 && typeof c.cost === "number" && c.cost >= 0
-          ? [{ qty: num(c.qty), cost: c.cost }]
-          : [],
-      ),
-    });
-  }
-  const costs: Array<KittingCost> = [];
-  for (const v of Array.isArray(raw.costs) ? raw.costs : []) {
-    const o = isRecord(v) ? v : {};
-    const id = str(o.id);
-    costs.push({
-      id: id && !costs.some((x) => x.id === id) ? id : nextKittingId("x", costs),
-      desc: str(o.desc),
-      amount: num(o.amount),
-      per: o.per === "job" ? "job" : "kit",
-    });
-  }
-  const columns = normalizeColumns(raw.columns, d.columns);
+  const { ratePerPerson, marginPct } = kittingRates(ctx);
   return {
-    columns: { mode: "qty", values: columns.values },
+    columns: { mode: "qty", values: normalizeColumns(raw.columns, d.columns).values },
     desc: str(raw.desc),
-    ...(Array.isArray(raw.parts) ? { parts } : {}),
-    lines: Array.isArray(raw.lines) ? lines : d.lines,
-    costs,
+    ...(Array.isArray(raw.parts) ? { parts: readList(raw.parts, "p", readPart) } : {}),
+    lines: Array.isArray(raw.lines)
+      ? readList(raw.lines, "k", (o) => readLine(o, ratePerPerson))
+      : d.lines,
+    costs: readList(raw.costs, "x", readCost),
     // rl-erp: a blank margin is 35% (the owner's); here, the rate table's margin.
-    marginPct: numOr(raw.marginPct, R.marginPct),
+    marginPct: numOr(raw.marginPct, marginPct),
     ...(num(raw.boardSqft) > 0 ? { boardSqft: num(raw.boardSqft) } : {}),
     ...gpByColIfAny(raw),
   };

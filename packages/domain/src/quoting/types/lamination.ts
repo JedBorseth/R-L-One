@@ -44,7 +44,16 @@ import {
 } from "./boxes.ts";
 import type { LaminationDieCutInputs } from "./lamination-die-cut.ts";
 import type { LaminationSheetType } from "./lamination-die-sheet.ts";
-import { div, flagIf, gpFraction, isRecord, numOrNull, pickSet, recordOf } from "./shared.ts";
+import {
+  div,
+  flagIf,
+  gpFraction,
+  isRecord,
+  numOrNull,
+  pickSet,
+  recordOf,
+  wholeQuantities,
+} from "./shared.ts";
 
 /**
  * Laminated (rl-erp `legacy/js/templates/laminate.js`, type 'lamination', CONTRACT-10 round 19):
@@ -500,17 +509,11 @@ const pricePieces = (I: LaminationInputs, made: ReadonlyArray<number>, ctx: Quot
 // Shared with Custom laminated (`custom-lamination.ts`).
 
 /** What either laminated type's columns are worked out from. */
-type Laminated = Pick<LaminationInputs, "columns" | "gpByCol" | "lam" | "marginPct">;
+type Laminated = Pick<LaminationInputs, "gpByCol" | "lam" | "marginPct">;
 
 /** Good laminated pieces → pieces made, with the lamination spoilage. */
 export const laminationMade = (I: Laminated, q: number) =>
   ceilInt(q * (1 + Math.max(0, num(I.lam.spoilPct)) / 100));
-
-/** The quantity columns, smallest first. */
-export const laminationQuantities = (I: Pick<LaminationInputs, "columns">) =>
-  [...new Set(I.columns.values.map((x) => Math.round(num(x))).filter((x) => x > 0))].sort(
-    (a, b) => a - b,
-  );
 
 /** Times a product goes through the laminator: once a half when every layer is two sheets. */
 export const laminatorRuns = (layers: ReadonlyArray<{ readonly twoSheets?: true }>): 1 | 2 =>
@@ -716,7 +719,7 @@ const pieceValues = (
 };
 
 const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
-  const qtys = laminationQuantities(I);
+  const qtys = wholeQuantities(I.columns.values);
   const priced = pricePieces(
     I,
     qtys.map((q) => laminationMade(I, q)),

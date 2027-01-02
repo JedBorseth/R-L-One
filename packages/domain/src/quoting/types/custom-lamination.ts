@@ -35,7 +35,6 @@ import {
   laminationOrderText,
   laminationPieceFlags,
   laminationPieceWarnings,
-  laminationQuantities,
   laminationRates,
   laminationResult,
   laminationSheetOf,
@@ -48,7 +47,7 @@ import {
 } from "./lamination.ts";
 import type { LaminationDieCutInputs } from "./lamination-die-cut.ts";
 import type { LaminationSheetType } from "./lamination-die-sheet.ts";
-import { isRecord, recordOf } from "./shared.ts";
+import { isRecord, recordOf, wholeQuantities } from "./shared.ts";
 
 /**
  * Custom laminated (RL One, no rl-erp template): flat sheets, all cut to one blank, laminated
@@ -186,7 +185,7 @@ const priceLayers = (I: CustomLaminationInputs, made: ReadonlyArray<number>, ctx
 const blankText = (I: CustomLaminationInputs) => dimsText(num(I.blankW), num(I.blankL));
 
 const calc = (I: CustomLaminationInputs, ctx: QuotingContext): CalcResult => {
-  const qtys = laminationQuantities(I);
+  const qtys = wholeQuantities(I.columns.values);
   const priced = priceLayers(
     I,
     qtys.map((q) => laminationMade(I, q)),
