@@ -1,13 +1,12 @@
 import { Font } from "@react-pdf/renderer";
-import { INTER_CHARS, INTER_TNUM_CHARS, INTER_UPM } from "./inter-widths";
+import { interWidth } from "./measure";
 import { FONT } from "./theme";
 
 /**
  * Inter at 800 (Tailwind's `font-extrabold`), for documents read from across the floor: pallet
  * labels and production tags set their big figures in it, as the web labels did. fonts.ts
  * registers 400 to 700 only; this adds the 800 cut to the same family, and its advance widths
- * (generated with fontkit from the same @fontsource/inter .woff, in the order of
- * `INTER_CHARS` and `INTER_TNUM_CHARS`) so a label can size its figures to their width.
+ * (generated with fontkit from the same @fontsource/inter .woff, in the order of `INTER_CHARS`) so a label can size its figures to their width.
  *
  * JetBrains Mono has no 800 cut in the app: a mono text at 800 resolves to the 700 file, as the
  * browser does.
@@ -43,34 +42,8 @@ const PLAIN: ReadonlyArray<number> = [
   1301, 1301, 1266, 1306, 1266, 1024, 2048, 678, 678, 630, 1189, 1166, 1118, 897, 2167, 922, 922,
   1417, 1335, 1404,
 ];
-const TNUM: ReadonlyArray<number> = [
-  1322, 1322, 1322, 1322, 1322, 1322, 1322, 1322, 1322, 1322, 550, 800, 800, 1322, 1322, 550, 1322,
-  550, 550, 550, 1322, 1322, 1322, 800, 800, 800, 800, 1322, 1322, 1322, 1322, 1322,
-];
-
-const plainIndex = new Map([...INTER_CHARS].map((ch, i) => [ch, i]));
-const tnumIndex = new Map([...INTER_TNUM_CHARS].map((ch, i) => [ch, i]));
-
-/**
- * How wide `text` sets in Inter 800 at `size` points, on one line, kerning left out (it runs
- * about 2% wide). `tnum` for tabular figures.
- */
-export const measureExtraBold = (
-  text: string,
-  size: number,
-  options: { readonly tnum?: boolean; readonly letterSpacing?: number } = {},
-): number => {
+/** How wide `text` sets in Inter 800 at `size` points, on one line, as `measureText` measures. */
+export const measureExtraBold = (text: string, size: number, letterSpacing: number): number => {
   const chars = [...text];
-  let units = 0;
-  for (const ch of chars) {
-    const t = options.tnum ? tnumIndex.get(ch) : undefined;
-    if (t !== undefined) {
-      units += TNUM[t] ?? 0;
-      continue;
-    }
-    const i = plainIndex.get(ch);
-    // A character the table lacks counts wide, so nothing set by it runs short.
-    units += i === undefined ? 0.65 * INTER_UPM : (PLAIN[i] ?? 0);
-  }
-  return (units / INTER_UPM) * size + (options.letterSpacing ?? 0) * chars.length;
+  return interWidth(chars, size, PLAIN) + letterSpacing * chars.length;
 };

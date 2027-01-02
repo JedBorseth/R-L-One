@@ -1,5 +1,5 @@
 import { pagedQuery } from "@/lib/paged-list";
-import { RlOneClient } from "@/rpc-client";
+import { filled, RlOneClient } from "@/rpc-client";
 import { despatchKey } from "./despatch";
 import { invoicesKey } from "./invoices";
 
@@ -14,16 +14,9 @@ export interface PalletCollectionFilter {
 }
 
 export const palletCollectionsList = (filter: PalletCollectionFilter) =>
-  pagedQuery(
-    "pagePalletCollections",
-    {
-      ...(filter.customerCode ? { customerCode: filter.customerCode } : {}),
-      ...(filter.waiting === undefined ? {} : { waiting: filter.waiting }),
-    },
-    { ...keys, rowKey: (c) => c.despatchNo },
-  );
+  pagedQuery("pagePalletCollections", filled(filter), { ...keys, rowKey: (c) => c.despatchNo });
 
 export const palletBalancesAtom = (customerCode?: string | undefined) =>
-  RlOneClient.query("listPalletBalances", customerCode ? { customerCode } : {}, keys);
+  RlOneClient.query("listPalletBalances", filled({ customerCode }), keys);
 
 export const settlePalletCollectionAtom = RlOneClient.mutation("settlePalletCollection");

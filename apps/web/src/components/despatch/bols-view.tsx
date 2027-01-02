@@ -1,4 +1,3 @@
-import { useAtomSet } from "@effect/atom-react";
 import {
   businessDate,
   DELIVERY_OUTCOME_LABELS,
@@ -9,7 +8,6 @@ import {
   type ProofStatus,
 } from "@rl-one/domain";
 import { ClientOnly } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArchiveIcon, CircleAlertIcon, FilesIcon, Loader2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -21,29 +19,30 @@ import { MoreRowsToCome } from "@/components/data-table/growing";
 import { DataTableLoadMore } from "@/components/data-table/infinite";
 import { deliveryMethodText } from "@/components/delivery/delivery-terms";
 import { PickAllBox, PickBox, usePicked } from "@/components/email/picked";
-import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
+import { FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, DespatchLink, InvoiceLink, TripLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
 import { OneLine } from "@/components/one-line";
-import { PeriodFilter } from "@/components/period-filter";
 import { LoadingRows } from "@/components/query-view";
 import { StatusBadge, statusText } from "@/components/status-badge";
-import { mutationErrorMessage } from "@/components/stock/rpc-errors";
+import { stockErrors } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { cents } from "@/lib/csv";
 import { describeCause } from "@/lib/errors";
 import { date, dateTime, dateTimeForCsv, daysBetween, qty, todayIso } from "@/lib/format";
+import { given } from "@/lib/given";
+import { inToast } from "@/lib/in-toast";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { openedLater } from "@/lib/preloadable";
+import { useSave } from "@/lib/use-save";
 import { despatchHistoryPaging, despatchKey, setProofOnFileAtom } from "@/rpc/despatch";
-import { type BolsViewProps, CustomerFilter, positive } from "./bols-search";
+import { type BolsViewProps, CustomerFilter, DaysFilter, NumberFilter } from "./bols-search";
 import { PrintBolsButton } from "./despatch-notes-print";
 import { invoiceIn } from "./model";
 
 const ProofsDialog = openedLater(() => import("./proofs-dialog").then((m) => m.ProofsDialog));
 
-/** Where a signed proof of delivery stands, when no file says when it came. */
 const PROOF_TEXT: Record<ProofStatus, string> = {
   uploaded: "Uploaded",
   on_file: "On paper",
@@ -161,7 +160,6 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
 /** Without `prices.view` the server sends no invoice totals. */
 const columnsWithoutPrices = columns.filter((c) => c.header !== "Invoice total");
 
-/** What went wrong, in the list of deliveries with a problem. */
 const problemColumn: Column<DespatchSummary> = {
   header: "Problem",
   className: "w-1/4",
@@ -185,19 +183,11 @@ const problemColumn: Column<DespatchSummary> = {
       </OneLine>
     ),
 };
-const withProblem = (all: ReadonlyArray<Column<DespatchSummary>>) => [
-  ...all.slice(0, 4),
-  problemColumn,
-  ...all.slice(4),
-];
-
-/** "Today", "1 day", "3 days": how long goods have waited for the customer. */
 const waitingText = (since: Date) => {
   const days = daysBetween(businessDate(since), todayIso());
   return days <= 0 ? "Today" : `${days} ${days === 1 ? "day" : "days"}`;
 };
 
-/** How long a pickup has been ready, in the list of those not collected. */
 const waitingColumn: Column<DespatchSummary> = {
   header: "Waiting",
   sort: (d) => d.readyForPickupAt,
@@ -217,13 +207,11 @@ const waitingColumn: Column<DespatchSummary> = {
       </span>
     ),
 };
-const withWaiting = (all: ReadonlyArray<Column<DespatchSummary>>) => [
-  ...all.slice(0, 4),
-  waitingColumn,
-  ...all.slice(4),
-];
+const withColumn = (
+  all: ReadonlyArray<Column<DespatchSummary>>,
+  added: Column<DespatchSummary>,
+): ReadonlyArray<Column<DespatchSummary>> => [...all.slice(0, 4), added, ...all.slice(4)];
 
-/** Every BOL, newest first, a row each. */
 export function BolsView({ search, setSearch }: BolsViewProps) {
   return (
     <div className="space-y-4">
@@ -241,21 +229,14 @@ export function BolsView({ search, setSearch }: BolsViewProps) {
           options={DespatchStatus.literals}
           onChange={(status) => setSearch({ status })}
         />
-        <SearchFilter
+        <NumberFilter
           label="Sales order"
           placeholder="Order number"
           className="grid w-full gap-1.5 sm:w-36"
-          value={search.order ? String(search.order) : ""}
-          onChange={(order) => setSearch({ order: positive(order) })}
+          value={search.order}
+          onChange={(order) => setSearch({ order })}
         />
-        <DateFilter label="From" value={search.from} onChange={(from) => setSearch({ from })} />
-        <DateFilter label="To" value={search.to} onChange={(to) => setSearch({ to })} />
-        <PeriodFilter
-          from={search.from}
-          to={search.to}
-          onChange={setSearch}
-          onClear={() => setSearch({ from: undefined, to: undefined })}
-        />
+        <DaysFilter from="From" search={search} setSearch={setSearch} />
         <SelectFilter
           label="Proof of delivery"
           value={search.proof}
@@ -286,7 +267,6 @@ export function BolsView({ search, setSearch }: BolsViewProps) {
 const printable = (rows: ReadonlyArray<DespatchSummary>) =>
   rows.filter((d) => d.status !== "cancelled").map((d) => d.despatchNo);
 
-/** A tick on each BOL, to print those together or mark their signed copies on file. */
 const pickColumn = (
   rows: ReadonlyArray<DespatchSummary>,
   picked: ReadonlySet<number>,
@@ -317,20 +297,20 @@ function Bols({ search }: Pick<BolsViewProps, "search">) {
   // The whole list is every BOL there is: only a part of it can print in one go.
   const narrowed = [q, customer, order, from, to, proof, problem, pickup].some(Boolean);
   const payload = useMemo(
-    (): PagedPayload<"pageDespatches"> => ({
-      ...(q ? { search: q } : {}),
-      ...(customer ? { customerCode: customer.toUpperCase() } : {}),
-      ...(status ? { statuses: [status] } : {}),
-      ...(order ? { orderNo: order } : {}),
-      ...(from ? { from: from as IsoDate } : {}),
-      ...(to ? { to: to as IsoDate } : {}),
-      ...(proof === "missing" ? { missingProof: true } : {}),
-      ...(problem === "open" ? { openProblem: true } : {}),
-      // The longest wait first: those the customer has most likely forgotten.
-      ...(pickup === "waiting"
-        ? { readyForPickup: true, sort: { by: "despatchDate" as const, desc: false } }
-        : {}),
-    }),
+    (): PagedPayload<"pageDespatches"> =>
+      given({
+        search: q || undefined,
+        customerCode: customer?.toUpperCase() || undefined,
+        statuses: status && [status],
+        orderNo: order || undefined,
+        from: from as IsoDate | undefined,
+        to: to as IsoDate | undefined,
+        missingProof: proof && true,
+        openProblem: problem && true,
+        readyForPickup: pickup && true,
+        // The longest wait first: those the customer has most likely forgotten.
+        sort: pickup && { by: "despatchDate" as const, desc: false },
+      }),
     [q, customer, status, order, from, to, proof, problem, pickup],
   );
   const seen = prices ? columns : columnsWithoutPrices;
@@ -383,10 +363,10 @@ function Bols({ search }: Pick<BolsViewProps, "search">) {
               exportAs="bols"
               columns={[
                 pickColumn(rows, picked, pick),
-                ...(problem === "open"
-                  ? withProblem(seen)
-                  : pickup === "waiting"
-                    ? withWaiting(seen)
+                ...(problem
+                  ? withColumn(seen, problemColumn)
+                  : pickup
+                    ? withColumn(seen, waitingColumn)
                     : seen),
               ]}
               rowKey={(d) => d.despatchNo}
@@ -409,22 +389,13 @@ function ClearProofs({
   readonly ticked: ReadonlyArray<number>;
   readonly onDone: () => void;
 }) {
-  const setOnFile = useAtomSet(setProofOnFileAtom, { mode: "promiseExit" });
+  const save = useSave(setProofOnFileAtom, [despatchKey], inToast(undefined, stockErrors));
   const mayUpload = useAccess().canCall("uploadProofOfDelivery");
   const [uploading, setUploading] = useState(false);
-  const [busy, setBusy] = useState(false);
   const mark = async (despatchNos: ReadonlyArray<number>, onFile: boolean) => {
-    setBusy(true);
-    const exit = await setOnFile({
-      payload: { despatchNos: [...despatchNos], onFile },
-      reactivityKeys: [despatchKey],
-    });
-    setBusy(false);
-    if (Exit.isFailure(exit)) {
-      toast.error(mutationErrorMessage(exit.cause));
-      return;
-    }
-    const { changed } = exit.value;
+    const saved = await save.run({ despatchNos: [...despatchNos], onFile });
+    if (!saved) return;
+    const { changed } = saved.value;
     const bols = changed.length === 1 ? "1 BOL" : `${changed.length} BOLs`;
     if (!onFile) toast.success(`${bols} missing a proof of delivery again`);
     else {
@@ -448,10 +419,10 @@ function ClearProofs({
       <Button
         variant="outline"
         size="sm"
-        disabled={busy || ticked.length === 0 || many}
+        disabled={save.busy || ticked.length === 0 || many}
         onClick={() => void mark(ticked, true)}
       >
-        {busy ? <Loader2Icon className="animate-spin" /> : <ArchiveIcon />}
+        {save.busy ? <Loader2Icon className="animate-spin" /> : <ArchiveIcon />}
         Signed copy on file{ticked.length > 0 && ` (${ticked.length})`}
       </Button>
       <p className="text-muted-foreground text-xs">

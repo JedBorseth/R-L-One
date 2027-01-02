@@ -38,10 +38,8 @@ for (const [name, doc] of documents) {
   const file = await tripPdfFile(doc);
   const path = join(outDir, `${name}.pdf`);
   writeFileSync(path, new Uint8Array(await file.blob.arrayBuffer()));
-  const { scale, tight, readable } = file.fit;
+  const { scale, tight, tries } = file.fit;
   console.log(
-    `${path}: ${file.pageCount} page(s) @ ${scale}${tight ? " tight" : ""}${
-      readable ? "" : " (below readable)"
-    }; ${file.renders} renders, ${Math.round(performance.now() - started)} ms`,
+    `${path}: ${file.pageCount} page(s) @ ${scale}${tight ? " tight" : ""}; ${tries} renders, ${Math.round(performance.now() - started)} ms`,
   );
 }

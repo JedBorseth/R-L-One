@@ -9,14 +9,13 @@ import {
 import * as Schema from "effect/Schema";
 import { describeError } from "@/lib/errors";
 import { handleUnauthorizedSession } from "@/lib/session-cache";
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 
 /** Files on records (docs/attachments.md): the Files panel on each record page. */
 export const attachmentsKey = "attachments";
 
-/** A record's files, newest first, without their content. */
 export const attachmentsQuery = (kind: AttachmentKind, key: string) =>
-  RlOneClient.query("listAttachments", { kind, key }, { reactivityKeys: [attachmentsKey] });
+  queriesOf(attachmentsKey)("listAttachments", { kind, key });
 
 export const updateAttachmentMutation = RlOneClient.mutation("updateAttachment");
 export const deleteAttachmentMutation = RlOneClient.mutation("deleteAttachment");
@@ -25,15 +24,14 @@ export const copyAttachmentsMutation = RlOneClient.mutation("copyAttachments");
 const decodeAttachment = Schema.decodeUnknownOption(AttachmentJson);
 const decodeError = Schema.decodeUnknownOption(AttachmentUploadErrorJson);
 
-/** What became of an upload: the saved file, or why it wasn't saved. */
 export type UploadResult =
   | { readonly ok: true; readonly attachment: Attachment }
   | { readonly ok: false; readonly message: string };
 
 /**
- * Uploads `file` to a record. File content doesn't go through RPC: it is streamed to
- * `/files/attachments` (`attachmentUploadUrl`), which the website forwards to the backend.
- * `onProgress` hears the share sent so far, from 0 to 1.
+ * Uploads `file` to a record. Its content doesn't go through RPC: it is streamed to
+ * `/files/attachments`, which the website forwards to the backend. `onProgress` hears the share
+ * sent so far, from 0 to 1.
  */
 export const uploadAttachmentFile = (
   params: UploadAttachmentParams,

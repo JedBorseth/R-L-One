@@ -8,7 +8,6 @@ const SpecEditDialog = openedLater(() =>
   import("./spec-edit-dialog").then((m) => m.SpecEditDialog),
 );
 
-/** "Edit" on an item, which opens its design. */
 export function SpecEditButton({
   spec,
   label,

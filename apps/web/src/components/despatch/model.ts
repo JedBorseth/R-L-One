@@ -10,7 +10,6 @@ import type {
 import type { Tone } from "@/components/app/page";
 import { daysBetween, formatDate } from "@/lib/format";
 
-/** When a ready line is due, for the faceted filter. */
 export type DueBucket = "late" | "week" | "later";
 
 export const dueBucketLabels: Record<DueBucket, string> = {
@@ -28,22 +27,17 @@ export const invoiceIn = (
   d: Pick<DespatchSummary, "invoiceCurrencyCode" | "invoiceExchangeRate">,
 ): PriceCurrency => ({ currencyCode: d.invoiceCurrencyCode, exchangeRate: d.invoiceExchangeRate });
 
-/** A line that can ship, with what can go now and what it is worth. */
 export interface ReadyRow {
   readonly line: DespatchableLine;
   readonly id: string;
   readonly customerCode: string;
   readonly customerName: string;
   readonly orderRef: string;
-  /**
-   * "Call-off 2 · REL-1" for an instalment of a call-off schedule, "Not scheduled" for the
-   * quantity no instalment calls off, else null.
-   */
+  /** "Call-off 2 · REL-1", "Not scheduled" for what no instalment calls off, else null. */
   readonly callOffLabel: string | null;
   readonly partNo: string;
   readonly description: string;
   readonly customerPo: string;
-  /** Where the order delivers: the delivery address, or "Account address", with its city. */
   readonly deliverTo: string;
   readonly dueOn: string;
   readonly dueBucket: DueBucket;
@@ -51,39 +45,40 @@ export interface ReadyRow {
   /** Stock on the line's job pallets plus free stock of the part. */
   readonly available: number;
   /**
-   * What is ready of it: its stock once the deliveries due first have theirs, or all of it when the
-   * supplier ships it direct. Rows add up: no pallet counts twice.
+   * What is ready of it, once the deliveries due first have their stock. Rows add up: no pallet
+   * counts twice.
    */
   readonly readyQty: number;
-  /**
-   * The most that could ship now if it went before the others that want the same stock: more than
-   * `readyQty` when some of it is promised to a delivery due first.
-   */
+  /** The most that could ship now if it went before the others that want the same stock. */
   readonly shipQty: number;
-  /**
-   * The supplier ships it straight to the customer on its back-to-back PO, so it takes no stock
-   * of ours, whatever we hold of the item.
-   */
+  /** The supplier ships it straight to the customer, so it takes no stock of ours. */
   readonly dropShip: boolean;
-  /**
-   * Selling price per unit, from the order line; null when the line isn't loaded or the user
-   * can't see prices.
-   */
+  /** Null when the line isn't loaded or the user can't see prices. */
   readonly unitPrice: number | null;
   /** The order's currency: `unitPrice`, `lotValue` and `valueReady` are in it. */
   readonly currencyCode: string;
   /** The order's rate; null in Canadian dollars. */
   readonly exchangeRate: number | null;
-  /**
-   * What this despatch bills when the line has a lot price: the whole sum on the line's first
-   * despatch, then nothing. Null for any other price.
-   */
+  /** The whole lot price on the line's first despatch, then nothing. Null for any other price. */
   readonly lotValue: number | null;
-  /** What `readyQty` is worth. */
   readonly valueReady: number | null;
   /** `valueReady` in Canadian dollars at the order's rate, for figures that add orders up. */
   readonly valueReadyCad: number | null;
 }
+
+/** A row of a list of lines: an order line, or one call-off instalment of it, or its rest. */
+export const lineKey = (l: Pick<DespatchableLine, "callOffId" | "salesOrderLineId">) =>
+  l.callOffId === null ? String(l.salesOrderLineId) : `${l.salesOrderLineId}-${l.callOffId}`;
+
+/** "2 · REL-1" for a call-off instalment, "Not scheduled" for what is still to call off. */
+export const callOffText = (
+  l: Pick<DespatchableLine, "callOffSeq" | "callOffReference"> & { readonly unscheduled?: boolean },
+) =>
+  l.callOffSeq === null
+    ? l.unscheduled
+      ? "Not scheduled"
+      : ""
+    : `${l.callOffSeq}${l.callOffReference ? ` · ${l.callOffReference}` : ""}`;
 
 export function buildReadyRows(
   lines: ReadonlyArray<DespatchableLine>,
@@ -134,20 +129,12 @@ export function buildReadyRows(
     const days = daysBetween(today, line.dueOn);
     return {
       line,
-      // A line with a call-off schedule has one row per instalment, and one for the rest.
-      id:
-        line.callOffId === null
-          ? String(line.salesOrderLineId)
-          : `${line.salesOrderLineId}-${line.callOffId}`,
+      id: lineKey(line),
       customerCode: line.customerCode,
       customerName: line.customerName,
       orderRef: `${line.orderNo}/${line.lineNo}`,
       callOffLabel:
-        line.callOffSeq === null
-          ? line.unscheduled
-            ? "Not scheduled"
-            : null
-          : `Call-off ${line.callOffSeq}${line.callOffReference ? ` · ${line.callOffReference}` : ""}`,
+        line.callOffSeq === null ? callOffText(line) || null : `Call-off ${callOffText(line)}`,
       partNo: line.partNo,
       description: line.description,
       customerPo: line.customerPo,
@@ -169,7 +156,6 @@ export function buildReadyRows(
   });
 }
 
-/** What `rows` have ready between them. */
 export const readyTotals = (
   rows: ReadonlyArray<ReadyRow>,
 ): { readonly quantity: number; readonly valueCad: number } => ({
@@ -177,17 +163,13 @@ export const readyTotals = (
   valueCad: rows.reduce((sum, r) => sum + (r.valueReadyCad ?? 0), 0),
 });
 
-/**
- * What each of `rows` ships when they go on one BOL in this order: lines of one item share its
- * stock, so each gets what the lines above it leave.
- */
+/** What each ships on one BOL in this order: lines of one item share its stock. */
 export const shipTogether = (rows: ReadonlyArray<ReadyRow>): ReadonlyArray<number> =>
   balanceQuantities(
     rows.map((r) => r.line),
     () => true,
   );
 
-/** What `rows` are worth on one BOL, in its currency (`shipTogether`). */
 export const valueTogether = (rows: ReadonlyArray<ReadyRow>): number =>
   shipTogether(rows).reduce(
     (sum, quantity, i) =>
@@ -201,7 +183,6 @@ export const withStockLeft = (rows: ReadonlyArray<ReadyRow>): ReadonlyArray<Read
   return rows.filter((_, i) => ships[i]! > 0);
 };
 
-/** An item that lines of one BOL want more of between them than there is. */
 export interface StockShort {
   readonly partNo: string;
   readonly orderRefs: ReadonlyArray<string>;
@@ -210,8 +191,8 @@ export interface StockShort {
 }
 
 /**
- * The first item `rows`, shipping `quantities` from stock, want too much of between them; null
- * when there is enough. Each line has its own job's pallets, and they share the free ones.
+ * The first item `rows` want too much of between them; null when there is enough. Each line has its
+ * own job's pallets, and they share the free ones.
  */
 export const stockShort = (
   rows: ReadonlyArray<ReadyRow>,
@@ -239,10 +220,7 @@ export const stockShort = (
   return null;
 };
 
-/**
- * Where a line's goods go as one short label: "ZZ Yard · Othertown", "Address 2", "Account
- * address · Testville".
- */
+/** "ZZ Yard · Othertown", "Address 2", "Account address · Testville". */
 export const deliverToLabel = (line: DespatchableLine): string =>
   [deliverToName(line), deliverToCity(line)].filter(Boolean).join(" · ");
 
@@ -287,23 +265,19 @@ export const inStock = (line: Pick<DespatchableLine, "allocatedStock" | "freeSto
   Math.max(0, line.allocatedStock) + Math.max(0, line.freeStock);
 
 /**
- * Whether the supplier ships it straight to the customer. Once all it delivered has shipped and its
- * PO is closed, the rest comes from our stock.
+ * Once all the supplier delivered has shipped and its PO is closed, the rest comes from our stock.
  */
 export const shipsDirect = (line: Pick<DespatchableLine, "dropShipPoNo" | "dropShipSupply">) =>
   line.dropShipPoNo !== null && line.dropShipSupply?.delivered !== 0;
 
-/**
- * What of a line its supplier ships direct can go: all it owes, or no more than the supplier
- * delivered once its PO is closed.
- */
+/** All a direct line owes, or no more than its supplier delivered once its PO is closed. */
 export const directQuantity = (line: Pick<DespatchableLine, "outstanding" | "dropShipSupply">) =>
   Math.max(0, Math.min(line.outstanding, line.dropShipSupply?.delivered ?? line.outstanding));
 
 /**
- * What each line of a balance list starts with: what it still owes, as far as the stock goes.
- * Lines of one item share its free stock and call-offs of one line its job's pallets too, and the
- * lines `picked` have first call on both. A line the supplier ships direct takes none of it.
+ * What each line starts with: what it owes, as far as the stock goes. Lines of one item share its
+ * free stock, call-offs of one line its job's pallets too, and the lines `picked` have first call
+ * on both.
  */
 export const balanceQuantities = (
   lines: ReadonlyArray<DespatchableLine>,
@@ -341,7 +315,6 @@ export const balanceQuantities = (
   return out;
 };
 
-/** Monday of the week `iso` falls in. */
 export const startOfWeek = (iso: string) => {
   const [y, m, d] = iso.split("-").map(Number);
   const date = new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1));
@@ -356,10 +329,12 @@ export const invoiceRaised = (invoiceNo: number, mayIssue: boolean) =>
     ? `Invoice ${invoiceNo} is raised: issue it from the BOL or Invoices when it is right.`
     : `Invoice ${invoiceNo} is raised: the order desk or accounts issues it.`;
 
-/** A draft despatch note's number as staff see it: "D12". */
+export const isDay = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text);
+
 /** The box that lets a BOL carry a ship date other than today, as it reads and as messages name it. */
 export const shipDateTick = (shipDate: string) => `Use ${formatDate(shipDate)} anyway`;
 
+/** A draft despatch note's number as staff see it: "D12". */
 export const draftLabel = (draftNo: number) => `D${draftNo}`;
 
 export const draftStatusLabels: Record<DraftDespatchStatus, string> = {

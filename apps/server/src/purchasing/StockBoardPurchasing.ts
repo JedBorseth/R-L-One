@@ -30,6 +30,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { columnsOf } from "../customers/sqlHelpers.ts";
 import { stockPromises } from "../production/boardPromises.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import type { Payloads } from "../shared/payload.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsOf } from "../shared/rows.ts";
@@ -190,14 +191,15 @@ export class StockBoardPurchasing extends Context.Service<StockBoardPurchasing>(
         if (parts.length === 0) return [];
 
         const materialIds = [...new Set(parts.map((p) => p.materialId))];
-        const selling = yield* boardSuppliers(sql, quotingSetup.get(), materialIds, input.po);
-        const { companyLeadDays, historyWeeks } = yield* loadContext;
-
-        // The open jobs a size is short for: those promised its free sheets last go without.
-        const promises = yield* stockPromises(
-          sql,
-          parts.filter((p) => stockBoardForStock(p) < 0).map((p) => p.partId),
-        );
+        const [selling, { companyLeadDays, historyWeeks }, promises] = yield* atOnce([
+          boardSuppliers(sql, quotingSetup.get(), materialIds, input.po),
+          loadContext,
+          // The open jobs a size is short for: those promised its free sheets last go without.
+          stockPromises(
+            sql,
+            parts.filter((p) => stockBoardForStock(p) < 0).map((p) => p.partId),
+          ),
+        ]);
 
         const shortFor = (partId: number) =>
           promises.filter((n) => n.partId === partId).map(({ woNo, sheets }) => ({ woNo, sheets }));

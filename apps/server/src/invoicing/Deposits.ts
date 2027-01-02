@@ -5,6 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { requireOpenDay } from "../finance/periods.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { VALUE_LEFT_TO_INVOICE } from "../shared/BilledAhead.ts";
 import {
   DEPOSIT_CREDITED,
@@ -195,8 +196,9 @@ export class Deposits extends Context.Service<Deposits>()("rl-one/invoicing/Depo
     );
 
     const ofOrder = Effect.fn("Deposits.ofOrder")(function* (salesOrderNo: number) {
-      const values = yield* orderValues(salesOrderNo);
-      const deposits = yield* sql`
+      const [values, deposits] = yield* atOnce([
+        orderValues(salesOrderNo),
+        sql`
           SELECT d.invoice_no AS "invoiceNo", d.status, d.invoice_date::text AS "invoiceDate",
                  d.sales_order_no AS "raisedOnOrderNo", d.deposit_order_no AS "orderNo",
                  d.currency_code AS "currencyCode", d.goods_total::float8 AS amount,
@@ -209,7 +211,8 @@ export class Deposits extends Context.Service<Deposits>()("rl-one/invoicing/Depo
           WHERE d.deposit_order_no IS NOT NULL AND d.status <> 'void'
             AND (d.deposit_order_no = ${salesOrderNo} OR d.sales_order_no = ${salesOrderNo})
           ORDER BY d.id
-        `.pipe(readDeposits);
+        `.pipe(readDeposits),
+      ]);
       return { ...values, deposits };
     });
 

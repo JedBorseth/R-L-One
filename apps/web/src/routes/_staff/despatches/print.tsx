@@ -3,10 +3,6 @@ import { DespatchNotesPrint, parseDespatchNos } from "@/components/despatch/desp
 import { DocumentSkeleton, PrintShell } from "@/components/print/print-page";
 import { searchParams } from "@/lib/search-params";
 
-/**
- * Several BOLs in one print run, a page each: `?nos=1001,1002`, as the Print BOLs button on
- * the BOLs screen's By shipped line view sends them (Despatch History's Batch Reprint).
- */
 export const Route = createFileRoute("/_staff/despatches/print")({
   validateSearch: searchParams({
     /** BOL numbers, comma separated. One on its own arrives from the URL as a number. */

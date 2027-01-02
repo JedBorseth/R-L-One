@@ -1,4 +1,3 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type {
   CustomerCode,
   SpecRecostBreak,
@@ -7,11 +6,11 @@ import type {
 } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as Exit from "effect/Exit";
 import { RefreshCwIcon, XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { useListed } from "@/components/customers/code-choices";
 import { CustomerPicker } from "@/components/customers/customer-picker";
 import { type Column, DataTable } from "@/components/data-table";
 import { Labelled } from "@/components/field-box";
@@ -27,7 +26,8 @@ import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime, linePrice, qty } from "@/lib/format";
-import { number, searchParams } from "@/lib/search-params";
+import { code, number, searchParams } from "@/lib/search-params";
+import { useSave } from "@/lib/use-save";
 import {
   applySpecRecostMutation,
   previewSpecRecostLookup,
@@ -36,10 +36,6 @@ import {
   specRecostsAtom,
 } from "@/rpc/price-changes";
 import { allMachinesAtom } from "@/rpc/setup";
-
-/** A machine code; one that looks like a number arrives from the URL as a number. */
-const code = (value: unknown) =>
-  typeof value === "number" ? String(value) : typeof value === "string" ? value : undefined;
 
 const recostSearch = searchParams({
   machine: code,
@@ -142,62 +138,51 @@ function RecostItems({
   );
 }
 
+const noAnswer = (exit: Exit.Exit<unknown, unknown>) =>
+  describeExit(exit) ?? "The server did not answer.";
+
+const itemCount = (n: number) => `${n} item${n === 1 ? "" : "s"}`;
+
 function RecostForm() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const access = useAccess();
-  const machines = AsyncResult.getOrElse(useAtomValue(allMachinesAtom), () => []);
-  const previewCall = useAtomSet(previewSpecRecostLookup, { mode: "promiseExit" });
-  const applyCall = useAtomSet(applySpecRecostMutation, { mode: "promiseExit" });
+  const machines = useListed(allMachinesAtom);
+  const previewing = useSave(previewSpecRecostLookup, [], noAnswer);
+  const applying = useSave(applySpecRecostMutation, recostKeys, noAnswer);
+  const pending = previewing.busy || applying.busy;
   const [preview, setPreview] = useState<SpecRecostPreview | null>(null);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [reason, setReason] = useState("");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const scope = {
     ...(search.machine ? { machineCode: search.machine } : {}),
     ...(search.board ? { stockBoardPartId: search.board } : {}),
     ...(search.customer ? { customerCode: search.customer as CustomerCode } : {}),
   };
-  const setScope = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch, recost: undefined }), replace: true });
+  const setScope = (patch: Partial<typeof search>) => {
+    setPreview(null);
+    void navigate({ search: (prev) => ({ ...prev, ...patch, recost: undefined }), replace: true });
+  };
 
   const runPreview = async () => {
-    setPending(true);
-    setError(null);
-    const exit = await previewCall({ payload: scope });
-    setPending(false);
-    if (Exit.isFailure(exit)) {
-      setError(describeExit(exit) ?? "The server did not answer.");
-      return;
-    }
-    setPreview(exit.value);
-    setChosen(new Set(exit.value.items.filter((i) => i.recostable).map((i) => i.specNo)));
+    applying.refuse(null);
+    const made = await previewing.run(scope);
+    if (!made) return;
+    setPreview(made.value);
+    setChosen(new Set(made.value.items.filter((i) => i.recostable).map((i) => i.specNo)));
   };
 
   const runApply = async () => {
-    if (!preview) return;
-    if (reason.trim() === "") {
-      setError("Give the reason for the recost.");
-      return;
-    }
-    setPending(true);
-    setError(null);
-    const exit = await applyCall({
-      payload: { ...scope, specNos: [...chosen], reason: reason.trim() },
-      reactivityKeys: recostKeys,
-    });
-    setPending(false);
-    if (Exit.isFailure(exit)) {
-      setError(describeExit(exit) ?? "The server did not answer.");
-      return;
-    }
-    const n = exit.value.items.length;
-    toast.success(`Recosted ${n} item${n === 1 ? "" : "s"}`);
+    previewing.refuse(null);
+    if (reason.trim() === "") return applying.refuse("Give the reason for the recost.");
+    const done = await applying.run({ ...scope, specNos: [...chosen], reason: reason.trim() });
+    if (!done) return;
+    const { id, items } = done.value;
+    toast.success(`Recosted ${itemCount(items.length)}`);
     setPreview(null);
     setReason("");
-    void navigate({ search: (prev) => ({ ...prev, recost: exit.value.id }), replace: true });
+    void navigate({ search: (prev) => ({ ...prev, recost: id }), replace: true });
   };
 
   const recostable = preview?.items.filter((i) => i.recostable) ?? [];
@@ -209,12 +194,10 @@ function RecostForm() {
       aria-label={`Recost ${i.specNo}`}
       checked={chosen.has(i.specNo)}
       onCheckedChange={(on) =>
-        setChosen((prev) => {
-          const next = new Set(prev);
-          if (on === true) next.add(i.specNo);
-          else next.delete(i.specNo);
-          return next;
-        })
+        setChosen(
+          (prev) =>
+            new Set(on === true ? [...prev, i.specNo] : [...prev].filter((no) => no !== i.specNo)),
+        )
       }
     />
   );
@@ -228,10 +211,7 @@ function RecostForm() {
             value={search.machine}
             allLabel="Any machine"
             options={machines.map((m) => [m.code, `${m.code} ${m.description}`] as const)}
-            onChange={(machine) => {
-              setPreview(null);
-              setScope({ machine });
-            }}
+            onChange={(machine) => setScope({ machine })}
           />
           <Labelled tight id="recost-customer" label="Customer">
             <CustomerPicker
@@ -240,21 +220,11 @@ function RecostForm() {
               value={search.customer ?? null}
               noneLabel="All customers"
               placeholder="All customers"
-              onChange={(customer) => {
-                setPreview(null);
-                setScope({ customer: customer ?? undefined });
-              }}
+              onChange={(customer) => setScope({ customer: customer ?? undefined })}
             />
           </Labelled>
           {search.board !== undefined && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setPreview(null);
-                setScope({ board: undefined });
-              }}
-            >
+            <Button variant="outline" size="sm" onClick={() => setScope({ board: undefined })}>
               Made from board {preview?.scopeLabel.match(/board (\S+)/)?.[1] ?? `#${search.board}`}
               <XIcon />
             </Button>
@@ -271,7 +241,7 @@ function RecostForm() {
               <span className="font-medium">{preview.scopeLabel}:</span>{" "}
               {recostable.length === 0
                 ? "nothing to recost."
-                : `${recostable.length} item${recostable.length === 1 ? "" : "s"} can be recosted.`}
+                : `${itemCount(recostable.length)} can be recosted.`}
               {preview.notCosted > 0 && (
                 <span className="text-muted-foreground">
                   {" "}
@@ -314,15 +284,13 @@ function RecostForm() {
                   disabled={pending || chosen.size === 0}
                   onClick={() => void runApply()}
                 >
-                  {pending
-                    ? "Recosting…"
-                    : `Recost ${chosen.size} item${chosen.size === 1 ? "" : "s"}`}
+                  {pending ? "Recosting…" : `Recost ${itemCount(chosen.size)}`}
                 </Button>
               </div>
             )}
           </div>
         )}
-        <Refusal message={error} plain />
+        <Refusal message={previewing.error ?? applying.error} plain />
       </div>
     </Section>
   );

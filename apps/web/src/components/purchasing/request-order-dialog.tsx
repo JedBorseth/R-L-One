@@ -1,4 +1,3 @@
-import { useAtomSet } from "@effect/atom-react";
 import type {
   IsoDate,
   PriceCurrency,
@@ -6,7 +5,6 @@ import type {
   SupplierRequestChoice,
 } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
@@ -15,7 +13,6 @@ import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -26,9 +23,9 @@ import {
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
-import { describeExit } from "@/lib/errors";
 import { formatMoneyIn, priceInMoney, todayIso } from "@/lib/format";
 import { pricedPerWords } from "@/lib/units";
+import { useSave } from "@/lib/use-save";
 import { whoCan } from "@/lib/who-can";
 import { estimatingKey } from "@/rpc/estimating";
 import {
@@ -39,12 +36,12 @@ import {
   supplierRequestsKey,
 } from "@/rpc/purchasing";
 import { quotingSetupKey } from "@/rpc/quoting-setup";
+import { LabelledInput } from "./labelled-input";
 import { requestItemName, requestQuantity } from "./request-item";
 
 /** Everything that shows a supplier's price: purchasing, board prices and the quoting price lists. */
 const priceKeys = [supplierRequestsKey, purchasingKey, estimatingKey, quotingSetupKey];
 
-/** Which price of an item is used; `seq` null leaves the item out. */
 interface Pick {
   readonly seq: number | null;
   /** Another quantity than the one priced, as typed; "" for that one. */
@@ -52,8 +49,8 @@ interface Pick {
 }
 
 /**
- * Buys at a supplier's prices: one price an item, onto a new purchase order, and kept as the
- * supplier's price from now on unless that is unticked. With `mode` "keep", only the second.
+ * One price an item, onto a new purchase order, and kept as the supplier's price from now on unless
+ * that is unticked. With `mode` "keep", only the second.
  */
 export function RequestOrderDialog({
   request,
@@ -105,9 +102,9 @@ function OrderForm({
   const mayKeep = can("purchasing.decide") || can("rates.edit");
   const { buying } = useCadRates();
   const currency = buying(request);
-  const raise = useAtomSet(raiseSupplierRequestOrderAtom, { mode: "promiseExit" });
-  const keep = useAtomSet(keepSupplierRequestPricesAtom, { mode: "promiseExit" });
-  /** Why a price can't be used here; null when it can. */
+  const raise = useSave(raiseSupplierRequestOrderAtom, priceKeys);
+  const keep = useSave(keepSupplierRequestPricesAtom, priceKeys);
+  const save = mode === "keep" ? keep : raise;
   const problemOf = (c: SupplierRequestChoice) =>
     mode === "order"
       ? c.orderProblem
@@ -125,8 +122,6 @@ function OrderForm({
   });
   const [dueOn, setDueOn] = useState("");
   const [keepPrices, setKeepPrices] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const setPick = (itemSeq: number, pick: Pick) => setPicks(new Map(picks).set(itemSeq, pick));
 
   const chosen = [...picks.values()].flatMap((pick) => {
@@ -136,42 +131,32 @@ function OrderForm({
   const keepable = chosen.filter(({ choice }) => choice.kept?.buyingThen != null);
 
   const submit = async () => {
-    setError(null);
-    if (chosen.length === 0) return setError("Pick a price for at least one item.");
+    if (chosen.length === 0) return save.refuse("Pick a price for at least one item.");
     const lines: Array<{ seq: number; quantity?: number }> = [];
     for (const { choice, pick } of chosen) {
       const typed = pick.quantity.trim().replaceAll(",", "");
       const quantity = Number(typed);
       if (typed !== "" && !(Number.isFinite(quantity) && quantity > 0)) {
-        return setError(`"${pick.quantity.trim()}" can't be read as a quantity.`);
+        return save.refuse(`"${pick.quantity.trim()}" can't be read as a quantity.`);
       }
       lines.push({ seq: choice.seq, ...(typed === "" ? {} : { quantity }) });
     }
-    setBusy(true);
     if (mode === "keep") {
-      const exit = await keep({
-        payload: { requestNo: request.requestNo, seqs: lines.map((l) => l.seq) },
-        reactivityKeys: priceKeys,
-      });
-      setBusy(false);
-      if (Exit.isFailure(exit)) return setError(describeExit(exit));
+      const kept = await keep.run({ requestNo: request.requestNo, seqs: lines.map((l) => l.seq) });
+      if (!kept) return;
       toast.success(
         `${request.supplierName}'s ${lines.length === 1 ? "price is" : "prices are"} kept`,
       );
       return onClose();
     }
-    const exit = await raise({
-      payload: {
-        requestNo: request.requestNo,
-        lines,
-        ...(dueOn ? { dueOn: dueOn as IsoDate } : {}),
-        ...(mayKeep && keepPrices && keepable.length > 0 ? { keepPrices: true } : {}),
-      },
-      reactivityKeys: priceKeys,
+    const raised = await raise.run({
+      requestNo: request.requestNo,
+      lines,
+      ...(dueOn ? { dueOn: dueOn as IsoDate } : {}),
+      ...(mayKeep && keepPrices && keepable.length > 0 ? { keepPrices: true } : {}),
     });
-    setBusy(false);
-    if (Exit.isFailure(exit)) return setError(describeExit(exit));
-    const { poNo, pricesKept } = exit.value;
+    if (!raised) return;
+    const { poNo, pricesKept } = raised.value;
     toast.success(`PO ${poNo} raised`, {
       description:
         pricesKept === 0
@@ -224,22 +209,14 @@ function OrderForm({
                     </Select>
                   </Labelled>
                   {mode === "order" && priced && (
-                    <Labelled
-                      tight
-                      id={`${field}-quantity`}
+                    <LabelledInput
                       label={<>Order{item.board !== null ? " (sheets)" : ""}</>}
-                    >
-                      <Input
-                        id={`${field}-quantity`}
-                        inputMode="decimal"
-                        autoComplete="off"
-                        placeholder={requestQuantity(undefined, priced)}
-                        value={pick?.quantity ?? ""}
-                        onChange={(e) =>
-                          setPick(item.seq, { seq: choice!.seq, quantity: e.target.value })
-                        }
-                      />
-                    </Labelled>
+                      inputMode="decimal"
+                      autoComplete="off"
+                      placeholder={requestQuantity(undefined, priced)}
+                      value={pick?.quantity ?? ""}
+                      onValue={(quantity) => setPick(item.seq, { seq: priced.seq, quantity })}
+                    />
                   )}
                 </div>
                 {mode === "order" && choice && pick?.quantity.trim() === "" && (
@@ -258,15 +235,14 @@ function OrderForm({
         );
       })}
       {mode === "order" && (
-        <Labelled tight id={`${id}-due`} label="Due" className="sm:w-44">
-          <Input
-            id={`${id}-due`}
-            type="date"
-            min={todayIso()}
-            value={dueOn}
-            onChange={(e) => setDueOn(e.target.value)}
-          />
-        </Labelled>
+        <LabelledInput
+          label="Due"
+          className="sm:w-44"
+          type="date"
+          min={todayIso()}
+          value={dueOn}
+          onValue={setDueOn}
+        />
       )}
       {mode === "order" &&
         keepable.length > 0 &&
@@ -289,11 +265,11 @@ function OrderForm({
             one.
           </p>
         ))}
-      <Refusal message={error} />
+      <Refusal message={save.error} />
       <DialogButtons
         onCancel={onClose}
         save={mode === "order" ? "Raise PO" : "Keep prices"}
-        busy={busy}
+        busy={save.busy}
         disabled={chosen.length === 0}
       />
     </form>
@@ -309,14 +285,15 @@ function KeptPrices({
   readonly currency: PriceCurrency;
 }) {
   if (kept === null) return null;
+  const price = (value: number) => formatMoneyIn(value, currency, priceInMoney);
   const change = (now: number | null, then: number | null) =>
     then === null
       ? now === null
         ? "no price"
-        : `stays ${formatMoneyIn(now, currency, priceInMoney)}`
+        : `stays ${price(now)}`
       : now !== null && Math.abs(now - then) < 1e-6
-        ? `already ${formatMoneyIn(then, currency, priceInMoney)}`
-        : `${now === null ? "none" : formatMoneyIn(now, currency, priceInMoney)} → ${formatMoneyIn(then, currency, priceInMoney)}`;
+        ? `already ${price(then)}`
+        : `${now === null ? "none" : price(now)} → ${price(then)}`;
   const same = kept.buyingNow === kept.quotingNow && kept.buyingThen === kept.quotingThen;
   return (
     <div className="text-muted-foreground text-sm">

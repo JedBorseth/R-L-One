@@ -1,29 +1,23 @@
-import { useAtomSet } from "@effect/atom-react";
 import type { PurchaseOrderBookLine } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { useState } from "react";
 import { toast } from "sonner";
 import { moneyIn } from "@/components/money-in";
 import { PriceInput } from "@/components/price-input";
-import { mutationErrorMessage } from "@/components/stock/rpc-errors";
+import { stockErrors } from "@/components/stock/rpc-errors";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useCadRates } from "@/lib/cad-rates";
 import { dateTime } from "@/lib/format";
+import { inToast } from "@/lib/in-toast";
 import { cadTwin } from "@/lib/price-twin";
+import { useSave } from "@/lib/use-save";
 import {
   purchasingKey,
   setPurchaseOrderLineAcknowledgedAtom,
   setPurchaseOrderLineExpectedValueAtom,
 } from "@/rpc/purchasing";
 
-/**
- * The PO order book's entries on a line (OrderlineBOX PCKt008): the supplier's
- * acknowledgement, ticked on the row, and the value the buyer expects to be invoiced.
- */
-
 const lineName = (line: PurchaseOrderBookLine) => `${line.poNo}/${line.lineNo}`;
 
-/** Who recorded the acknowledgement and when, for the tick's tooltip. */
 export const acknowledgedText = (line: PurchaseOrderBookLine) =>
   line.acknowledgedAt
     ? `Acknowledged ${dateTime(line.acknowledgedAt)}${line.acknowledgedBy ? ` by ${line.acknowledgedBy}` : ""}`
@@ -37,38 +31,25 @@ export function AcknowledgedToggle({
   readonly line: PurchaseOrderBookLine;
   readonly canEdit: boolean;
 }) {
-  const set = useAtomSet(setPurchaseOrderLineAcknowledgedAtom, { mode: "promiseExit" });
-  const [saving, setSaving] = useState(false);
-  const acknowledged = line.acknowledgedAt !== null;
-
-  const toggle = async (next: boolean) => {
-    setSaving(true);
-    const exit = await set({
-      payload: { id: line.id, acknowledged: next },
-      reactivityKeys: [purchasingKey],
-    });
-    setSaving(false);
-    if (Exit.isFailure(exit)) {
-      toast.error(`Could not change the acknowledgement of ${lineName(line)}`, {
-        description: mutationErrorMessage(exit.cause),
-      });
-    }
-  };
-
+  const set = useSave(
+    setPurchaseOrderLineAcknowledgedAtom,
+    [purchasingKey],
+    inToast(`Could not change the acknowledgement of ${lineName(line)}`, stockErrors),
+  );
   return (
     <Checkbox
       aria-label={`Acknowledged ${lineName(line)}`}
       title={acknowledgedText(line)}
-      checked={acknowledged}
-      disabled={!canEdit || saving}
-      onCheckedChange={(next) => void toggle(next === true)}
+      checked={line.acknowledgedAt !== null}
+      disabled={!canEdit || set.busy}
+      onCheckedChange={(next) => void set.run({ id: line.id, acknowledged: next === true })}
     />
   );
 }
 
 /**
- * The expected value as an input that saves when it loses focus or on Enter; blank clears
- * it, and the line's own value shows as the placeholder. Read-only without `canEdit`.
+ * Saves when it loses focus or on Enter; blank clears it, and the line's own value shows as the
+ * placeholder.
  */
 export function ExpectedValueInput({
   line,
@@ -77,7 +58,11 @@ export function ExpectedValueInput({
   readonly line: PurchaseOrderBookLine;
   readonly canEdit: boolean;
 }) {
-  const set = useAtomSet(setPurchaseOrderLineExpectedValueAtom, { mode: "promiseExit" });
+  const set = useSave(
+    setPurchaseOrderLineExpectedValueAtom,
+    [purchasingKey],
+    inToast(`Could not save the expected value of ${lineName(line)}`, stockErrors),
+  );
   const stored = line.expectedValue === null ? "" : String(line.expectedValue);
   const [draft, setDraft] = useState(stored);
   const currency = useCadRates().buying(line);
@@ -102,19 +87,8 @@ export function ExpectedValueInput({
       setDraft(stored);
       return;
     }
-    const exit = await set({
-      payload: {
-        id: line.id,
-        expectedValue: value === null ? null : Math.round(value * 100) / 100,
-      },
-      reactivityKeys: [purchasingKey],
-    });
-    if (Exit.isFailure(exit)) {
-      toast.error(`Could not save the expected value of ${lineName(line)}`, {
-        description: mutationErrorMessage(exit.cause),
-      });
-      setDraft(stored);
-    }
+    const expectedValue = value === null ? null : Math.round(value * 100) / 100;
+    if (!(await set.run({ id: line.id, expectedValue }))) setDraft(stored);
   };
 
   return (

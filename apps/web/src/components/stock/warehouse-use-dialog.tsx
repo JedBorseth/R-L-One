@@ -1,24 +1,16 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { poRefText, type StockPartKind } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { useListed } from "@/components/customers/code-choices";
+import { dialogAbout } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
-import { ClosedDateNote } from "@/components/finance/closed-date";
-import { Refusal } from "@/components/refusal";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { FieldDescription } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { formatNumber, todayIso } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { partPalletsAtom, recordWarehouseUseAtom, stockKey } from "@/rpc/stock";
-import { mutationErrorMessage } from "./rpc-errors";
-import { movedOnPayload, STOCK_DATE_HINT, stockDateProblem } from "./stock-date";
+import { stockErrors } from "./rpc-errors";
+import { movedOnPayload, stockDateProblem } from "./stock-date";
+import { NoteField, StockDayField, StockForm, useBoxes } from "./stock-form";
 
-/** The part the warehouse team took stock of. */
 export interface WarehouseUsePart {
   readonly id: number;
   readonly partNo: string;
@@ -35,22 +27,11 @@ const OLDEST = "oldest";
  * first or from a chosen pallet, with an optional note. It goes into the stock audit as
  * warehouse use, with who and when, apart from adjustments and shipments.
  */
-export function WarehouseUseDialog({
-  part,
-  onOpenChange,
-}: {
-  /** `null` closes the dialog. */
-  readonly part: WarehouseUsePart | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={part !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 p-0 sm:max-w-[480px]">
-        {part && <WarehouseUseBody part={part} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
+export const WarehouseUseDialog = dialogAbout(
+  "part",
+  "gap-0 p-0 sm:max-w-[480px]",
+  WarehouseUseBody,
+);
 
 function WarehouseUseBody({
   part,
@@ -59,129 +40,102 @@ function WarehouseUseBody({
   readonly part: WarehouseUsePart;
   readonly onDone: () => void;
 }) {
-  const record = useAtomSet(recordWarehouseUseAtom, { mode: "promiseExit" });
-  const pallets = AsyncResult.getOrElse(useAtomValue(partPalletsAtom(part.id)), () => []);
-  const free = pallets.filter((p) => p.worksOrderNo === null);
-  const [quantity, setQuantity] = useState("");
-  const [palletId, setPalletId] = useState(OLDEST);
-  const [movedOn, setMovedOn] = useState<string>(todayIso);
-  const [note, setNote] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const save = useSave(recordWarehouseUseAtom, [stockKey], stockErrors);
+  const free = useListed(partPalletsAtom(part.id)).filter((p) => p.worksOrderNo === null);
+  const { values, box, pick } = useBoxes(() => ({
+    quantity: "",
+    palletId: OLDEST,
+    movedOn: todayIso() as string,
+    note: "",
+  }));
 
-  const save = async () => {
-    setError(null);
-    const amount = Number(quantity.trim());
-    if (quantity.trim() === "" || !Number.isFinite(amount) || amount <= 0) {
-      setError("Enter how many the warehouse used.");
-      return;
+  const take = async () => {
+    const amount = Number(values.quantity.trim());
+    if (!(Number.isFinite(amount) && amount > 0)) {
+      return save.refuse("Enter how many the warehouse used.");
     }
-    const chosen = free.find((p) => String(p.id) === palletId);
+    const chosen = free.find((p) => String(p.id) === values.palletId);
     const limit = chosen ? chosen.quantity : part.free;
     if (amount > limit) {
-      setError(
+      return save.refuse(
         chosen
           ? `Pallet #${chosen.id} has ${formatNumber(chosen.quantity)}.`
           : `Only ${formatNumber(part.free)} free in stock.`,
       );
-      return;
     }
-    const dateProblem = stockDateProblem(movedOn);
-    if (dateProblem) {
-      setError(dateProblem);
-      return;
-    }
-    setSaving(true);
-    const exit = await record({
-      payload: {
-        partId: part.id,
-        quantity: amount,
-        ...movedOnPayload(movedOn),
-        ...(chosen ? { palletId: chosen.id } : {}),
-        ...(note.trim() ? { note: note.trim() } : {}),
-      },
-      reactivityKeys: [stockKey],
+    const dateProblem = stockDateProblem(values.movedOn);
+    if (dateProblem) return save.refuse(dateProblem);
+    const note = values.note.trim();
+    const saved = await save.run({
+      partId: part.id,
+      quantity: amount,
+      ...movedOnPayload(values.movedOn),
+      ...(chosen && { palletId: chosen.id }),
+      ...(note && { note }),
     });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`${formatNumber(amount)} ${part.partNo} used in warehouse`, {
-        description: `Physical stock is now ${formatNumber(exit.value.physical)}.`,
-      });
-      onDone();
-    } else {
-      setError(mutationErrorMessage(exit.cause));
-    }
+    if (!saved) return;
+    toast.success(`${formatNumber(amount)} ${part.partNo} used in warehouse`, {
+      description: `Physical stock is now ${formatNumber(saved.value.physical)}.`,
+    });
+    onDone();
   };
 
   return (
-    <form onSubmit={submits(save)}>
-      <DialogHead framed title="Used in warehouse">
-        Take <span className="font-mono">{part.partNo}</span> out of stock for our own warehouse
-        team. It is recorded as warehouse use, not as an adjustment or a shipment.{" "}
-        {formatNumber(part.free)} free.
-      </DialogHead>
-
-      <div className="grid gap-5 px-6 py-5">
-        <InputField
-          id="warehouse-use-quantity"
-          label="Quantity used"
-          inputMode="decimal"
-          autoFocus
-          placeholder="0"
-          value={quantity}
-          onValue={setQuantity}
-        />
-        {free.length > 1 && (
-          <FieldBox
+    <StockForm
+      title="Used in warehouse"
+      hint={
+        <>
+          Take <span className="font-mono">{part.partNo}</span> out of stock for our own warehouse
+          team. It is recorded as warehouse use, not as an adjustment or a shipment.{" "}
+          {formatNumber(part.free)} free.
+        </>
+      }
+      error={save.error}
+      onSave={take}
+      onCancel={onDone}
+      save="Take out of stock"
+      disabled={save.busy}
+    >
+      <InputField
+        id="warehouse-use-quantity"
+        label="Quantity used"
+        inputMode="decimal"
+        autoFocus
+        placeholder="0"
+        {...box("quantity")}
+      />
+      {free.length > 1 && (
+        <FieldBox
+          id="warehouse-use-pallet"
+          label="Take from"
+          hint="Stock held for a job is never taken."
+        >
+          <Choice
+            {...pick("palletId")}
+            options={[
+              [OLDEST, part.kind === "board" ? "Oldest PO first" : "Oldest pallets first"],
+              ...free.map(
+                (p) =>
+                  [
+                    String(p.id),
+                    part.kind === "board"
+                      ? `${poRefText(p.poRef)} · ${formatNumber(p.quantity)} sheets`
+                      : `Pallet #${p.id} · ${p.locationCode} · ${formatNumber(p.quantity)}`,
+                  ] as const,
+              ),
+            ]}
             id="warehouse-use-pallet"
-            label="Take from"
-            hint="Stock held for a job is never taken."
-          >
-            <Choice
-              value={palletId}
-              onChange={setPalletId}
-              options={[
-                [OLDEST, part.kind === "board" ? "Oldest PO first" : "Oldest pallets first"],
-                ...free.map(
-                  (p) =>
-                    [
-                      String(p.id),
-                      part.kind === "board"
-                        ? `${poRefText(p.poRef)} · ${formatNumber(p.quantity)} sheets`
-                        : `Pallet #${p.id} · ${p.locationCode} · ${formatNumber(p.quantity)}`,
-                    ] as const,
-                ),
-              ]}
-              id="warehouse-use-pallet"
-              className="w-full"
-            />
-          </FieldBox>
-        )}
-        <FieldBox id="warehouse-use-date" label="Date">
-          <Input
-            id="warehouse-use-date"
-            type="date"
-            className="w-40"
-            max={todayIso()}
-            value={movedOn}
-            onChange={(e) => setMovedOn(e.target.value)}
-          />
-          <ClosedDateNote date={movedOn} />
-          <FieldDescription>{STOCK_DATE_HINT}</FieldDescription>
-        </FieldBox>
-        <FieldBox id="warehouse-use-note" label="Note (optional)">
-          <Textarea
-            id="warehouse-use-note"
-            rows={2}
-            placeholder="e.g. Packing bench"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
+            className="w-full"
           />
         </FieldBox>
-        <Refusal message={error} />
-      </div>
-
-      <DialogButtons framed onCancel={onDone} save="Take out of stock" disabled={saving} />
-    </form>
+      )}
+      <StockDayField id="warehouse-use-date" {...box("movedOn")} />
+      <NoteField
+        id="warehouse-use-note"
+        label="Note (optional)"
+        placeholder="e.g. Packing bench"
+        {...box("note")}
+      />
+    </StockForm>
   );
 }

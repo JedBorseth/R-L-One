@@ -1,7 +1,6 @@
 import { TaxCodeAttributes } from "@rl-one/domain";
-import { CONFIRM, type McpTool, PAGE, readTool, writeTool } from "../tool.ts";
+import { type McpTool, readTool, writeTool } from "../tool.ts";
 
-/** Code tables and tax codes. */
 export const SETUP_TOOLS: ReadonlyArray<McpTool> = [
   readTool("listReferenceCodes", {
     title: "List a code table",
@@ -14,7 +13,6 @@ export const SETUP_TOOLS: ReadonlyArray<McpTool> = [
       "account), income_account (the accounts invoice lines are charged to; isDefault marks the " +
       "default), crm_task_type, ink (stock inks) and outcome (what came of a customer contact). Retired codes are left out unless " +
       "includeInactive is true.",
-    defaults: { limit: PAGE },
   }),
   writeTool("upsertReferenceCode", {
     name: "saveTaxCode",
@@ -25,21 +23,15 @@ export const SETUP_TOOLS: ReadonlyArray<McpTool> = [
       "components ({name, ratePct, registrationNo}) whose rates add up to ratePct; invoices " +
       "print each on its own line. attributes replaces all the code's attributes, so send every " +
       "one each time: read the code first with listReferenceCodes (kind tax_code). " +
-      "Omitted description and sortOrder keep their values." +
-      CONFIRM,
+      "Omitted description and sortOrder keep their values.",
     fixed: { kind: "tax_code" },
     fields: { attributes: TaxCodeAttributes },
-    destructive: true,
-    idempotent: true,
   }),
   writeTool("setReferenceCodeActive", {
     title: "Retire or restore a code",
     description:
       "Retires a code (active false) so it is no longer offered, or restores it (active true), " +
       "in any code table (kind, as listReferenceCodes takes). Codes are never deleted; records " +
-      "already using a retired code keep it." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "already using a retired code keep it.",
   }),
 ];

@@ -1,14 +1,13 @@
-import { businessDate, CALLER_HEADER, STAFF_USER_HEADER, type StaffUser } from "@rl-one/domain";
-import * as Cause from "effect/Cause";
+import { businessDate, type StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { WRITE_SCOPE } from "../auth-options.ts";
-import { type BackendFetch, callBackend } from "./backend.ts";
+import { BACKEND, type BackendFetch, callBackend, claudeRequest } from "./backend.ts";
 import { FILE_LINK_PATH, signFileLink } from "./file-links.ts";
 import { MCP_INSTRUCTIONS } from "./instructions.ts";
-import { describeFailure, jsonResult, text } from "./result.ts";
+import { callFailed, jsonResult, text } from "./result.ts";
 import {
   inputSchema,
   isOfferedTo,
@@ -25,9 +24,8 @@ import {
 import { MCP_TOOLS } from "./tools.ts";
 
 /**
- * The MCP protocol revisions served, newest first. All are the session-era revisions:
- * this server never issues an `Mcp-Session-Id`, which they allow, so every POST stands on its
- * own and any Worker isolate can answer it.
+ * The MCP protocol revisions served, newest first. All let a server issue no `Mcp-Session-Id`, so
+ * any Worker isolate can answer any POST.
  */
 export const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"] as const;
 
@@ -44,17 +42,12 @@ export type McpAuthentication =
 export interface McpServerOptions {
   /** Resolves the request's bearer token to a member of staff and their permissions. */
   readonly authenticate: (request: Request) => Promise<McpAuthentication>;
-  /** The private backend worker. */
   readonly backend: BackendFetch;
   readonly version: string;
   /** Signs the short-lived file links some tools give (`file-links.ts`). */
   readonly secret: string;
-  /** Defaults to `MCP_TOOLS`. */
   readonly tools?: ReadonlyArray<McpTool>;
 }
-
-// ---------------------------------------------------------------------------------------
-// JSON-RPC messages
 
 const RequestId = Schema.Union([Schema.String, Schema.Number]);
 
@@ -103,16 +96,12 @@ const failure = (id: string | number | null, code: number, message: string): Rep
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-// ---------------------------------------------------------------------------------------
-// Tool calls
-
 /** What a write tool answers on a connection the person only let read. */
 export const READ_ONLY_CONNECTION =
   "This RL One connection can only read: when it was connected, changes weren't allowed. " +
   "To let Claude make changes, disconnect RL One in Claude (Settings → Connectors), connect " +
   "it again and leave “Let it make changes as you” ticked on RL One's page.";
 
-/** The member of staff a request is from, and what their connection may do. */
 interface Caller extends ToolContext {
   readonly scopes: ReadonlyArray<string>;
 }
@@ -127,10 +116,7 @@ const invalid = (tool: McpTool, problem: string) =>
     true,
   );
 
-/**
- * Runs an RPC tool: checks its arguments against the RPC's payload (and its typed fields), adds
- * its defaults and fixed arguments, calls the backend as the person.
- */
+/** Checks an RPC tool's arguments against its payload, and calls the backend as the person. */
 const runRpcTool = (
   call: ToolContext["call"],
   caller: ToolContext["caller"],
@@ -166,9 +152,8 @@ const runRpcTool = (
       saidYesTo,
     );
     if (Exit.isFailure(exit)) {
-      const error = Cause.findErrorOption(exit.cause);
-      if (Option.isNone(error)) yield* Effect.logError("MCP tool call died", exit.cause);
-      return text(describeFailure(Option.getOrUndefined(error)), true);
+      if (!Exit.hasFails(exit)) yield* Effect.logError("MCP tool call died", exit.cause);
+      return callFailed(exit.cause);
     }
     const whole = yield* Schema.encodeUnknownEffect(successSchema)(exit.value).pipe(Effect.orDie);
     return jsonResult(tool.trim ? tool.trim(whole as never) : whole);
@@ -187,9 +172,6 @@ const callTool = (caller: Caller, tool: McpTool, args: Readonly<Record<string, u
     if (decoded._tag === "Failure") return invalid(tool, decoded.failure.message);
     return yield* tool.run(decoded.success as never, caller);
   });
-
-// ---------------------------------------------------------------------------------------
-// Methods
 
 const handleMessage = (
   options: McpServerOptions,
@@ -245,16 +227,14 @@ const handleMessage = (
   });
 
 /**
- * The MCP endpoint: Streamable HTTP without sessions (docs/mcp.md). Every POST is checked
- * on its own: the bearer token gives the member of staff, and each tool call goes to the
- * backend as them, so permissions and redaction hold there; a tool that changes records also
- * needs the connection's `WRITE_SCOPE`.
- * Replies are plain JSON; there is no SSE stream (GET and DELETE answer 405).
+ * The MCP endpoint: Streamable HTTP without sessions (docs/mcp.md). Each POST's bearer token gives
+ * the member of staff, and each tool call goes to the backend as them, so permissions and redaction
+ * hold there; a tool that changes records also needs the connection's `WRITE_SCOPE`. There is no
+ * SSE stream (GET and DELETE answer 405).
  *
- * Hand-rolled rather than Effect's `McpServer`: its per-request transport for Workers
- * (`layerHttpRequestScoped`) serves only the sessionless 2026-07-28 revision, which Claude
- * doesn't speak yet, and its session transports keep sessions in memory, which Workers
- * isolates don't share.
+ * Hand-rolled rather than Effect's `McpServer`: its per-request transport for Workers serves only
+ * the sessionless 2026-07-28 revision, which Claude doesn't speak yet, and its session transports
+ * keep sessions in memory, which Workers isolates don't share.
  */
 export const makeMcpHandler =
   (options: McpServerOptions) =>
@@ -290,14 +270,7 @@ export const makeMcpHandler =
       permissions,
       call,
       run: (tool, args) => runRpcTool(call, staff, tool, args),
-      fetch: (path, init) => {
-        const headers = new Headers(init?.headers);
-        headers.set(STAFF_USER_HEADER, userHeader);
-        headers.set(CALLER_HEADER, "claude");
-        return options.backend(
-          new Request(`https://backend.internal${path}`, { ...init, headers }),
-        );
-      },
+      fetch: (path, init) => options.backend(claudeRequest(userHeader, `${BACKEND}${path}`, init)),
       fileLink: async (claims) =>
         `${site}${FILE_LINK_PATH}/${await signFileLink(options.secret, id, claims)}`,
       origin: site,

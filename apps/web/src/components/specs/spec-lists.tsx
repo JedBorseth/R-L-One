@@ -20,43 +20,32 @@ export function useSpecListTabs(
   const { canCall } = useAccess();
   const result = useAtomValue(recordTabCountsQuery("spec", spec.specNo));
   const counts = AsyncResult.isSuccess(result) ? result.value.item : undefined;
-  return [
-    ...(canCall("pageOrderLines")
-      ? [
-          {
-            value: "orders",
-            label: "Order history",
-            count: counts?.orderLines ?? undefined,
-            content: orderHistory,
-          },
-        ]
-      : []),
-    ...(canCall("listWorksOrders")
-      ? [
-          {
-            value: "jobs",
-            label: "Jobs",
-            count: counts?.jobs ?? undefined,
-            content: <SpecJobs specNo={spec.specNo} />,
-          },
-        ]
-      : []),
-    ...(canCall("listSpecSamples")
-      ? [
-          {
-            value: "samples",
-            label: "Samples",
-            count: counts?.samples ?? undefined,
-            content: (
-              <SpecSamples
-                specNo={spec.specNo}
-                versionNo={spec.versionNo}
-                versions={spec.versions}
-                archived={spec.archived}
-              />
-            ),
-          },
-        ]
-      : []),
+  const tabs: ReadonlyArray<RecordTab | false> = [
+    canCall("pageOrderLines") && {
+      value: "orders",
+      label: "Order history",
+      count: counts?.orderLines ?? undefined,
+      content: orderHistory,
+    },
+    canCall("listWorksOrders") && {
+      value: "jobs",
+      label: "Jobs",
+      count: counts?.jobs ?? undefined,
+      content: <SpecJobs specNo={spec.specNo} />,
+    },
+    canCall("listSpecSamples") && {
+      value: "samples",
+      label: "Samples",
+      count: counts?.samples ?? undefined,
+      content: (
+        <SpecSamples
+          specNo={spec.specNo}
+          versionNo={spec.versionNo}
+          versions={spec.versions}
+          archived={spec.archived}
+        />
+      ),
+    },
   ];
+  return tabs.filter((tab) => tab !== false);
 }

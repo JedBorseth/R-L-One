@@ -25,30 +25,18 @@ import { buildReadyRows, draftLabel, type ReadyRow, withStockLeft } from "./mode
 const DespatchSheet = openedLater(() => import("./despatch-sheet").then((m) => m.DespatchSheet));
 
 /**
- * Ship from a planning view (Trello card 83): the trips day page and the delivery schedule's
- * Table, Board and Trips tabs put a **Ship** button on each order line, in the same place on
- * each. It opens the shipping step over the view instead of going to the order or Shipping:
- *
- * - A line on an open draft note (its BOL printed before it ships) confirms that draft, with
- *   what was loaded (`ConfirmDraftBody`).
- * - Otherwise the customer's lines going to the same address that can ship now are listed with
- *   ticks: the line pressed, and those going with it (planned on the same trip, or the board's
- *   same courier trip or day) ticked to start with. Next is the Shipping screen's own Create
- *   BOL form (`CreateDespatchBody`): quantities and pallets to change for a part load, then
- *   Ship and invoice, or Save as draft. A lone line goes straight to the form.
- *
- * Once it ships, the new BOL opens in a side sheet over the view (Print BOL comes back to the
- * same view and scroll position); a draft opens its print page, which comes back the same way.
- * The view stays where it was the whole time.
+ * The Ship button of the planning views (the trips day page, and the delivery schedule's tabs): the
+ * shipping step opens over the view. A line on an open draft note confirms that draft. Otherwise
+ * the customer's lines going to the same address are listed with ticks, those going with the one
+ * pressed already ticked; a lone line goes straight to the BOL form. Printing comes back to the
+ * view as it was.
  */
 
-/** The order line (or call-off instalment) a Ship button ships. */
 export interface ShipTarget {
   readonly customerCode: string;
   readonly orderNo: number;
   readonly lineNo: number;
   readonly salesOrderLineId: number;
-  /** The call-off instalment; null for a line without a schedule, or for its unscheduled rest. */
   readonly callOffSeq: number | null;
   /** The planned trip the line is on: the customer's other lines planned on it start ticked. */
   readonly tripNo: number | null;
@@ -59,7 +47,6 @@ export interface ShipTarget {
     readonly salesOrderLineId: number;
     readonly callOffSeq: number | null;
   }>;
-  /** The open draft note the line is on, when the view knows it: Ship confirms that draft. */
   readonly draftNo?: number | null;
 }
 
@@ -69,8 +56,8 @@ const orderText = (t: { orderNo: number; lineNo: number; callOffSeq: number | nu
   `${t.orderNo}/${t.lineNo}${t.callOffSeq === null ? "" : ` #${t.callOffSeq}`}`;
 
 /**
- * Holds the Ship dialog and the BOL sheet for a planning view. It sits above the view's rows,
- * so a line that ships in full can leave the view while its BOL stays open.
+ * Sits above the view's rows, so a line that ships in full can leave the view while its BOL stays
+ * open.
  */
 export function ShipProvider({ children }: { readonly children: ReactNode }) {
   const [target, setTarget] = useState<ShipTarget | null>(null);
@@ -116,20 +103,18 @@ export function ShipProvider({ children }: { readonly children: ReactNode }) {
   );
 }
 
-/** The Ship button on a planning view's order line; nothing for staff who may not ship. */
 export function ShipButton({
   target,
   compact = false,
   className,
 }: {
   readonly target: ShipTarget;
-  /** The small size of a delivery board card's footer. */
   readonly compact?: boolean;
   readonly className?: string;
 }) {
   const open = useContext(ShipContext);
   const { canCall } = useAccess();
-  const onDraft = target.draftNo !== undefined && target.draftNo !== null;
+  const onDraft = target.draftNo != null;
   const allowed = onDraft
     ? canCall("confirmDraftDespatch") && canCall("getDraftDespatch")
     : canCall("createDespatch") && canCall("pageDespatchableLines");
@@ -176,14 +161,9 @@ interface BodyProps {
 
 function ShipBody(props: BodyProps) {
   const { draftNo } = props.target;
-  return draftNo !== undefined && draftNo !== null ? (
-    <DraftStep {...props} draftNo={draftNo} />
-  ) : (
-    <LinesStep {...props} />
-  );
+  return draftNo == null ? <LinesStep {...props} /> : <DraftStep {...props} draftNo={draftNo} />;
 }
 
-/** The line is on a draft note: confirm it with what was loaded. */
 function DraftStep({
   draftNo,
   target,
@@ -192,43 +172,28 @@ function DraftStep({
   onBusyChange,
 }: BodyProps & { readonly draftNo: number }) {
   const result = useAtomValue(draftDespatchAtom(draftNo));
-  if (AsyncResult.isSuccess(result)) {
-    const draft = result.value;
-    if (draft.status !== "open") {
-      return (
-        <Message
-          title={`Ship order ${orderText(target)}`}
-          onClose={onClose}
-          message={
-            draft.despatchNo === null
-              ? `BOL ${draftLabel(draftNo)} was cancelled.`
-              : `It shipped on BOL ${draft.despatchNo}.`
-          }
-        />
-      );
-    }
-    return (
-      <div className="p-6">
-        <ConfirmDraftBody
-          draft={draft}
-          cancelLabel="Cancel"
-          onCancel={onClose}
-          onConfirmed={onShipped}
-          onBusyChange={onBusyChange}
-        />
-      </div>
+  const says = (message: string) => <Message {...{ target, onClose, message }} />;
+  if (AsyncResult.isFailure(result))
+    return says(`Couldn't load BOL ${draftLabel(draftNo)}. ${describeCause(result.cause)}`);
+  if (!AsyncResult.isSuccess(result)) return <Loading target={target} />;
+  const draft = result.value;
+  if (draft.status !== "open")
+    return says(
+      draft.despatchNo === null
+        ? `BOL ${draftLabel(draftNo)} was cancelled.`
+        : `It shipped on BOL ${draft.despatchNo}.`,
     );
-  }
-  if (AsyncResult.isFailure(result)) {
-    return (
-      <Message
-        title={`Ship order ${orderText(target)}`}
-        onClose={onClose}
-        message={`Couldn't load BOL ${draftLabel(draftNo)}. ${describeCause(result.cause)}`}
+  return (
+    <div className="p-6">
+      <ConfirmDraftBody
+        draft={draft}
+        cancelLabel="Cancel"
+        onCancel={onClose}
+        onConfirmed={onShipped}
+        onBusyChange={onBusyChange}
       />
-    );
-  }
-  return <Loading target={target} />;
+    </div>
+  );
 }
 
 /** The ready row the button stands for: its instalment, else the line's first that can ship. */
@@ -242,13 +207,11 @@ const pressedRow = (rows: ReadonlyArray<ReadyRow>, target: ShipTarget): ReadyRow
   );
 };
 
-/** In stock, but some or all of it promised to deliveries due first. */
 const promisedText = (row: ReadyRow): string | null =>
   row.shipQty > row.readyQty
     ? `${formatNumber(row.shipQty - row.readyQty)} in stock promised to orders due first`
     : null;
 
-/** Why a row can't go on this BOL, if it can't. */
 const blocked = (row: ReadyRow): string | null =>
   row.shipQty <= 0
     ? "Nothing in stock"
@@ -256,8 +219,8 @@ const blocked = (row: ReadyRow): string | null =>
       ? `On BOL ${draftLabel(row.line.draftNo)}`
       : null;
 
-/** The customer's lines that can ship: pick those going on this BOL, then the BOL form. */
-function LinesStep({ target, onClose, onShipped, onDrafted, onBusyChange }: BodyProps) {
+function LinesStep(props: BodyProps) {
+  const { target } = props;
   const result = useAtomValue(customerDespatchableLinesAtom(target.customerCode));
   const today = todayIso();
   const rows = useMemo(
@@ -270,8 +233,7 @@ function LinesStep({ target, onClose, onShipped, onDrafted, onBusyChange }: Body
   if (rows === null) {
     return AsyncResult.isFailure(result) ? (
       <Message
-        title={`Ship order ${orderText(target)}`}
-        onClose={onClose}
+        {...props}
         message={`Couldn't load what is ready to ship. ${describeCause(result.cause)}`}
       />
     ) : (
@@ -282,8 +244,7 @@ function LinesStep({ target, onClose, onShipped, onDrafted, onBusyChange }: Body
   if (pressed === null || pressed.shipQty <= 0) {
     return (
       <Message
-        title={`Ship order ${orderText(target)}`}
-        onClose={onClose}
+        {...props}
         message="Nothing of it is in stock to ship yet: it can ship once finished stock is on a pallet."
         action={
           <Button variant="outline" asChild>
@@ -296,27 +257,10 @@ function LinesStep({ target, onClose, onShipped, onDrafted, onBusyChange }: Body
     );
   }
   // Printed already: its draft note is the BOL to confirm.
-  if (pressed.line.draftNo !== null) {
-    return (
-      <ShipBody
-        target={{ ...target, draftNo: pressed.line.draftNo }}
-        onClose={onClose}
-        onShipped={onShipped}
-        onDrafted={onDrafted}
-        onBusyChange={onBusyChange}
-      />
-    );
-  }
-  return (
-    <PickLines
-      target={target}
-      rows={rows}
-      pressed={pressed}
-      onClose={onClose}
-      onShipped={onShipped}
-      onDrafted={onDrafted}
-      onBusyChange={onBusyChange}
-    />
+  return pressed.line.draftNo !== null ? (
+    <ShipBody {...props} target={{ ...target, draftNo: pressed.line.draftNo }} />
+  ) : (
+    <PickLines {...props} rows={rows} pressed={pressed} />
   );
 }
 
@@ -328,15 +272,7 @@ function PickLines({
   onShipped,
   onDrafted,
   onBusyChange,
-}: {
-  readonly target: ShipTarget;
-  readonly rows: ReadonlyArray<ReadyRow>;
-  readonly pressed: ReadyRow;
-  readonly onClose: () => void;
-  readonly onShipped: (despatchNo: number) => void;
-  readonly onDrafted: (draftNo: number) => void;
-  readonly onBusyChange: (busy: boolean) => void;
-}) {
+}: BodyProps & { readonly rows: ReadonlyArray<ReadyRow>; readonly pressed: ReadyRow }) {
   // One delivery address per BOL: the pressed line's.
   const address = pressed.line.deliveryAddressId;
   const here = rows.filter((r) => r.line.deliveryAddressId === address);
@@ -380,7 +316,7 @@ function PickLines({
         cancelLabel={canPick ? "Back" : "Cancel"}
         onCreated={onShipped}
         onDrafted={onDrafted}
-        {...(target.onTrip === null ? {} : { tripNo: target.onTrip })}
+        tripNo={target.onTrip ?? undefined}
       />
     );
   }
@@ -474,10 +410,9 @@ function PickLines({
         </fieldset>
         {elsewhere > 0 && (
           <p className="text-muted-foreground text-xs">
-            {elsewhere} more {elsewhere === 1 ? "line" : "lines"} for {pressed.customerName}{" "}
-            {elsewhere === 1 ? "goes" : "go"} to another address: one BOL per address, so{" "}
-            {elsewhere === 1 ? "it ships" : "they ship"} on a BOL of{" "}
-            {elsewhere === 1 ? "its" : "their"} own.
+            {elsewhere === 1
+              ? `1 more line for ${pressed.customerName} goes to another address: one BOL per address, so it ships on a BOL of its own.`
+              : `${elsewhere} more lines for ${pressed.customerName} go to another address: one BOL per address, so they ship on a BOL of their own.`}
           </p>
         )}
       </div>
@@ -507,19 +442,19 @@ function Loading({ target }: { readonly target: ShipTarget }) {
 }
 
 function Message({
-  title,
+  target,
   message,
   action,
   onClose,
 }: {
-  readonly title: string;
+  readonly target: ShipTarget;
   readonly message: string;
   readonly action?: ReactNode;
   readonly onClose: () => void;
 }) {
   return (
     <div className="grid gap-4 p-6">
-      <DialogHead title={title}>{message}</DialogHead>
+      <DialogHead title={`Ship order ${orderText(target)}`}>{message}</DialogHead>
       <DialogButtons quiet onCancel={onClose} cancel="Close">
         {action}
       </DialogButtons>

@@ -1,11 +1,11 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { DespatchDetail } from "@rl-one/domain";
-import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import { FilesIcon, Loader2Icon, XIcon } from "lucide-react";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, type DialogProps } from "@/components/dialog-parts";
+import { errorTag } from "@/components/purchasing/po-meta";
 import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,6 @@ import { customerSeesByDefault } from "./proof-customer-tick";
 import { bolNumbersIn, type Match, matchOf } from "./proof-files";
 import { ACCEPT_ATTRIBUTE, useProofUpload } from "./proof-upload";
 
-/** The most files taken at once: each is a scan or a photo, sent one after the other. */
 const MAX_FILES = 100;
 
 interface ProofFile {
@@ -26,18 +25,11 @@ interface ProofFile {
   readonly file: File;
   /** The BOL number typed for it; null while the name decides. */
   readonly typed: string | null;
-  /** Why the last upload of it failed. */
   readonly error: string | null;
 }
 
 /** "Upload signed BOLs…": many scans at once, each to the BOL whose number its name holds. */
-export function ProofsDialog({
-  open,
-  onOpenChange,
-}: {
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
+export function ProofsDialog({ open, onOpenChange }: DialogProps) {
   const [busy, setBusy] = useState(false);
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
@@ -82,7 +74,7 @@ function ProofsForm({
         const exit = await lookUp({ payload: { despatchNo } });
         if (Exit.isSuccess(exit)) {
           setKnown((prev) => new Map(prev).set(despatchNo, exit.value));
-        } else if (isNotFound(exit.cause)) {
+        } else if (errorTag(exit.cause) === "NotFound") {
           setKnown((prev) => new Map(prev).set(despatchNo, null));
         } else {
           // Asked again the next time the list changes.
@@ -282,10 +274,3 @@ function ProofsForm({
     </DialogContent>
   );
 }
-
-const isNotFound = (cause: Cause.Cause<unknown>): boolean => {
-  const error = Cause.squash(cause);
-  return (
-    typeof error === "object" && error !== null && "_tag" in error && error._tag === "NotFound"
-  );
-};

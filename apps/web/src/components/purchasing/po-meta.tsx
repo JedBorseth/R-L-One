@@ -20,9 +20,8 @@ import { useAccess } from "@/lib/access";
 import { daysBetween, formatDate, formatDue, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/**
- * Labels, tones and small pieces shared by the purchasing and supplier screens.
- */
+const optionsOf = (labels: Record<string, string>): ReadonlyArray<FacetOption> =>
+  Object.entries(labels).map(([value, label]) => ({ value, label }));
 
 export const poTypeLabels: Record<PurchaseOrderType, string> = {
   sundry: "Sundry",
@@ -39,23 +38,19 @@ export const poCategoryLabels: Record<PurchaseOrderCategory, string> = {
   sundries: "Sundries",
 };
 
-/** What a PO list shows as its state: `part_received` is an open PO with goods in. */
-export type PoDisplayStatus = "open" | "part_received" | "complete" | "cancelled";
-
-const poStatus: Record<PoDisplayStatus, { label: string; tone: Tone }> = {
+/** What a line shows as its state, and a PO in the lists: part received is open, with goods in. */
+export const lineStatus: Record<PurchaseOrderLineStatus, { label: string; tone: Tone }> = {
   open: { label: "Open", tone: "info" },
   part_received: { label: "Part received", tone: "brand" },
   complete: { label: "Complete", tone: "success" },
   cancelled: { label: "Cancelled", tone: "neutral" },
 };
 
-export const poStatusOptions: ReadonlyArray<FacetOption> = (
-  Object.keys(poStatus) as Array<PoDisplayStatus>
-).map((value) => ({ value, label: poStatus[value].label }));
+export const poStatusOptions: ReadonlyArray<FacetOption> = Object.entries(lineStatus).map(
+  ([value, { label }]) => ({ value, label }),
+);
 
-export const poTypeOptions: ReadonlyArray<FacetOption> = (
-  Object.keys(poTypeLabels) as Array<PurchaseOrderType>
-).map((value) => ({ value, label: poTypeLabels[value] }));
+export const poTypeOptions = optionsOf(poTypeLabels);
 
 /** Whether a PO has gone to the supplier, as the list's **Sent** column and filter say it. */
 export const poSendStateLabels: Record<PurchaseOrderSendState, string> = {
@@ -65,36 +60,19 @@ export const poSendStateLabels: Record<PurchaseOrderSendState, string> = {
   sent: "Sent",
 };
 
-export const poSendStateOptions: ReadonlyArray<FacetOption> = (
-  Object.keys(poSendStateLabels) as Array<PurchaseOrderSendState>
-).map((value) => ({ value, label: poSendStateLabels[value] }));
-
-export function PoStatusBadge({ status }: { readonly status: PoDisplayStatus }) {
-  const s = poStatus[status];
-  return <StatusBadge tone={s.tone}>{s.label}</StatusBadge>;
-}
-
-export const displayStatus = (
-  status: PurchaseOrderStatus,
-  anyReceived: boolean,
-): PoDisplayStatus => (status === "open" && anyReceived ? "part_received" : status);
-
-export const lineStatus: Record<PurchaseOrderLineStatus, { label: string; tone: Tone }> = {
-  open: { label: "Open", tone: "info" },
-  part_received: { label: "Part received", tone: "brand" },
-  complete: { label: "Complete", tone: "success" },
-  cancelled: { label: "Cancelled", tone: "neutral" },
-};
+export const poSendStateOptions = optionsOf(poSendStateLabels);
 
 export function PoLineStatusBadge({ status }: { readonly status: PurchaseOrderLineStatus }) {
   const s = lineStatus[status];
   return <StatusBadge tone={s.tone}>{s.label}</StatusBadge>;
 }
 
-/**
- * Money in the PO's currency; CAD shows as "$", others carry their code. `null` (a cost
- * the user can't see) shows as a dash.
- */
+export const displayStatus = (
+  status: PurchaseOrderStatus,
+  anyReceived: boolean,
+): PurchaseOrderLineStatus => (status === "open" && anyReceived ? "part_received" : status);
+
+/** CAD shows as "$", others carry their code; a cost the user can't see (`null`) as a dash. */
 export { formatAmount } from "./po-wording";
 
 /** Value of what is still to arrive on an open line; `null` when the user can't see costs. */
@@ -109,10 +87,7 @@ export const outstandingValue = (line: {
       ? (line.value * line.outstandingQty) / line.quantity
       : 0;
 
-/**
- * A line's value in Canadian dollars at its PO's rate, for figures that add POs up; `null` when
- * the PO has no rate to convert at, or when the user can't see costs.
- */
+/** At the PO's rate; `null` when it has none, or when the user can't see costs. */
 export const homeValue = (line: {
   readonly value: number | null;
   readonly localValue: number | null;
@@ -130,9 +105,8 @@ export const hasNoPrice = (line: Pick<PurchaseOrderBookLine, "price">) => line.p
 export const NO_PRICE = "No price";
 
 /**
- * How much of a PO is in, 0 to 1: by what its lines are worth, each at most what was ordered. A
- * line with no price has no worth to go by, so with one on it every line counts alike, by its
- * quantity.
+ * How much is in, 0 to 1, by what the lines are worth, each at most what was ordered. With an
+ * unpriced line on it every line counts alike, by its quantity.
  */
 export const receivedShare = (
   lines: ReadonlyArray<
@@ -169,7 +143,6 @@ export const leftOutNote = (lines: ReadonlyArray<PurchaseOrderBookLine>): string
   ].join("");
 };
 
-/** Sum of values that may be hidden: `null` if any is. */
 export const sumValues = (values: Iterable<number | null>): number | null => {
   let total = 0;
   for (const v of values) {
@@ -179,7 +152,14 @@ export const sumValues = (values: Iterable<number | null>): number | null => {
   return total;
 };
 
-export type DueState = "late" | "soon" | "later" | "none";
+type DueState = "late" | "soon" | "later" | "none";
+
+export const dueClass: Record<DueState, string> = {
+  late: "text-critical-ink font-medium",
+  soon: "text-warning-ink font-medium",
+  later: "text-muted-foreground",
+  none: "text-muted-foreground",
+};
 
 export const dueState = (dueOn: string | null, today = todayIso()): DueState => {
   if (!dueOn) return "none";
@@ -189,7 +169,6 @@ export const dueState = (dueOn: string | null, today = todayIso()): DueState => 
   return "later";
 };
 
-/** A due date with its relative phrasing, coloured when late or close. */
 export function DueDate({
   dueOn,
   settled = false,
@@ -201,20 +180,11 @@ export function DueDate({
   readonly className?: string;
 }) {
   if (!dueOn) return <span className="text-muted-foreground">—</span>;
-  const state = settled ? "later" : dueState(dueOn);
   return (
     <span className={cn("inline-flex items-baseline gap-2 tabular", className)}>
       <span data-whole="">{formatDate(dueOn)}</span>
       {!settled && (
-        <span
-          data-aside="note"
-          className={cn(
-            "text-xs",
-            state === "late" && "text-critical-ink font-medium",
-            state === "soon" && "text-warning-ink font-medium",
-            state === "later" && "text-muted-foreground",
-          )}
-        >
+        <span data-aside="note" className={cn("text-xs", dueClass[dueState(dueOn)])}>
           {formatDue(dueOn)}
         </span>
       )}
@@ -222,7 +192,6 @@ export function DueDate({
   );
 }
 
-/** A thin received-vs-ordered bar. */
 export function ReceiptBar({
   received,
   ordered,
@@ -256,13 +225,12 @@ export function ReceiptBar({
 }
 
 /**
- * A line still to come whose day has passed: the supplier's last date, else its due date
- * (`etaOn`), as Chase suppliers and the dashboard's **PO lines overdue** count it.
+ * Its day, the supplier's last date or else its due date (`etaOn`), has passed, as Chase suppliers
+ * and the dashboard's **PO lines overdue** count it.
  */
 export const isOverdueLine = (line: Pick<PurchaseOrderBookLine, "etaOn">, today = todayIso()) =>
   line.etaOn !== null && line.etaOn < today;
 
-/** Per-PO facts derived from its outstanding lines. */
 export interface PoLineFacts {
   /** Earliest day a line still to come is expected: the supplier's last date, else its due date. */
   readonly nextDue: string | null;
@@ -270,7 +238,6 @@ export interface PoLineFacts {
   readonly anyReceived: boolean;
   /** `null` when the user can't see costs. */
   readonly outstandingValue: number | null;
-  /** Lines still open or part received. */
   readonly outstandingLines: number;
   /** Those of them with no price: `outstandingValue` is without them. */
   readonly outstandingNoPrice: number;
@@ -300,7 +267,6 @@ export const factsByPo = (lines: ReadonlyArray<PurchaseOrderBookLine>, today = t
   return facts;
 };
 
-/** The `_tag` of a failed RPC's expected error, if it has one. */
 export const errorTag = (cause: Cause.Cause<unknown>): string | undefined => {
   const error = Option.getOrUndefined(Cause.findErrorOption(cause));
   return typeof error === "object" && error !== null && "_tag" in error
@@ -309,9 +275,8 @@ export const errorTag = (cause: Cause.Cause<unknown>): string | undefined => {
 };
 
 /**
- * The PO types lines are added to by hand here: sundries, stocked products, board (stock
- * sheets) and tooling (dies and plates). Job board comes from Board to order and back-to-back
- * lines from the sales order, but every line, of any PO, can be edited, completed or cancelled.
+ * The PO types lines are added to by hand. Job board comes from Board to order and back-to-back
+ * lines from the sales order.
  */
 export const entersLines = (order: PurchaseOrder) =>
   order.type === "sundry" ||
@@ -319,7 +284,6 @@ export const entersLines = (order: PurchaseOrder) =>
   order.type === "board" ||
   order.type === "tooling";
 
-/** Where the supplier delivers, as the PO page and the printed PO say it. */
 export const deliverToLabel: Record<PurchaseDeliverTo, string> = {
   company: "Our works",
   customer: "Customer's delivery address",
@@ -332,10 +296,12 @@ export const sendMethodLabels: Record<PurchaseOrderSendMethod, string> = {
   post: "Post",
   other: "Other",
 };
+export const sendMethods = Object.entries(sendMethodLabels) as ReadonlyArray<
+  [PurchaseOrderSendMethod, string]
+>;
 
 /**
- * Whether the user may cancel a receipt: with `goods.receive` any, otherwise only one of goods the
- * supplier took straight to the customer.
+ * With `goods.receive` any, otherwise only one of goods the supplier took straight to the customer.
  */
 export function useCanCancelReceipt() {
   const { can, canCall } = useAccess();
