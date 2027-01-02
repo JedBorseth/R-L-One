@@ -36,7 +36,7 @@ interface Filters<K extends keyof BolsSearch> {
 }
 
 /** A typed order or BOL number; undefined while it isn't one. */
-const positive = (value: string) => {
+export const positive = (value: string) => {
   const n = Number(value);
   return Number.isInteger(n) && n > 0 ? n : undefined;
 };
