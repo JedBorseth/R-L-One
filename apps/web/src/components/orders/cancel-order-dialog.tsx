@@ -1,56 +1,22 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type {
-  BoardOnOrder,
-  CancelLineBoardPo,
-  CancelLineMadeStock,
-  SalesOrder,
-} from "@rl-one/domain";
-import * as Cause from "effect/Cause";
-import * as Exit from "effect/Exit";
-import * as Option from "effect/Option";
+import { useAtomValue } from "@effect/atom-react";
+import type { SalesOrder } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, dialogWhen } from "@/components/dialog-parts";
 import { InvoiceLink } from "@/components/links";
-import {
-  BoardStaysNote,
-  cancelOrderKeys,
-  MadeStockChoice,
-} from "@/components/orders/cancel-line-dialog";
+import { poLinesText, useEndLines } from "@/components/orders/cancel-line-dialog";
+import { capital } from "@/components/orders/parts";
 import { useCancelPurchases } from "@/components/orders/purchase-lines";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
 import { describeExit, isAlreadyCancelled } from "@/lib/errors";
 import { formatInteger, formatMoneyIn } from "@/lib/format";
+import { given } from "@/lib/given";
 import { queryIf } from "@/rpc/allowed";
 import { orderDepositsAtom } from "@/rpc/invoices";
 import { cancelSalesOrderAtom, orderLineAmendmentPreviewQuery } from "@/rpc/orders";
-
-/**
- * Confirm, then cancel every open line of an order in one go, by the rules a single line is
- * cancelled by (`CancelLineDialog`): one answer about finished stock and board on order covers
- * them all, and a line that can't be cancelled stops the rest.
- */
-export function CancelOrderDialog({
-  order,
-  open,
-  onOpenChange,
-}: {
-  readonly order: SalesOrder;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        {open && <CancelOrder order={order} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 const lineList = (lines: SalesOrder["lines"]) =>
   `${lines.length === 1 ? "Line" : "Lines"} ${lines.map((l) => l.lineNo).join(", ")}`;
@@ -104,10 +70,6 @@ function CancelOrder({
   readonly order: SalesOrder;
   readonly onDone: () => void;
 }) {
-  const cancel = useAtomSet(cancelSalesOrderAtom, { mode: "promiseExit" });
-  const [pending, setPending] = useState(false);
-  const [onOrder, setOnOrder] = useState<BoardOnOrder | null>(null);
-  const [madeStock, setMadeStock] = useState<CancelLineMadeStock | null>(null);
   // The lines as they were on opening: cancelling them must not empty the dialog under us.
   const [lines] = useState(() => order.lines.filter((l) => l.status === "open"));
   const previews = useMemo(
@@ -131,55 +93,49 @@ function CancelOrder({
   const kept = order.lines.filter((l) => l.status === "complete");
   const loading = loaded === undefined && !AsyncResult.isFailure(result);
 
-  const confirm = async (choice?: CancelLineBoardPo) => {
-    setPending(true);
-    const boardPo = choice ?? purchases.boardPo;
-    const { boughtInPo } = purchases;
-    const exit = await cancel({
-      payload: {
-        orderNo: order.orderNo,
-        ...(boardPo === undefined ? {} : { boardPo }),
-        ...(boughtInPo === undefined ? {} : { boughtInPo }),
-        ...(madeStock === null ? {} : { madeStock }),
+  const ending = useEndLines(cancelSalesOrderAtom, {
+    madeQty,
+    boardPo: purchases.boardPo,
+    refused: (error, exit) => {
+      if (isAlreadyCancelled(error)) {
+        toast(`Order ${order.orderNo} is already cancelled`);
+        onDone();
+        return;
+      }
+      const why = describeExit(exit, {
+        Forbidden: () => "Cancelling a PO line with it needs purchasing permission.",
+      });
+      toast.error(`Order ${order.orderNo} can't be cancelled`, {
+        description: why && capital(why),
+      });
+    },
+  });
+
+  const confirm = async () => {
+    const done = await ending.end({
+      orderNo: order.orderNo,
+      ...given({ boughtInPo: purchases.boughtInPo }),
+    });
+    if (!done) return;
+    toast.success(
+      kept.length > 0
+        ? `What was left of order ${order.orderNo} is cancelled`
+        : `Order ${order.orderNo} cancelled`,
+      {
+        description:
+          purchases.cancels.length > 0
+            ? `Cancelled with it: ${poLinesText(purchases.cancels)}.`
+            : undefined,
       },
-      reactivityKeys: cancelOrderKeys,
-    });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(
-        kept.length > 0
-          ? `What was left of order ${order.orderNo} is cancelled`
-          : `Order ${order.orderNo} cancelled`,
-        {
-          description:
-            purchases.cancels.length > 0
-              ? `Cancelled with it: ${purchases.cancels.map((l) => `PO ${l.poNo} line ${l.lineNo}`).join(", ")}.`
-              : undefined,
-        },
-      );
-      onDone();
-      return;
-    }
-    const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
-    if (error?._tag === "BoardOnOrder") {
-      setOnOrder(error);
-      return;
-    }
-    if (isAlreadyCancelled(error)) {
-      toast(`Order ${order.orderNo} is already cancelled`);
-      onDone();
-      return;
-    }
-    const why = describeExit(exit, {
-      Forbidden: () => "Cancelling a PO line with it needs purchasing permission.",
-    });
-    toast.error(`Order ${order.orderNo} can't be cancelled`, {
-      description: why && `${why.charAt(0).toUpperCase()}${why.slice(1)}`,
-    });
+    );
+    onDone();
   };
 
   const owed = useOwedBack(order);
-  const unanswered = madeQty > 0 && madeStock === null;
+  const blocked =
+    shipped.length > 0
+      ? `${lineList(shipped)} ${shipped.length === 1 ? "has" : "have"} part shipped, so the order can't be cancelled whole. Amend ${shipped.length === 1 ? "its quantity" : "their quantities"} to what shipped, then cancel the rest.`
+      : purchases.blocked;
   return (
     <>
       <DialogHead
@@ -211,14 +167,7 @@ function CancelOrder({
           {started.length === 1 ? "it stands" : "they stand"} instead.
         </p>
       )}
-      {madeQty > 0 && (
-        <MadeStockChoice
-          title={`The ${formatInteger(madeQty)} already made`}
-          madeQty={madeQty}
-          value={madeStock}
-          onChange={setMadeStock}
-        />
-      )}
+      {ending.made(`The ${formatInteger(madeQty)} already made`)}
       {purchases.element}
       {owed.length > 0 && (
         <div
@@ -230,33 +179,36 @@ function CancelOrder({
           <ul className="grid gap-1">{owed}</ul>
         </div>
       )}
-      {(shipped.length > 0 || purchases.blocked !== null) && (
+      {blocked !== null && (
         <p role="alert" className="bg-critical-soft text-critical-ink rounded-lg px-4 py-3 text-sm">
-          {shipped.length > 0
-            ? `${lineList(shipped)} ${shipped.length === 1 ? "has" : "have"} part shipped, so the order can't be cancelled whole. Amend ${shipped.length === 1 ? "its quantity" : "their quantities"} to what shipped, then cancel the rest.`
-            : purchases.blocked}
+          {blocked}
         </p>
       )}
-      {onOrder && <BoardStaysNote onOrder={onOrder} what="order" />}
+      {ending.board("order")}
       <DialogButtons
         onCancel={onDone}
-        locked={pending}
+        locked={ending.busy}
         cancel="Keep order"
         save={
-          pending
+          ending.busy
             ? "Cancelling…"
-            : onOrder
+            : ending.onOrder
               ? "Cancel order, keep board"
               : purchases.cancels.length > 0
                 ? "Cancel order and PO lines"
                 : "Cancel order"
         }
         destructive
-        disabled={
-          pending || loading || unanswered || shipped.length > 0 || purchases.blocked !== null
-        }
-        onSave={() => confirm(onOrder ? "keep" : undefined)}
+        disabled={ending.busy || loading || ending.unanswered || blocked !== null}
+        onSave={confirm}
       />
     </>
   );
 }
+
+/**
+ * Confirm, then cancel every open line of an order in one go, by the rules a single line is
+ * cancelled by (`CancelLineDialog`): one answer covers them all, and a line that can't be
+ * cancelled stops the rest.
+ */
+export const CancelOrderDialog = dialogWhen("sm:max-w-lg", CancelOrder);

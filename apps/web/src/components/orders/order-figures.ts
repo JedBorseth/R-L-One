@@ -1,7 +1,10 @@
-import type { KitComponentChange, SalesOrder, SalesOrderLine } from "@rl-one/domain";
+import type { IsoDate, KitComponentChange, SalesOrder, SalesOrderLine } from "@rl-one/domain";
 import type { PriceUnits } from "@/hooks/use-price-units";
 import { formatDate, formatInteger } from "@/lib/format";
 import { isClosedShort, shippedOf, wholePercent } from "./order-status";
+
+/** Whether a date box holds a whole date. */
+export const isDate = (text: string): text is IsoDate => /^\d{4}-\d{2}-\d{2}$/.test(text);
 
 /**
  * The value still to ship on a line: its share by quantity, except that a lot price is billed

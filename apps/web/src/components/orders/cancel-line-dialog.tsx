@@ -1,26 +1,27 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type {
   BoardOnOrder,
   CancelLineBoardPo,
   CancelLineMadeStock,
+  LinkedPurchaseLine,
   SalesOrderLine,
 } from "@rl-one/domain";
 import * as Cause from "effect/Cause";
-import * as Exit from "effect/Exit";
+import type * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useId, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, dialogWhen } from "@/components/dialog-parts";
 import { OtherLines, repricedText } from "@/components/orders/other-lines";
+import { capital, RadioRow } from "@/components/orders/parts";
 import { useCancelPurchases } from "@/components/orders/purchase-lines";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { describeCause } from "@/lib/errors";
+import { RadioGroup } from "@/components/ui/radio-group";
+import { type ContractError, describeCause } from "@/lib/errors";
 import { formatInteger } from "@/lib/format";
+import { given } from "@/lib/given";
+import { useSave } from "@/lib/use-save";
 import { kitsKey } from "@/rpc/kits";
 import { cancelOrderLineAtom, orderLineCancelPreviewQuery, salesOrdersKey } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
@@ -38,33 +39,11 @@ export const cancelOrderKeys = [
   stockKey,
 ];
 
-/**
- * Confirm, then cancel one order line. Its job is cancelled with it, or completed as it stands
- * when production has already booked, issued board or made stock on it; finished stock it made
- * goes to waste or to stock as staff choose (`madeStock`). What is on order for it
- * goes in the same call: a back-to-back PO line its item is bought on is cancelled with it
- * (`boughtInPo`), and board on order for its job is cancelled or kept (`boardPo`), as staff
- * who may change POs tick. A PO line received on or locked stays, and is explained.
- */
-export function CancelLineDialog({
-  line,
-  open,
-  onOpenChange,
-}: {
-  readonly line: SalesOrderLine;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        {open && <CancelLine line={line} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
+/** "PO 5001 line 2, PO 5002 line 1". */
+export const poLinesText = (lines: ReadonlyArray<Pick<LinkedPurchaseLine, "poNo" | "lineNo">>) =>
+  lines.map((l) => `PO ${l.poNo} line ${l.lineNo}`).join(", ");
 
-/** Where the finished stock a cancelled line's job made goes. */
+/** Where the finished stock a line's job made goes. */
 export function MadeStockChoice({
   title,
   madeQty,
@@ -76,7 +55,6 @@ export function MadeStockChoice({
   readonly value: CancelLineMadeStock | null;
   readonly onChange: (value: CancelLineMadeStock) => void;
 }) {
-  const madeId = useId();
   return (
     <fieldset className="grid gap-3 rounded-lg border px-4 py-3 text-sm">
       <legend className="px-1 font-medium">{title}</legend>
@@ -85,34 +63,76 @@ export function MadeStockChoice({
         value={value ?? ""}
         onValueChange={(next) => onChange(next as CancelLineMadeStock)}
       >
-        <div className="flex items-center gap-2">
-          <RadioGroupItem id={`${madeId}-waste`} value="waste" />
-          <Label htmlFor={`${madeId}-waste`}>Write them off to waste</Label>
-        </div>
-        <div className="flex items-center gap-2">
-          <RadioGroupItem id={`${madeId}-stock`} value="stock" />
-          <Label htmlFor={`${madeId}-stock`}>Keep them as free stock</Label>
-        </div>
+        <RadioRow value="waste">Write them off to waste</RadioRow>
+        <RadioRow value="stock">Keep them as free stock</RadioRow>
       </RadioGroup>
     </fieldset>
   );
 }
 
-/** The server found board on order nobody answered for: purchasing cancels it, or it stays. */
-export function BoardStaysNote({
-  onOrder,
-  what,
-}: {
-  readonly onOrder: BoardOnOrder;
-  readonly what: "line" | "order";
-}) {
-  return (
-    <p role="alert" className="bg-muted/40 rounded-lg border px-4 py-3 text-sm">
-      Board for job {onOrder.worksOrderNo} is on order:{" "}
-      {onOrder.lines.map((l) => `PO ${l.poNo} line ${l.lineNo}`).join(", ")}. Purchasing can cancel
-      it; or cancel the {what} and let the board come in as free stock.
-    </p>
-  );
+interface Answers {
+  readonly boardPo?: CancelLineBoardPo;
+  readonly madeStock?: CancelLineMadeStock;
+}
+
+/**
+ * Ends order lines early: asks where what their jobs made goes, and sends that with the answer
+ * about board on order. Board nobody answered for, which the server found, is said (`board`), and
+ * the next try keeps it. `refused` says any other refusal.
+ */
+export function useEndLines<P extends Answers, A, E>(
+  atom: Parameters<typeof useSave<P, A, E>>[0],
+  {
+    madeQty,
+    boardPo,
+    refused,
+  }: {
+    readonly madeQty: number;
+    readonly boardPo: CancelLineBoardPo | undefined;
+    readonly refused: (
+      error: ContractError | undefined,
+      exit: Exit.Failure<unknown, unknown>,
+    ) => void;
+  },
+) {
+  const [onOrder, setOnOrder] = useState<BoardOnOrder | null>(null);
+  const [madeStock, setMadeStock] = useState<CancelLineMadeStock | null>(null);
+  const { run, busy } = useSave(atom, cancelOrderKeys, (exit) => {
+    const failure = exit as Exit.Failure<unknown, ContractError>;
+    const error = Option.getOrUndefined(Cause.findErrorOption(failure.cause));
+    if (error?._tag === "BoardOnOrder") setOnOrder(error);
+    else refused(error, failure);
+    return null;
+  });
+  return {
+    busy,
+    onOrder: onOrder !== null,
+    unanswered: madeQty > 0 && madeStock === null,
+    end: (payload: Omit<P, keyof Answers>) =>
+      run({
+        ...payload,
+        ...given({
+          boardPo: onOrder ? "keep" : boardPo,
+          madeStock: madeStock ?? undefined,
+        }),
+      } as P),
+    made: (title: string): ReactNode =>
+      madeQty > 0 && (
+        <MadeStockChoice
+          title={title}
+          madeQty={madeQty}
+          value={madeStock}
+          onChange={setMadeStock}
+        />
+      ),
+    board: (what: "line" | "order"): ReactNode =>
+      onOrder && (
+        <p role="alert" className="bg-muted/40 rounded-lg border px-4 py-3 text-sm">
+          Board for job {onOrder.worksOrderNo} is on order: {poLinesText(onOrder.lines)}. Purchasing
+          can cancel it; or cancel the {what} and let the board come in as free stock.
+        </p>
+      ),
+  };
 }
 
 function CancelLine({
@@ -122,71 +142,52 @@ function CancelLine({
   readonly line: SalesOrderLine;
   readonly onDone: () => void;
 }) {
-  const cancel = useAtomSet(cancelOrderLineAtom, { mode: "promiseExit" });
-  const [pending, setPending] = useState(false);
-  const [onOrder, setOnOrder] = useState<BoardOnOrder | null>(null);
-  const preview = useAtomValue(orderLineCancelPreviewQuery(line.id));
-  const lines = AsyncResult.isSuccess(preview) ? preview.value.purchaseLines : undefined;
-  const started = AsyncResult.isSuccess(preview) && preview.value.jobStarted;
-  const madeQty = AsyncResult.isSuccess(preview) ? preview.value.jobMadeQty : 0;
-  const [madeStock, setMadeStock] = useState<CancelLineMadeStock | null>(null);
-  const purchases = useCancelPurchases(lines);
-  const otherLines = AsyncResult.isSuccess(preview) ? preview.value.otherLines : [];
+  const result = useAtomValue(orderLineCancelPreviewQuery(line.id));
+  const preview = AsyncResult.isSuccess(result) ? result.value : undefined;
+  const madeQty = preview?.jobMadeQty ?? 0;
+  const purchases = useCancelPurchases(preview?.purchaseLines);
+  const otherLines = preview?.otherLines ?? [];
   const [repriceOthers, setRepriceOthers] = useState(true);
+  const ending = useEndLines(cancelOrderLineAtom, {
+    madeQty,
+    boardPo: purchases.boardPo,
+    refused: (error, { cause }) => {
+      const cant = `Line ${line.lineNo} can't be cancelled`;
+      if (error?._tag === "InvalidState" || error?._tag === "ValidationFailed") {
+        toast.error(cant, { description: `${capital(error.message)}.` });
+      } else if (error?._tag === "Forbidden") {
+        toast.error(cant, {
+          description: "Cancelling a PO line with it needs purchasing permission.",
+        });
+      } else if (error?._tag === "NotFound") {
+        toast.error("That line no longer exists", {
+          description: "Reload the order and try again.",
+        });
+      } else {
+        toast.error("Couldn't cancel the line", { description: describeCause(cause) });
+      }
+    },
+  });
 
-  const confirm = async (choice?: CancelLineBoardPo) => {
-    setPending(true);
-    const boardPo = choice ?? purchases.boardPo;
-    const { boughtInPo } = purchases;
-    const exit = await cancel({
-      payload: {
-        lineId: line.id,
-        ...(boardPo === undefined ? {} : { boardPo }),
-        ...(boughtInPo === undefined ? {} : { boughtInPo }),
-        ...(madeStock === null ? {} : { madeStock }),
-        // Only lines that were shown: none is re-priced unseen.
-        ...(otherLines.length > 0 ? { repriceOtherLines: repriceOthers } : {}),
-      },
-      reactivityKeys: cancelOrderKeys,
+  const confirm = async () => {
+    const done = await ending.end({
+      lineId: line.id,
+      ...given({ boughtInPo: purchases.boughtInPo }),
+      // Only lines that were shown: none is re-priced unseen.
+      ...(otherLines.length > 0 ? { repriceOtherLines: repriceOthers } : {}),
     });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Line ${line.lineNo} cancelled`, {
-        description:
-          [
-            purchases.cancels.length > 0
-              ? `Cancelled with it: ${purchases.cancels.map((l) => `PO ${l.poNo} line ${l.lineNo}`).join(", ")}.`
-              : "",
-            otherLines.length > 0 && repriceOthers ? repricedText(otherLines) : "",
-          ]
-            .filter(Boolean)
-            .join(" ") || undefined,
-      });
-      setOnOrder(null);
-      onDone();
-      return;
-    }
-    const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
-    if (error?._tag === "BoardOnOrder") {
-      setOnOrder(error);
-    } else if (error?._tag === "InvalidState" || error?._tag === "ValidationFailed") {
-      toast.error(`Line ${line.lineNo} can't be cancelled`, {
-        description: `${error.message.charAt(0).toUpperCase()}${error.message.slice(1)}.`,
-      });
-    } else if (error?._tag === "Forbidden") {
-      toast.error(`Line ${line.lineNo} can't be cancelled`, {
-        description: "Cancelling a PO line with it needs purchasing permission.",
-      });
-    } else if (error?._tag === "NotFound") {
-      toast.error("That line no longer exists", { description: "Reload the order and try again." });
-    } else {
-      toast.error("Couldn't cancel the line", { description: describeCause(exit.cause) });
-    }
+    if (!done) return;
+    const said = [
+      purchases.cancels.length > 0 && `Cancelled with it: ${poLinesText(purchases.cancels)}.`,
+      otherLines.length > 0 && repriceOthers && repricedText(otherLines),
+    ].filter(Boolean);
+    toast.success(`Line ${line.lineNo} cancelled`, { description: said.join(" ") || undefined });
+    onDone();
   };
 
   // What is on order for the line is shown before anything is cancelled; if it can't be
   // loaded, the server still refuses what needs a decision.
-  const loading = lines === undefined && !AsyncResult.isFailure(preview);
+  const loading = preview === undefined && !AsyncResult.isFailure(result);
 
   return (
     <>
@@ -195,7 +196,7 @@ function CancelLine({
         {line.description && <>({line.description}) </>}
         will no longer be made or shipped.
         {line.worksOrderNo !== null &&
-          (started ? (
+          (preview?.jobStarted ? (
             <>
               {" "}
               Job {line.worksOrderNo} has started, so it is completed as it stands: what was booked
@@ -206,14 +207,7 @@ function CancelLine({
           ))}{" "}
         This can't be undone.
       </DialogHead>
-      {madeQty > 0 && (
-        <MadeStockChoice
-          title={`The ${formatInteger(madeQty)} job ${line.worksOrderNo} made`}
-          madeQty={madeQty}
-          value={madeStock}
-          onChange={setMadeStock}
-        />
-      )}
+      {ending.made(`The ${formatInteger(madeQty)} job ${line.worksOrderNo} made`)}
       <OtherLines
         currency={line}
         lines={otherLines}
@@ -226,32 +220,35 @@ function CancelLine({
           {purchases.blocked}
         </p>
       )}
-      {onOrder && <BoardStaysNote onOrder={onOrder} what="line" />}
-      <DialogButtons onCancel={onDone} locked={pending} cancel="Keep line">
-        {onOrder ? (
-          <Button
-            variant="destructive"
-            onClick={() => confirm("keep")}
-            disabled={pending || (madeQty > 0 && !madeStock)}
-          >
-            {pending ? "Cancelling…" : "Cancel line, keep board"}
-          </Button>
-        ) : (
-          <Button
-            variant="destructive"
-            onClick={() => confirm()}
-            disabled={
-              pending || loading || purchases.blocked !== null || (madeQty > 0 && !madeStock)
-            }
-          >
-            {pending
-              ? "Cancelling…"
+      {ending.board("line")}
+      <DialogButtons
+        onCancel={onDone}
+        locked={ending.busy}
+        cancel="Keep line"
+        save={
+          ending.busy
+            ? "Cancelling…"
+            : ending.onOrder
+              ? "Cancel line, keep board"
               : purchases.cancels.length > 0
                 ? "Cancel line and PO lines"
-                : "Cancel line"}
-          </Button>
-        )}
-      </DialogButtons>
+                : "Cancel line"
+        }
+        destructive
+        disabled={
+          ending.busy ||
+          ending.unanswered ||
+          (!ending.onOrder && (loading || purchases.blocked !== null))
+        }
+        onSave={confirm}
+      />
     </>
   );
 }
+
+/**
+ * Confirm, then cancel one order line. Its job is cancelled with it, or completed as it stands
+ * once anything is booked, issued or made on it. A PO line its item is bought on is cancelled with
+ * it, and board on order for its job is cancelled or kept, as staff who may change POs tick.
+ */
+export const CancelLineDialog = dialogWhen("sm:max-w-md", CancelLine);

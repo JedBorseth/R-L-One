@@ -1,49 +1,15 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type {
-  BoardOnOrder,
-  CancelLineBoardPo,
-  CancelLineMadeStock,
-  SalesOrderLine,
-} from "@rl-one/domain";
-import * as Cause from "effect/Cause";
-import * as Exit from "effect/Exit";
-import * as Option from "effect/Option";
+import { useAtomValue } from "@effect/atom-react";
+import type { SalesOrderLine } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import {
-  BoardStaysNote,
-  cancelOrderKeys,
-  MadeStockChoice,
-} from "@/components/orders/cancel-line-dialog";
+import { DialogButtons, DialogHead, dialogWhen } from "@/components/dialog-parts";
+import { poLinesText, useEndLines } from "@/components/orders/cancel-line-dialog";
+import { capital } from "@/components/orders/parts";
 import { useCancelPurchases } from "@/components/orders/purchase-lines";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { formatInteger, formatNumber } from "@/lib/format";
 import { closeOrderLineShortAtom, orderLineCancelPreviewQuery } from "@/rpc/orders";
-
-/**
- * Closes a part shipped line with the rest never to ship: what the shipper does on the BOL, for a
- * line left open then. Its job goes with it as a cancelled line's does (`CancelLineDialog`).
- */
-export function CloseLineShortDialog({
-  line,
-  open,
-  onOpenChange,
-}: {
-  readonly line: SalesOrderLine;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        {open && <CloseLineShort line={line} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 function CloseLineShort({
   line,
@@ -52,10 +18,6 @@ function CloseLineShort({
   readonly line: SalesOrderLine;
   readonly onDone: () => void;
 }) {
-  const close = useAtomSet(closeOrderLineShortAtom, { mode: "promiseExit" });
-  const [pending, setPending] = useState(false);
-  const [onOrder, setOnOrder] = useState<BoardOnOrder | null>(null);
-  const [madeStock, setMadeStock] = useState<CancelLineMadeStock | null>(null);
   const result = useAtomValue(orderLineCancelPreviewQuery(line.id));
   const preview = AsyncResult.isSuccess(result) ? result.value : null;
   const purchaseLines = preview?.purchaseLines;
@@ -67,38 +29,26 @@ function CloseLineShort({
   const jobOpen = preview?.jobStatus === "open" || preview?.jobStatus === "in_progress";
   const short = formatNumber(line.outstandingQty);
 
-  const confirm = async (choice?: CancelLineBoardPo) => {
-    setPending(true);
-    const boardPo = choice ?? purchases.boardPo;
-    const exit = await close({
-      payload: {
-        lineId: line.id,
-        ...(boardPo === undefined ? {} : { boardPo }),
-        ...(madeStock === null ? {} : { madeStock }),
-      },
-      reactivityKeys: cancelOrderKeys,
-    });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Line ${line.lineNo} closed ${short} short`);
-      onDone();
-      return;
-    }
-    const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
-    if (error?._tag === "BoardOnOrder") {
-      setOnOrder(error);
-      return;
-    }
-    toast.error(`Line ${line.lineNo} can't be closed short`, {
-      description:
-        error?._tag === "InvalidState" || error?._tag === "ValidationFailed"
-          ? `${error.message.charAt(0).toUpperCase()}${error.message.slice(1)}.`
-          : error?._tag === "Forbidden"
-            ? "Cancelling its board on order needs purchasing permission."
-            : error?._tag === "NotFound"
-              ? "That line no longer exists: reload the order."
-              : "The server did not answer.",
-    });
+  const ending = useEndLines(closeOrderLineShortAtom, {
+    madeQty,
+    boardPo: purchases.boardPo,
+    refused: (error) =>
+      toast.error(`Line ${line.lineNo} can't be closed short`, {
+        description:
+          error?._tag === "InvalidState" || error?._tag === "ValidationFailed"
+            ? `${capital(error.message)}.`
+            : error?._tag === "Forbidden"
+              ? "Cancelling its board on order needs purchasing permission."
+              : error?._tag === "NotFound"
+                ? "That line no longer exists: reload the order."
+                : "The server did not answer.",
+      }),
+  });
+
+  const confirm = async () => {
+    if (!(await ending.end({ lineId: line.id }))) return;
+    toast.success(`Line ${line.lineNo} closed ${short} short`);
+    onDone();
   };
 
   return (
@@ -118,34 +68,39 @@ function CloseLineShort({
             ? ` Job ${line.worksOrderNo} is completed as it stands, and board not yet used is freed.`
             : ` Job ${line.worksOrderNo} is cancelled and its board freed.`)}
       </DialogHead>
-      {madeQty > 0 && (
-        <MadeStockChoice
-          title={`The ${formatInteger(madeQty)} job ${line.worksOrderNo} made and has not shipped`}
-          madeQty={madeQty}
-          value={madeStock}
-          onChange={setMadeStock}
-        />
+      {ending.made(
+        `The ${formatInteger(madeQty)} job ${line.worksOrderNo} made and has not shipped`,
       )}
       {bought.length > 0 && (
         <p role="note" className="bg-muted/40 rounded-lg border px-4 py-3 text-sm">
-          {bought.map((l) => `PO ${l.poNo} line ${l.lineNo}`).join(", ")} for these stays open.
-          Close it on the PO if the supplier sends no more.
+          {poLinesText(bought)} for these stays open. Close it on the PO if the supplier sends no
+          more.
         </p>
       )}
       {purchases.element}
-      {onOrder && <BoardStaysNote onOrder={onOrder} what="line" />}
+      {ending.board("line")}
       <DialogButtons
         onCancel={onDone}
-        locked={pending}
+        locked={ending.busy}
         cancel="Leave it open"
-        save={pending ? "Closing…" : onOrder ? "Close line, keep board" : `Close ${short} short`}
-        disabled={
-          pending ||
-          (preview === null && !AsyncResult.isFailure(result)) ||
-          (madeQty > 0 && madeStock === null)
+        save={
+          ending.busy
+            ? "Closing…"
+            : ending.onOrder
+              ? "Close line, keep board"
+              : `Close ${short} short`
         }
-        onSave={() => confirm(onOrder ? "keep" : undefined)}
+        disabled={
+          ending.busy || (preview === null && !AsyncResult.isFailure(result)) || ending.unanswered
+        }
+        onSave={confirm}
       />
     </>
   );
 }
+
+/**
+ * Closes a part shipped line with the rest never to ship: what the shipper does on the BOL, for a
+ * line left open then. Its job goes with it as a cancelled line's does (`CancelLineDialog`).
+ */
+export const CloseLineShortDialog = dialogWhen("sm:max-w-md", CloseLineShort);

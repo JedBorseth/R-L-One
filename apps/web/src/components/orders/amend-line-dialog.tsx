@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   type AmendPriceOption,
   type CancelLineMadeStock,
@@ -10,39 +10,45 @@ import {
   type SalesOrderLine,
   tripLabel,
 } from "@rl-one/domain";
-import * as Cause from "effect/Cause";
-import * as Exit from "effect/Exit";
-import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { InfoIcon, TriangleAlertIcon } from "lucide-react";
+import { TriangleAlertIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { Labelled } from "@/components/field-box";
+import { FormDialog } from "@/components/customers/record-dialogs";
+import { DialogButtons } from "@/components/dialog-parts";
 import { MadeStockChoice } from "@/components/orders/cancel-line-dialog";
 import { savedPriceText } from "@/components/orders/entry/line-draft";
 import { MinimumWarning } from "@/components/orders/minimum-warning";
 import { MoveReasonFields, NO_ANSWER, WhyNotSaved } from "@/components/orders/new-date";
-import { kitChangeText } from "@/components/orders/order-figures";
+import { isDate, kitChangeText } from "@/components/orders/order-figures";
 import { OtherLines, repricedText } from "@/components/orders/other-lines";
+import {
+  capital,
+  InfoLine,
+  type LineDialogProps,
+  RadioRow,
+  ShadedBox,
+  TickWithHint,
+} from "@/components/orders/parts";
 import { ClosedDayHint, PastDueWarning } from "@/components/orders/po-warnings";
 import { PriceCutReason } from "@/components/orders/price-cut-reason";
 import { useCancelPurchases, usePurchaseLineChanges } from "@/components/orders/purchase-lines";
 import { PriceInput } from "@/components/price-input";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { LabelledInput } from "@/components/purchasing/labelled-input";
+import { TickBox } from "@/components/tick-box";
 import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { RadioGroup } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePriceUnits } from "@/hooks/use-price-units";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
-import { describeCause } from "@/lib/errors";
+import { describeExit } from "@/lib/errors";
 import { formatDate, each as formatEach, formatInteger } from "@/lib/format";
+import { given } from "@/lib/given";
 import { cadTwin } from "@/lib/price-twin";
 import { parseWholeQuantity, quantityProblem } from "@/lib/quantity";
+import { useSave } from "@/lib/use-save";
 import { despatchKey } from "@/rpc/despatch";
 import { kitsKey } from "@/rpc/kits";
 import { amendOrderLineAtom, orderLineAmendmentPreviewQuery, salesOrdersKey } from "@/rpc/orders";
@@ -51,7 +57,16 @@ import { purchasingKey } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
 import { tripsKey } from "@/rpc/trips";
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** All a line's amendment can change: its job, kit, POs, stock and trip. */
+const keys = [
+  salesOrdersKey,
+  productionKey,
+  despatchKey,
+  kitsKey,
+  purchasingKey,
+  stockKey,
+  tripsKey,
+];
 
 /** The part of a change that applies with the job's quantity or date left alone. */
 function appliedChange(
@@ -66,63 +81,34 @@ function appliedChange(
   return new KitComponentChange({ ...c, quantityTo, ...dates });
 }
 
-/** What a kit line's amendment does to its components, with the options as ticked. */
-function KitChanges({
-  changes,
-  resized,
-  moved,
-}: {
-  readonly changes: ReadonlyArray<KitComponentChange>;
-  readonly resized: boolean;
-  readonly moved: boolean;
-}) {
-  const applied = changes.flatMap((c) => appliedChange(c, resized, moved) ?? []);
-  if (applied.length === 0) return null;
-  return (
-    <div className="text-xs">
-      <div className="font-medium">Kit components</div>
-      <ul className="text-muted-foreground mt-1 grid gap-0.5 tabular" aria-label="Kit components">
-        {applied.map((c) => (
-          <li key={`${c.kind}/${c.partNo}/${c.worksOrderNo}`}>{kitChangeText(c)}</li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 /**
- * Amend an open line's quantity or due date (go-live questionnaire S2). Staff choose whether
- * the works order's quantity and due date follow (or, down to what has shipped, whether the job
- * closes with the line) and whether the price stays, re-prices at
- * the new quantity or takes a typed price; the cost price follows the quantity. The server
- * records the change on the order's line history.
+ * Amend an open line's quantity or due date. Staff choose whether the job's quantity and due date
+ * follow (or, down to what has shipped, whether the job closes with the line) and whether the price
+ * stays, re-prices at the new quantity or takes a typed price. The server records the change on the
+ * order's line history.
  */
-export function AmendLineDialog({
+export const AmendLineDialog = ({
   line,
   priceAwaited,
-  open,
-  onOpenChange,
-}: {
-  readonly line: SalesOrderLine;
+  ...dialog
+}: LineDialogProps & {
   /** A new item's price for the line awaits approval (`SalesOrder.priceChanges`). */
   readonly priceAwaited: boolean;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHead title={<>Amend line {line.lineNo}</>}>
-          <Code>{line.partNo}</Code> {line.description}
-          {line.despatchedQty > 0 && <> · {formatInteger(line.despatchedQty)} despatched</>}
-        </DialogHead>
-        {open && (
-          <AmendForm line={line} priceAwaited={priceAwaited} onDone={() => onOpenChange(false)} />
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
+}) => (
+  <FormDialog
+    {...dialog}
+    className="sm:max-w-lg"
+    title={<>Amend line {line.lineNo}</>}
+    hint={
+      <>
+        <Code>{line.partNo}</Code> {line.description}
+        {line.despatchedQty > 0 && <> · {formatInteger(line.despatchedQty)} despatched</>}
+      </>
+    }
+  >
+    {(close) => <AmendForm line={line} priceAwaited={priceAwaited} onDone={close} />}
+  </FormDialog>
+);
 
 function AmendForm({
   line,
@@ -135,7 +121,6 @@ function AmendForm({
 }) {
   const id = useId();
   const { unitPrice } = usePriceUnits();
-  const amend = useAtomSet(amendOrderLineAtom, { mode: "promiseExit" });
   const [quantityText, setQuantityText] = useState(String(line.quantity));
   const [dueOn, setDueOn] = useState<string>(line.dueOn);
   const [adjustJob, setAdjustJob] = useState(true);
@@ -153,7 +138,6 @@ function AmendForm({
   const [acceptMinimum, setAcceptMinimum] = useState(false);
   /** The other lines for the item; until answered, they go with this line's price. */
   const [othersAnswer, setOthersAnswer] = useState<boolean | null>(null);
-  const [pending, setPending] = useState(false);
 
   // The line's own quantity stands as it is: an old line may hold part of one.
   const typedQuantity =
@@ -162,7 +146,7 @@ function AmendForm({
       : parseWholeQuantity(quantityText);
   const quantity = typedQuantity ?? 0;
   const quantityValid = typedQuantity !== null;
-  const dueValid = ISO_DATE.test(dueOn);
+  const dueValid = isDate(dueOn);
   const settled = useSettled({
     quantity: quantityValid ? quantity : line.quantity,
     dueOn: (dueValid ? dueOn : line.dueOn) as IsoDate,
@@ -257,89 +241,72 @@ function AmendForm({
                     : quantityChanged && !previewCurrent
                       ? "Working out the new quantity…"
                       : null;
-  const canSave = missing === null && !pending;
+  const amend = useSave(amendOrderLineAtom, keys, (exit) => {
+    const said = (error: { readonly message: string }) => capital(error.message);
+    toast.error(`Couldn't amend line ${line.lineNo}`, {
+      description: describeExit(exit, {
+        InvalidState: said,
+        ValidationFailed: said,
+        Forbidden: (error) =>
+          error.permission === "purchasing.edit"
+            ? "Changing a PO line needs purchasing permission. Untick it to amend the line alone."
+            : "A new item's price for this line is waiting for approval, so its price can't change yet.",
+        NotFound: () => "The line no longer exists. Reload the order.",
+        BelowMinimumOrderValue: () => "The line would be below its minimum order value.",
+        BoardOnOrder: () =>
+          "Board has been ordered for its job since you opened this. Close it and amend the line again.",
+      }),
+    });
+    return null;
+  });
+  const canSave = missing === null && !amend.busy;
 
   const save = async () => {
-    setPending(true);
-    const exit = await amend({
-      payload: {
-        lineId: line.id,
-        ...(quantityChanged ? { quantity } : {}),
-        ...(dueChanged ? { dueOn: dueOn as IsoDate } : {}),
-        ...(later && move.reason !== null
-          ? { dueReason: move.reason, customerTold: move.told }
-          : {}),
-        adjustJobQuantity: adjustJob && !closesJob && (current?.jobQuantityCanFollow ?? false),
-        moveJobDue,
-        ...(closesJob
-          ? {
-              closeJob: true,
-              ...(closing.boardPo === undefined ? {} : { boardPo: closing.boardPo }),
-              ...(madeStock === null ? {} : { madeStock }),
-            }
-          : {}),
-        ...(leavesTrip ? { removeFromTrip: true } : {}),
-        priceOption,
-        ...(priceOption === "set" ? { price: typedPrice } : {}),
-        // Always said, so no other line changes price unless it was shown.
-        repriceOtherLines: otherLines.length > 0 && repriceOthers,
-        ...(belowMinimum ? { acceptBelowMinimum: true } : {}),
-        ...(note.trim() ? { note: note.trim() } : {}),
-        // Always said, so no PO line changes unless ticked.
-        purchaseLines: purchases.changes,
-      },
-      reactivityKeys: [
-        salesOrdersKey,
-        productionKey,
-        despatchKey,
-        kitsKey,
-        purchasingKey,
-        stockKey,
-        tripsKey,
-      ],
+    const done = await amend.run({
+      lineId: line.id,
+      ...(quantityChanged ? { quantity } : {}),
+      ...(dueChanged ? { dueOn: dueOn as IsoDate } : {}),
+      ...(later && move.reason !== null ? { dueReason: move.reason, customerTold: move.told } : {}),
+      adjustJobQuantity: adjustJob && !closesJob && (current?.jobQuantityCanFollow ?? false),
+      moveJobDue,
+      ...(closesJob
+        ? {
+            closeJob: true,
+            ...given({ boardPo: closing.boardPo, madeStock: madeStock ?? undefined }),
+          }
+        : {}),
+      ...(leavesTrip ? { removeFromTrip: true } : {}),
+      priceOption,
+      ...(priceOption === "set" ? { price: typedPrice } : {}),
+      // Always said, so no other line changes price unless it was shown.
+      repriceOtherLines: otherLines.length > 0 && repriceOthers,
+      ...(belowMinimum ? { acceptBelowMinimum: true } : {}),
+      ...(note.trim() ? { note: note.trim() } : {}),
+      // Always said, so no PO line changes unless ticked.
+      purchaseLines: purchases.changes,
     });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      // The trip may have left in the meantime: say the line came off only when it did.
-      const cameOff =
-        leavesTrip && exit.value.lines.some((l) => l.id === line.id && l.plannedTrip === null);
-      const notes = [
-        purchases.changes.length > 0
-          ? `${purchases.changes.length === 1 ? "A PO line was" : `${purchases.changes.length} PO lines were`} changed with it.`
-          : null,
-        closesJob ? `Job ${line.worksOrderNo} was closed with it.` : null,
-        !closesJob && dueChanged && current?.jobPlannedLate
-          ? `Job ${line.worksOrderNo} has steps planned after the new date: production has been told to re-plan it.`
-          : null,
-        exit.value.priceChanges.some((c) => c.lineId === line.id && c.kind === "cut")
-          ? "Its new price is waiting for approval: until then the line keeps the price it had."
-          : null,
-        cameOff && trip ? `It was taken off ${tripLabel(trip.tripNo)}.` : null,
-        otherLines.length > 0 && repriceOthers ? repricedText(otherLines) : null,
-      ].filter((text) => text !== null);
-      toast.success(`Line ${line.lineNo} amended`, {
-        description: notes.length > 0 ? notes.join(" ") : undefined,
-      });
-      onDone();
-      return;
-    }
-    const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
-    toast.error(`Couldn't amend line ${line.lineNo}`, {
-      description:
-        error?._tag === "InvalidState" || error?._tag === "ValidationFailed"
-          ? `${error.message.charAt(0).toUpperCase()}${error.message.slice(1)}`
-          : error?._tag === "Forbidden"
-            ? error.permission === "purchasing.edit"
-              ? "Changing a PO line needs purchasing permission. Untick it to amend the line alone."
-              : "A new item's price for this line is waiting for approval, so its price can't change yet."
-            : error?._tag === "NotFound"
-              ? "The line no longer exists. Reload the order."
-              : error?._tag === "BelowMinimumOrderValue"
-                ? "The line would be below its minimum order value."
-                : error?._tag === "BoardOnOrder"
-                  ? "Board has been ordered for its job since you opened this. Close it and amend the line again."
-                  : describeCause(exit.cause),
+    if (!done) return;
+    const amended = done.value;
+    // The trip may have left in the meantime: say the line came off only when it did.
+    const cameOff =
+      leavesTrip && amended.lines.some((l) => l.id === line.id && l.plannedTrip === null);
+    const notes = [
+      purchases.changes.length > 0 &&
+        `${purchases.changes.length === 1 ? "A PO line was" : `${purchases.changes.length} PO lines were`} changed with it.`,
+      closesJob && `Job ${line.worksOrderNo} was closed with it.`,
+      !closesJob &&
+        dueChanged &&
+        current?.jobPlannedLate &&
+        `Job ${line.worksOrderNo} has steps planned after the new date: production has been told to re-plan it.`,
+      amended.priceChanges.some((c) => c.lineId === line.id && c.kind === "cut") &&
+        "Its new price is waiting for approval: until then the line keeps the price it had.",
+      cameOff && trip && `It was taken off ${tripLabel(trip.tripNo)}.`,
+      otherLines.length > 0 && repriceOthers && repricedText(otherLines),
+    ].filter(Boolean);
+    toast.success(`Line ${line.lineNo} amended`, {
+      description: notes.join(" ") || undefined,
     });
+    onDone();
   };
 
   return (
@@ -352,16 +319,16 @@ function AmendForm({
       }}
     >
       <div className="grid grid-cols-2 gap-4">
-        <Labelled id={`${id}-qty`} label="Quantity">
-          <Input
-            reads="quantity"
-            id={`${id}-qty`}
-            inputMode="numeric"
-            value={quantityText}
-            onChange={(e) => setQuantityText(e.target.value)}
-            aria-invalid={!quantityValid || belowShipped}
-            autoFocus
-          />
+        <LabelledInput
+          tight={false}
+          label="Quantity"
+          reads="quantity"
+          inputMode="numeric"
+          value={quantityText}
+          onValue={setQuantityText}
+          aria-invalid={!quantityValid || belowShipped}
+          autoFocus
+        >
           {!quantityValid && (
             <p className="text-destructive text-xs">{quantityProblem(quantityText)}.</p>
           )}
@@ -370,18 +337,18 @@ function AmendForm({
               Not below the {formatInteger(line.despatchedQty)} despatched.
             </p>
           )}
-        </Labelled>
-        <Labelled id={`${id}-due`} label="Due date">
-          <Input
-            id={`${id}-due`}
-            type="date"
-            value={dueOn}
-            onChange={(e) => setDueOn(e.target.value)}
-            aria-invalid={!dueValid}
-          />
+        </LabelledInput>
+        <LabelledInput
+          tight={false}
+          label="Due date"
+          type="date"
+          value={dueOn}
+          onValue={setDueOn}
+          aria-invalid={!dueValid}
+        >
           {dueChanged && <PastDueWarning dueOn={dueOn} />}
           {dueChanged && <ClosedDayHint dueOn={dueOn} />}
-        </Labelled>
+        </LabelledInput>
       </div>
 
       {later && (
@@ -397,7 +364,6 @@ function AmendForm({
       {line.worksOrderNo !== null && (
         <JobOptions
           preview={current}
-          loading={!current}
           quantity={quantityChanged ? quantity : null}
           dueOn={dueChanged ? dueOn : null}
           adjustJob={adjustJob}
@@ -435,13 +401,12 @@ function AmendForm({
             onValueChange={(value) => setPriceOption(value as AmendPriceOption)}
             className="gap-2.5"
           >
-            <PriceChoice id={`${id}-keep`} value="keep">
+            <PriceChoice value="keep">
               {line.price === null
                 ? "Keep the current price"
                 : `Keep ${unitPrice(line.price, line.priceUnitCode, line)}`}
             </PriceChoice>
             <PriceChoice
-              id={`${id}-reprice`}
               value="reprice"
               disabled={current?.repricedPrice == null}
               hint={current?.repriceNote}
@@ -450,9 +415,7 @@ function AmendForm({
                 ? `Re-price to ${unitPrice(current.repricedPrice, line.priceUnitCode, line)}`
                 : "Re-price at the new quantity"}
             </PriceChoice>
-            <PriceChoice id={`${id}-set`} value="set">
-              Another price
-            </PriceChoice>
+            <PriceChoice value="set">Another price</PriceChoice>
           </RadioGroup>
         )}
         {canPrice && priceOption === "set" && (
@@ -516,22 +479,21 @@ function AmendForm({
       )}
 
       {!priceCut && (
-        <Labelled id={`${id}-note`} label="Reason">
-          <Input
-            id={`${id}-note`}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Optional: kept on the line's history"
-            maxLength={200}
-          />
-        </Labelled>
+        <LabelledInput
+          tight={false}
+          label="Reason"
+          value={note}
+          onValue={setNote}
+          placeholder="Optional: kept on the line's history"
+          maxLength={200}
+        />
       )}
 
       <WhyNotSaved missing={missing} />
       <DialogButtons
         onCancel={onDone}
-        locked={pending}
-        save={pending ? "Saving…" : "Save amendment"}
+        locked={amend.busy}
+        save={amend.busy ? "Saving…" : "Save amendment"}
         disabled={!canSave}
       />
     </form>
@@ -539,34 +501,29 @@ function AmendForm({
 }
 
 function PriceChoice({
-  id,
-  value,
-  disabled,
   hint,
   children,
+  ...choice
 }: {
-  readonly id: string;
   readonly value: AmendPriceOption;
   readonly disabled?: boolean;
   readonly hint?: string | undefined;
   readonly children: ReactNode;
 }) {
   return (
-    <div className="flex items-start gap-2.5">
-      <RadioGroupItem id={id} value={value} disabled={disabled} className="mt-0.5" />
-      <Label htmlFor={id} className="grid gap-0.5 font-normal">
-        <span className={disabled ? "text-muted-foreground" : undefined}>{children}</span>
-        {hint && <span className="text-muted-foreground text-xs">{hint}</span>}
-      </Label>
-    </div>
+    <RadioRow
+      {...choice}
+      className="items-start gap-2.5"
+      boxClass="mt-0.5"
+      labelClass="grid gap-0.5 font-normal"
+    >
+      <span className={choice.disabled ? "text-muted-foreground" : undefined}>{children}</span>
+      {hint && <span className="text-muted-foreground text-xs">{hint}</span>}
+    </RadioRow>
   );
 }
 
-/**
- * A line planned onto a delivery trip whose due date is changing: it comes off the trip unless
- * staff untick it, as OrderlineBOX asks "ORDER PLANNED - AMEND AND DELETE FROM TRIP?". A trip
- * that has left keeps its lines.
- */
+/** A line on a trip comes off it with its new date unless unticked. A trip that has left keeps it. */
 function TripOption({
   trip,
   dueOn,
@@ -578,47 +535,39 @@ function TripOption({
   readonly remove: boolean;
   readonly onRemove: (value: boolean) => void;
 }) {
-  const id = useId();
   const label = tripLabel(trip.tripNo);
+  const planned = trip.status === "planned";
   return (
-    <fieldset className="bg-muted/40 grid gap-2.5 rounded-lg border px-4 py-3">
-      <legend className="sr-only">Trip</legend>
-      <div className="text-sm font-medium">
-        {trip.status === "planned" ? "Planned on" : "Out on"} {label}
-        <span className="text-muted-foreground font-normal"> · {formatDate(trip.tripDate)}</span>
-      </div>
-      {trip.status === "planned" ? (
+    <ShadedBox
+      name="Trip"
+      title={
         <>
-          <div className="flex items-center gap-2.5">
-            <Checkbox
-              id={`${id}-trip`}
-              checked={remove}
-              onCheckedChange={(checked) => onRemove(checked === true)}
-            />
-            <Label htmlFor={`${id}-trip`} className="font-normal">
-              Take it off {label}
-            </Label>
-          </div>
-          <p className="text-muted-foreground flex gap-1.5 text-xs">
-            <InfoIcon className="mt-px size-3.5 shrink-0" />
-            {remove
-              ? `The line goes back to unplanned, ready to plan again for ${formatDate(dueOn)}.`
-              : `The line stays on the trip for ${formatDate(trip.tripDate)}.`}
-          </p>
+          {planned ? "Planned on" : "Out on"} {label}
+          <span className="text-muted-foreground font-normal"> · {formatDate(trip.tripDate)}</span>
         </>
-      ) : (
-        <p className="text-muted-foreground flex gap-1.5 text-xs">
-          <InfoIcon className="mt-px size-3.5 shrink-0" />
-          The trip has left, so the line stays on it.
-        </p>
+      }
+    >
+      {planned && (
+        <TickBox
+          className="gap-2.5"
+          label={`Take it off ${label}`}
+          checked={remove}
+          onChange={onRemove}
+        />
       )}
-    </fieldset>
+      <InfoLine>
+        {!planned
+          ? "The trip has left, so the line stays on it."
+          : remove
+            ? `The line goes back to unplanned, ready to plan again for ${formatDate(dueOn)}.`
+            : `The line stays on the trip for ${formatDate(trip.tripDate)}.`}
+      </InfoLine>
+    </ShadedBox>
   );
 }
 
 function JobOptions({
   preview,
-  loading,
   quantity,
   dueOn,
   adjustJob,
@@ -629,7 +578,6 @@ function JobOptions({
   onClose,
 }: {
   readonly preview: OrderLineAmendmentPreview | undefined;
-  readonly loading: boolean;
   readonly quantity: number | null;
   readonly dueOn: string | null;
   readonly adjustJob: boolean;
@@ -640,71 +588,77 @@ function JobOptions({
   readonly close: boolean | null;
   readonly onClose: (value: boolean) => void;
 }) {
-  const id = useId();
-  if (loading || !preview) return <Skeleton className="h-16 w-full" />;
+  if (!preview) return <Skeleton className="h-16 w-full" />;
   const woNo = preview.worksOrderNo;
   if (woNo === null) return null;
+  const resized = close !== true && quantity !== null;
+  const moved = close !== true && dueOn !== null;
+  // What the kit line's components do, with the options as ticked.
+  const kitChanges = preview.kitChanges.flatMap(
+    (c) =>
+      appliedChange(
+        c,
+        resized && adjustJob && preview.jobQuantityCanFollow,
+        moved && moveJobDue && preview.jobDueCanFollow,
+      ) ?? [],
+  );
   return (
-    <fieldset className="bg-muted/40 grid gap-2.5 rounded-lg border px-4 py-3">
-      <legend className="sr-only">Job</legend>
-      <div className="text-sm font-medium">
-        Job {woNo}
-        <span className="text-muted-foreground font-normal">
-          {" "}
-          · {formatInteger(preview.jobQuantity ?? 0)} due{" "}
-          {preview.jobDueOn ? formatDate(preview.jobDueOn) : "—"}
-        </span>
-      </div>
+    <ShadedBox
+      name="Job"
+      title={
+        <>
+          Job {woNo}
+          <span className="text-muted-foreground font-normal">
+            {" "}
+            · {formatInteger(preview.jobQuantity ?? 0)} due{" "}
+            {preview.jobDueOn ? formatDate(preview.jobDueOn) : "—"}
+          </span>
+        </>
+      }
+    >
       {close !== null && (
-        <div className="flex items-start gap-2.5">
-          <Checkbox
-            id={`${id}-job-close`}
-            checked={close}
-            onCheckedChange={(checked) => onClose(checked === true)}
-          />
-          <div className="grid gap-0.5">
-            <Label htmlFor={`${id}-job-close`} className="font-normal">
-              Close job {woNo}: everything ordered has shipped
-            </Label>
-            <span className="text-muted-foreground text-xs">
-              {preview.jobStarted
-                ? "It is completed as it stands: what was booked and issued stays on it, and board not yet used is freed."
-                : "Nothing has been done on it, so it is cancelled and its board freed."}
-            </span>
-          </div>
+        <TickWithHint
+          label={`Close job ${woNo}: everything ordered has shipped`}
+          hint={
+            preview.jobStarted
+              ? "It is completed as it stands: what was booked and issued stays on it, and board not yet used is freed."
+              : "Nothing has been done on it, so it is cancelled and its board freed."
+          }
+          checked={close}
+          onChange={onClose}
+        />
+      )}
+      {resized && (
+        <TickBox
+          className="gap-2.5"
+          label={`Change the job quantity to ${formatInteger(quantity)}`}
+          checked={adjustJob && preview.jobQuantityCanFollow}
+          disabled={!preview.jobQuantityCanFollow}
+          onChange={onAdjustJob}
+        />
+      )}
+      {moved && (
+        <TickBox
+          className="gap-2.5"
+          label={`Move the job's due date to ${formatDate(dueOn)}`}
+          checked={moveJobDue && preview.jobDueCanFollow}
+          disabled={!preview.jobDueCanFollow}
+          onChange={onMoveJobDue}
+        />
+      )}
+      {kitChanges.length > 0 && (
+        <div className="text-xs">
+          <div className="font-medium">Kit components</div>
+          <ul
+            className="text-muted-foreground mt-1 grid gap-0.5 tabular"
+            aria-label="Kit components"
+          >
+            {kitChanges.map((c) => (
+              <li key={`${c.kind}/${c.partNo}/${c.worksOrderNo}`}>{kitChangeText(c)}</li>
+            ))}
+          </ul>
         </div>
       )}
-      {quantity !== null && close !== true && (
-        <div className="flex items-center gap-2.5">
-          <Checkbox
-            id={`${id}-job-qty`}
-            checked={adjustJob && preview.jobQuantityCanFollow}
-            disabled={!preview.jobQuantityCanFollow}
-            onCheckedChange={(checked) => onAdjustJob(checked === true)}
-          />
-          <Label htmlFor={`${id}-job-qty`} className="font-normal">
-            Change the job quantity to {formatInteger(quantity)}
-          </Label>
-        </div>
-      )}
-      {dueOn !== null && close !== true && (
-        <div className="flex items-center gap-2.5">
-          <Checkbox
-            id={`${id}-job-due`}
-            checked={moveJobDue && preview.jobDueCanFollow}
-            disabled={!preview.jobDueCanFollow}
-            onCheckedChange={(checked) => onMoveJobDue(checked === true)}
-          />
-          <Label htmlFor={`${id}-job-due`} className="font-normal">
-            Move the job's due date to {formatDate(dueOn)}
-          </Label>
-        </div>
-      )}
-      <KitChanges
-        changes={preview.kitChanges}
-        resized={close !== true && quantity !== null && adjustJob && preview.jobQuantityCanFollow}
-        moved={close !== true && dueOn !== null && moveJobDue && preview.jobDueCanFollow}
-      />
       {close !== true && preview.jobPlannedLate !== null && (
         <p
           role="note"
@@ -715,11 +669,8 @@ function JobOptions({
         </p>
       )}
       {(close === true ? [] : preview.jobNotes).map((text) => (
-        <p key={text} className="text-muted-foreground flex gap-1.5 text-xs">
-          <InfoIcon className="mt-px size-3.5 shrink-0" />
-          {text}
-        </p>
+        <InfoLine key={text}>{text}</InfoLine>
       ))}
-    </fieldset>
+    </ShadedBox>
   );
 }

@@ -52,6 +52,7 @@ import {
   DeliveryAddressSelect,
   useDeliveryAddresses,
 } from "@/components/orders/delivery-address-select";
+import { isDate } from "@/components/orders/order-figures";
 import {
   ClosedDayHint,
   DuplicatePoWarning,
@@ -76,7 +77,6 @@ import { customerAtom } from "@/rpc/customers";
 import { enterSalesOrderAtom, orderEntryKeys, orderItemsQuery } from "@/rpc/order-entry";
 import { BoardAfterDueNotice, LatePlanNotice, OrderLineJobsProvider } from "../line-jobs";
 import { Labelled } from "./line-card";
-import { isDate } from "./line-draft";
 import { LinesEditor } from "./lines-editor";
 import { RepeatLines } from "./repeat-lines";
 import { type PendingItem, useEntryLines } from "./use-entry-lines";

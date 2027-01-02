@@ -2,6 +2,7 @@ import type { CallOff, IsoDate } from "@rl-one/domain";
 import { CalendarPlusIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { Choice } from "@/components/choice";
+import { isDate } from "@/components/orders/order-figures";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { addDays, formatNumber } from "@/lib/format";
@@ -71,8 +72,6 @@ const STEP_LABELS: Record<CallOffStep, string> = {
   month: "month",
 };
 
-const isDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
-
 /** `from` moved on `n` steps; the 31st of a shorter month is its last day. */
 export const stepDate = (from: string, step: CallOffStep, n: number): string => {
   if (step !== "month") return addDays(from, n * (step === "week" ? 7 : 14));
@@ -132,7 +131,7 @@ export function callOffProblem(
 ): string | null {
   for (const [i, row] of rows.entries()) {
     const n = i + 1;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(row.dueOn)) return `Pick a due date for call-off ${n}`;
+    if (!isDate(row.dueOn)) return `Pick a due date for call-off ${n}`;
     const qty = quantityOf(row);
     if (qty === null) {
       return row.quantity.trim() === ""

@@ -2,6 +2,8 @@ import type { OrderItem, OrderLinePreview } from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isDate } from "@/components/orders/order-figures";
+import { capital } from "@/components/orders/parts";
 import { describeError } from "@/lib/errors";
 import { todayIso } from "@/lib/format";
 import { useSendForBoardDecision } from "@/lib/order-entry-settings";
@@ -11,7 +13,6 @@ import {
   type ChargeDraft,
   chargeInput,
   chargeProblem,
-  isDate,
   type LineDraft,
   lineInput,
   lineProblem,
@@ -25,8 +26,6 @@ const quoted = (charge: OrderItem["quoteCharges"][number]) => ({
   price: charge.value,
   amounts: charge.amounts,
 });
-
-const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 /** The empty line waiting for its item: it becomes a line once one is picked. */
 export interface BlankLine {
@@ -268,11 +267,11 @@ export function useEntryLines(
     const line = reason as { readonly _tag?: string; readonly line: number; message: string };
     const draft = line._tag === "OrderLineRefused" ? lines[line.line - 1] : undefined;
     if (draft) {
-      setRefused({ key: draft.key, message: sentence(line.message) });
+      setRefused({ key: draft.key, message: capital(line.message) });
       setError(`Line ${line.line} was refused. Nothing has been saved.`);
       showLine(draft.key);
     } else {
-      setError(sentence(describeError(reason)));
+      setError(capital(describeError(reason)));
     }
   };
 

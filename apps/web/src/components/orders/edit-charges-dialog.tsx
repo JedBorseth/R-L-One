@@ -1,31 +1,31 @@
-import { useAtomSet } from "@effect/atom-react";
 import type { SalesOrder } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { FormDialog } from "@/components/customers/record-dialogs";
+import { DialogButtons, submits } from "@/components/dialog-parts";
 import { palletsOfLines, RateCardFreight } from "@/components/freight/rate-card-freight";
 import { ChargeTypeSelect } from "@/components/orders/charge-type-select";
 import { billableLines } from "@/components/orders/order-figures";
+import type { OrderDialogProps } from "@/components/orders/parts";
 import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
-import { mutationErrorMessage } from "@/components/stock/rpc-errors";
+import { stockErrors } from "@/components/stock/rpc-errors";
+import { TickLabel } from "@/components/tick-box";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { describeExit } from "@/lib/errors";
 import { formatMoneyIn } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
+import { useSave } from "@/lib/use-save";
 import { salesOrdersKey, setOrderChargesAtom } from "@/rpc/orders";
 
 interface ChargeRow {
   readonly key: number;
-  chargeType: string;
-  description: string;
-  value: string;
-  recurring: boolean;
+  readonly chargeType: string;
+  readonly description: string;
+  readonly value: string;
+  readonly recurring: boolean;
 }
 
 /**
@@ -35,26 +35,16 @@ interface ChargeRow {
  * line left to despatch, a charge would never be invoiced: the waiting ones can only be
  * removed, and a new one goes on a manual invoice.
  */
-export function EditChargesDialog({
-  order,
-  open,
-  onOpenChange,
-}: {
-  readonly order: SalesOrder;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-3xl">
-        <DialogHead title={<>Charges on order {order.orderNo}</>}>
-          Billed on the order's invoices: once, with the next shipment, or with every shipment.
-        </DialogHead>
-        {open && <ChargesForm order={order} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
+export const EditChargesDialog = ({ order, ...dialog }: OrderDialogProps) => (
+  <FormDialog
+    {...dialog}
+    className="sm:max-w-3xl"
+    title={<>Charges on order {order.orderNo}</>}
+    hint="Billed on the order's invoices: once, with the next shipment, or with every shipment."
+  >
+    {(close) => <ChargesForm order={order} onDone={close} />}
+  </FormDialog>
+);
 
 let nextKey = 0;
 
@@ -65,43 +55,41 @@ function ChargesForm({
   readonly order: SalesOrder;
   readonly onDone: () => void;
 }) {
-  const save = useAtomSet(setOrderChargesAtom, { mode: "promiseExit" });
+  const save = useSave(setOrderChargesAtom, [salesOrdersKey], (exit) =>
+    describeExit(exit, stockErrors),
+  );
   const invoiced = order.charges.filter((c) => c.invoiced);
+  const waiting = order.charges.filter((c) => !c.invoiced);
   // What the form starts from: the save is refused if these change meanwhile (a despatch
   // invoices one), so a charge is never billed twice.
-  const [basedOn] = useState(() => order.charges.filter((c) => !c.invoiced).map((c) => c.id));
+  const [basedOn] = useState(() => waiting.map((c) => c.id));
   const billable = billableLines(order).length > 0;
-  const [rows, setRows] = useState<Array<ChargeRow>>(() =>
-    order.charges
-      .filter((c) => !c.invoiced)
-      .map((c) => ({
-        key: nextKey++,
-        chargeType: c.chargeType ?? "",
-        description: c.description,
-        value: c.value === null ? "" : String(c.value),
-        recurring: c.recurring,
-      })),
+  const [rows, setRows] = useState<ReadonlyArray<ChargeRow>>(() =>
+    waiting.map((c) => ({
+      key: nextKey++,
+      chargeType: c.chargeType ?? "",
+      description: c.description,
+      value: c.value === null ? "" : String(c.value),
+      recurring: c.recurring,
+    })),
   );
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
+  const add = (charge: Partial<ChargeRow>) =>
+    setRows((current) => [
+      ...current,
+      { key: nextKey++, chargeType: "", description: "", value: "", recurring: false, ...charge },
+    ]);
   const update = (key: number, change: Partial<ChargeRow>) =>
     setRows((current) => current.map((r) => (r.key === key ? { ...r, ...change } : r)));
 
   const submit = async () => {
-    setError(null);
     const charges = [];
     for (const [i, row] of rows.entries()) {
       const description = row.description.trim();
       const value = Number(row.value);
       if (description === "" && row.value.trim() === "") continue;
-      if (description === "") {
-        setError(`Charge ${i + 1} needs a description.`);
-        return;
-      }
+      if (description === "") return save.refuse(`Charge ${i + 1} needs a description.`);
       if (row.value.trim() === "" || !Number.isFinite(value)) {
-        setError(`Enter the value of "${description}".`);
-        return;
+        return save.refuse(`Enter the value of "${description}".`);
       }
       charges.push({
         description,
@@ -110,18 +98,9 @@ function ChargesForm({
         ...(row.chargeType ? { chargeType: row.chargeType } : {}),
       });
     }
-    setBusy(true);
-    const exit = await save({
-      payload: { orderNo: order.orderNo, charges, basedOn },
-      reactivityKeys: [salesOrdersKey],
-    });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Charges on order ${order.orderNo} saved`);
-      onDone();
-    } else {
-      setError(mutationErrorMessage(exit.cause));
-    }
+    if (!(await save.run({ orderNo: order.orderNo, charges, basedOn }))) return;
+    toast.success(`Charges on order ${order.orderNo} saved`);
+    onDone();
   };
 
   return (
@@ -181,15 +160,15 @@ function ChargesForm({
               onChange={(e) => update(row.key, { value: e.target.value })}
               className="w-28 text-right tabular"
             />
-            <Label className="text-sm font-normal whitespace-nowrap">
-              <Checkbox
-                aria-label={`Charge ${i + 1} every shipment`}
-                checked={row.recurring}
-                disabled={!billable}
-                onCheckedChange={(v) => update(row.key, { recurring: v === true })}
-              />
+            <TickLabel
+              className="text-sm whitespace-nowrap"
+              aria-label={`Charge ${i + 1} every shipment`}
+              checked={row.recurring}
+              disabled={!billable}
+              onChange={(recurring) => update(row.key, { recurring })}
+            >
               Every shipment
-            </Label>
+            </TickLabel>
             <Button
               size="icon-sm"
               variant="ghost"
@@ -201,17 +180,7 @@ function ChargesForm({
           </div>
         ))}
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={!billable}
-            onClick={() =>
-              setRows((current) => [
-                ...current,
-                { key: nextKey++, chargeType: "", description: "", value: "", recurring: false },
-              ])
-            }
-          >
+          <Button size="sm" variant="ghost" disabled={!billable} onClick={() => add({})}>
             <PlusIcon />
             Add charge
           </Button>
@@ -222,17 +191,15 @@ function ChargesForm({
               pallets={palletsOfLines(order.lines.filter((l) => l.status === "open"))}
               currencyCode={order.currencyCode}
               exchangeRate={order.exchangeRate}
-              onAdd={(charge) =>
-                setRows((current) => [...current, { key: nextKey++, recurring: false, ...charge }])
-              }
+              onAdd={add}
             />
           )}
         </div>
       </div>
 
-      <Refusal message={error} />
+      <Refusal message={save.error} />
 
-      <DialogButtons onCancel={onDone} locked={busy} save="Save charges" busy={busy} />
+      <DialogButtons onCancel={onDone} locked={save.busy} save="Save charges" busy={save.busy} />
     </form>
   );
 }

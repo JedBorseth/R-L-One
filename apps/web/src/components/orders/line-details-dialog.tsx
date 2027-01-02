@@ -10,12 +10,11 @@ import { CountedInput } from "@/components/counted-input";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { LineShipToSelect } from "@/components/orders/delivery-address-select";
+import { TickWithHint } from "@/components/orders/parts";
 import { PriceInput } from "@/components/price-input";
 import { useSharedEdit } from "@/components/shared-edit";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { moneyUnit } from "@/lib/format";
@@ -236,28 +235,24 @@ function DetailsForm({
       )}
       <fieldset className="grid gap-2.5">
         <legend className="mb-2 text-sm font-medium">Flags</legend>
-        <FlagField
-          id={`${id}-rush`}
+        <TickWithHint
           label="Rush"
           hint="Shown on its job, the plan, the tablets, the job sheet and the delivery board."
           checked={rush}
           onChange={setRush}
         />
-        <FlagField
-          id={`${id}-exact`}
+        <TickWithHint
           label={LINE_INSTRUCTION_LABELS.exactQty}
           hint="Ship no more than ordered: no over/under allowance."
           checked={exactQty}
           onChange={setExactQty}
         />
-        <FlagField
-          id={`${id}-disposable`}
+        <TickWithHint
           label={LINE_INSTRUCTION_LABELS.disposablePallets}
           checked={disposablePallets}
           onChange={setDisposablePallets}
         />
-        <FlagField
-          id={`${id}-flats`}
+        <TickWithHint
           label={LINE_INSTRUCTION_LABELS.vOnFlats}
           checked={vOnFlats}
           onChange={setVOnFlats}
@@ -271,31 +266,5 @@ function DetailsForm({
         disabled={pending || (canPrice && palletPrice === undefined)}
       />
     </form>
-  );
-}
-
-function FlagField({
-  id,
-  label,
-  hint,
-  checked,
-  onChange,
-}: {
-  readonly id: string;
-  readonly label: string;
-  readonly hint?: string;
-  readonly checked: boolean;
-  readonly onChange: (checked: boolean) => void;
-}) {
-  return (
-    <div className="flex items-start gap-2.5">
-      <Checkbox id={id} checked={checked} onCheckedChange={(c) => onChange(c === true)} />
-      <div className="grid gap-0.5">
-        <Label htmlFor={id} className="font-normal">
-          {label}
-        </Label>
-        {hint && <span className="text-muted-foreground text-xs">{hint}</span>}
-      </div>
-    </div>
   );
 }

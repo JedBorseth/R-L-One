@@ -23,6 +23,7 @@ import { CallOffRows, callOffTotal } from "@/components/orders/call-off-rows";
 import { LineShipToSelect } from "@/components/orders/delivery-address-select";
 import { ItemOrderingNote } from "@/components/orders/item-ordering-note";
 import { MinimumWarning } from "@/components/orders/minimum-warning";
+import { isDate } from "@/components/orders/order-figures";
 import { orderTypeLabel } from "@/components/orders/order-status";
 import { ClosedDayHint, PastDueWarning } from "@/components/orders/po-warnings";
 import { PriceCutReason } from "@/components/orders/price-cut-reason";
@@ -52,7 +53,6 @@ import { cn } from "@/lib/utils";
 import { orderLinePreviewQuery } from "@/rpc/order-entry";
 import { itemSize, StockItemBadge } from "./item-picker";
 import {
-  isDate,
   type LineDraft,
   makesJob,
   optionAt,

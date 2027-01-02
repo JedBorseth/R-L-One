@@ -1,8 +1,6 @@
 import type { PriceCurrency } from "@rl-one/domain";
 import { TriangleAlertIcon } from "lucide-react";
-import { useId } from "react";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
+import { TickBox } from "@/components/tick-box";
 import { formatInteger, formatMoneyIn } from "@/lib/format";
 
 /**
@@ -23,7 +21,6 @@ export function MinimumWarning({
   readonly accepted: boolean;
   readonly onAccept: (accepted: boolean) => void;
 }) {
-  const id = useId();
   return (
     <div
       role="note"
@@ -37,16 +34,12 @@ export function MinimumWarning({
           {formatInteger(minimum.breakQuantity)}.
         </span>
       </p>
-      <div className="flex items-center gap-2 pl-6">
-        <Checkbox
-          id={id}
-          checked={accepted}
-          onCheckedChange={(checked) => onAccept(checked === true)}
-        />
-        <Label htmlFor={id} className="font-normal">
-          Take the line below the minimum
-        </Label>
-      </div>
+      <TickBox
+        className="pl-6"
+        label="Take the line below the minimum"
+        checked={accepted}
+        onChange={onAccept}
+      />
     </div>
   );
 }

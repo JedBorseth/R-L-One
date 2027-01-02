@@ -4,11 +4,12 @@ import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { FormDialog } from "@/components/customers/record-dialogs";
+import { DialogButtons, submits } from "@/components/dialog-parts";
 import { billableLines } from "@/components/orders/order-figures";
+import type { OrderDialogProps } from "@/components/orders/parts";
 import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { describeExit } from "@/lib/errors";
 import { formatExchangeRate, formatMoneyIn, moneyUnit } from "@/lib/format";
@@ -22,27 +23,23 @@ import { salesOrdersKey, updateOrderLineAtom } from "@/rpc/orders";
  * What each open line of an order charges per pallet, in the order's currency. For this order
  * only: the item keeps its own price, and shipments already invoiced keep theirs.
  */
-export function OrderPalletPricesDialog({
-  order,
-  open,
-  onOpenChange,
-}: {
-  readonly order: SalesOrder;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
+export function OrderPalletPricesDialog({ order, ...dialog }: OrderDialogProps) {
   const rate = formatExchangeRate(order.currencyCode, order.exchangeRate);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHead title={<>Pallet price on order {order.orderNo}</>}>
+    <FormDialog
+      {...dialog}
+      className="sm:max-w-lg"
+      title={<>Pallet price on order {order.orderNo}</>}
+      hint={
+        <>
           For this order only: the item keeps its own price.
           {rate !== null &&
             ` Type it in ${order.currencyCode} or CAD: each fills in the other at the order's ${rate}.`}
-        </DialogHead>
-        {open && <PalletPricesForm order={order} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      {(close) => <PalletPricesForm order={order} onDone={close} />}
+    </FormDialog>
   );
 }
 
@@ -55,7 +52,6 @@ function PalletPricesForm({
 }) {
   const id = useId();
   const update = useAtomSet(updateOrderLineAtom, { mode: "promiseExit" });
-  const lines = billableLines(order);
   /** What was typed, by line; a line not in it keeps its price. */
   const [typed, setTyped] = useState<Readonly<Record<number, string>>>({});
   /** Each line's price when it was first typed over: refused if a colleague changed it since. */
@@ -63,7 +59,7 @@ function PalletPricesForm({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const rows = lines.map((line) => {
+  const rows = billableLines(order).map((line) => {
     const text = typed[line.id] ?? (line.palletPrice === null ? "" : String(line.palletPrice));
     return { line, text, price: readPalletPrice(text) };
   });

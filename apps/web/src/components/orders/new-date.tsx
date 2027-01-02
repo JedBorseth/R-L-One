@@ -1,12 +1,10 @@
-import { useAtomSet } from "@effect/atom-react";
 import {
   ORDER_DATE_REASON_LABELS,
   ORDER_DATE_REASONS,
   type OrderDateMove,
   type OrderDateReason,
 } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
-import { useId, useState } from "react";
+import { useId } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { OneLine } from "@/components/one-line";
@@ -16,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import { despatchKey } from "@/rpc/despatch";
 import { recordCustomerToldAtom, salesOrdersKey } from "@/rpc/orders";
@@ -41,15 +40,13 @@ export const NO_ANSWER: MoveAnswer = { reason: null, told: false };
 export function MoveReasonFields({
   value,
   onChange,
-  className,
 }: {
   readonly value: MoveAnswer;
   readonly onChange: (value: MoveAnswer) => void;
-  readonly className?: string;
 }) {
   const id = useId();
   return (
-    <div className={cn("flex flex-wrap items-center gap-3", className)}>
+    <div className="flex flex-wrap items-center gap-3">
       <Choice
         none="No reason given"
         value={value.reason ?? ""}
@@ -114,8 +111,10 @@ export function CustomerTold({
   /** In a narrow `@container`, the button alone says the customer has not been told. */
   readonly tight?: boolean;
 }) {
-  const tell = useAtomSet(recordCustomerToldAtom, { mode: "promiseExit" });
-  const [pending, setPending] = useState(false);
+  const tell = useSave(recordCustomerToldAtom, MOVED_KEYS, (exit) => {
+    toast.error("Couldn't save that", { description: describeExit(exit) });
+    return null;
+  });
   const mayTell = useAccess().canCall("recordCustomerTold");
   if (move.customerToldOn !== null) {
     const by = move.customerToldBy === null ? "" : ` by ${move.customerToldBy}`;
@@ -138,19 +137,11 @@ export function CustomerTold({
           size="sm"
           variant="outline"
           className="h-6 px-2 text-xs"
-          disabled={pending}
-          onClick={async (e) => {
+          disabled={tell.busy}
+          onClick={(e) => {
             // An order line's row opens its menu when it is clicked.
             e.stopPropagation();
-            setPending(true);
-            const exit = await tell({
-              payload: { changeId: move.changeId },
-              reactivityKeys: MOVED_KEYS,
-            });
-            setPending(false);
-            if (Exit.isFailure(exit)) {
-              toast.error("Couldn't save that", { description: describeExit(exit) });
-            }
+            void tell.run({ changeId: move.changeId });
           }}
         >
           Mark told

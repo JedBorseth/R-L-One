@@ -1,19 +1,17 @@
-import { useAtomSet } from "@effect/atom-react";
 import type { SalesOrder } from "@rl-one/domain";
-import * as Cause from "effect/Cause";
-import * as Exit from "effect/Exit";
-import * as Option from "effect/Option";
 import { useState } from "react";
 import { toast } from "sonner";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { FormDialog } from "@/components/customers/record-dialogs";
+import { DialogButtons, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
+import type { OrderDialogProps } from "@/components/orders/parts";
 import { DuplicatePoWarning } from "@/components/orders/po-warnings";
 import { useSharedEdit } from "@/components/shared-edit";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { describeCause } from "@/lib/errors";
+import { describeExit } from "@/lib/errors";
+import { useSave } from "@/lib/use-save";
 import { invoicesKey } from "@/rpc/invoices";
 import { salesOrdersKey, updateSalesOrderAtom } from "@/rpc/orders";
 
@@ -22,33 +20,20 @@ import { salesOrdersKey, updateSalesOrderAtom } from "@/rpc/orders";
  * acknowledgement, job sheets, despatch notes and invoices raised from now on carry it. An
  * invoice raised before the PO came in takes it too when ticked, while it is not issued.
  */
-export function EditPoDialog({
-  order,
-  open,
-  onOpenChange,
-}: {
-  readonly order: SalesOrder;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHead title={<>Customer PO for order {order.orderNo}</>}>
-          Their purchase order number. It is copied onto the open lines and printed on the
-          acknowledgement and BOLs, and on invoices raised from now on.
-        </DialogHead>
-        {open && <PoForm order={order} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
+export const EditPoDialog = ({ order, ...dialog }: OrderDialogProps) => (
+  <FormDialog
+    {...dialog}
+    className="sm:max-w-md"
+    title={<>Customer PO for order {order.orderNo}</>}
+    hint="Their purchase order number. It is copied onto the open lines and printed on the acknowledgement and BOLs, and on invoices raised from now on."
+  >
+    {(close) => <PoForm order={order} onDone={close} />}
+  </FormDialog>
+);
 
 function PoForm({ order, onDone }: { readonly order: SalesOrder; readonly onDone: () => void }) {
-  const update = useAtomSet(updateSalesOrderAtom, { mode: "promiseExit" });
   const [value, setValue] = useState(order.customerPo);
   const [onInvoices, setOnInvoices] = useState(true);
-  const [pending, setPending] = useState(false);
   const invoices = order.pendingInvoiceNos;
   const edit = useSharedEdit({
     record: order,
@@ -58,6 +43,19 @@ function PoForm({ order, onDone }: { readonly order: SalesOrder; readonly onDone
     fields: { customerPo: { name: "Customer PO", show: (po) => po } },
   });
 
+  const update = useSave(updateSalesOrderAtom, [salesOrdersKey, invoicesKey], (exit) => {
+    edit.refused();
+    const said = (error: { readonly message: string }) => error.message;
+    toast.error("Couldn't save the PO", {
+      description: describeExit(exit, {
+        InvalidState: said,
+        ValidationFailed: said,
+        NotFound: () => "The order no longer exists.",
+      }),
+    });
+    return null;
+  });
+
   const save = async () => {
     const customerPo = value.trim();
     const updatePendingInvoices = invoices.length > 0 && onInvoices;
@@ -65,32 +63,15 @@ function PoForm({ order, onDone }: { readonly order: SalesOrder; readonly onDone
       onDone();
       return;
     }
-    setPending(true);
-    const exit = await update({
-      payload: {
-        orderNo: order.orderNo,
-        customerPo,
-        ...(updatePendingInvoices ? { updatePendingInvoices } : {}),
-        opened: edit.changes((v) => ({ customerPo: v.customerPo.trim() })).opened,
-      },
-      reactivityKeys: [salesOrdersKey, invoicesKey],
+    const saved = await update.run({
+      orderNo: order.orderNo,
+      customerPo,
+      ...(updatePendingInvoices ? { updatePendingInvoices } : {}),
+      opened: edit.changes((v) => ({ customerPo: v.customerPo.trim() })).opened,
     });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(customerPo ? `PO ${customerPo} saved` : "Customer PO cleared");
-      onDone();
-      return;
-    }
-    edit.refused();
-    const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
-    toast.error("Couldn't save the PO", {
-      description:
-        error?._tag === "InvalidState" || error?._tag === "ValidationFailed"
-          ? error.message
-          : error?._tag === "NotFound"
-            ? "The order no longer exists."
-            : describeCause(exit.cause),
-    });
+    if (!saved) return;
+    toast.success(customerPo ? `PO ${customerPo} saved` : "Customer PO cleared");
+    onDone();
   };
 
   return (
@@ -133,9 +114,9 @@ function PoForm({ order, onDone }: { readonly order: SalesOrder; readonly onDone
       {edit.notice}
       <DialogButtons
         onCancel={onDone}
-        locked={pending}
-        save={pending ? "Saving…" : "Save PO"}
-        disabled={pending}
+        locked={update.busy}
+        save={update.busy ? "Saving…" : "Save PO"}
+        disabled={update.busy}
       />
     </form>
   );

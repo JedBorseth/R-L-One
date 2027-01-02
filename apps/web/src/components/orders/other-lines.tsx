@@ -1,7 +1,6 @@
 import type { OtherLinePrice, PriceCurrency } from "@rl-one/domain";
-import { useId } from "react";
-import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { RadioRow } from "@/components/orders/parts";
+import { RadioGroup } from "@/components/ui/radio-group";
 import { usePriceUnits } from "@/hooks/use-price-units";
 import { formatInteger } from "@/lib/format";
 
@@ -29,7 +28,6 @@ export function OtherLines({
   readonly reprice: boolean;
   readonly onReprice: (reprice: boolean) => void;
 }) {
-  const id = useId();
   const { unitPrice } = usePriceUnits();
   if (lines.length === 0) return null;
   const one = lines.length === 1;
@@ -59,18 +57,12 @@ export function OtherLines({
         onValueChange={(value) => onReprice(value === "reprice")}
         className="gap-2.5"
       >
-        <div className="flex items-center gap-2.5">
-          <RadioGroupItem id={`${id}-reprice`} value="reprice" />
-          <Label htmlFor={`${id}-reprice`} className="font-normal">
-            Re-price {one ? "it" : "them"} too
-          </Label>
-        </div>
-        <div className="flex items-center gap-2.5">
-          <RadioGroupItem id={`${id}-keep`} value="keep" />
-          <Label htmlFor={`${id}-keep`} className="font-normal">
-            Keep {one ? "its price" : "their prices"}
-          </Label>
-        </div>
+        <RadioRow value="reprice" className="gap-2.5" labelClass="font-normal">
+          Re-price {one ? "it" : "them"} too
+        </RadioRow>
+        <RadioRow value="keep" className="gap-2.5" labelClass="font-normal">
+          Keep {one ? "its price" : "their prices"}
+        </RadioRow>
       </RadioGroup>
     </fieldset>
   );

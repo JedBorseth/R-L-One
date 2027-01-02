@@ -10,6 +10,7 @@ import type {
 } from "@rl-one/domain";
 import { roundLinePrice, specChargeAt } from "@rl-one/domain";
 import { type CallOffRow, callOffInput, callOffProblem } from "@/components/orders/call-off-rows";
+import { isDate } from "@/components/orders/order-figures";
 import { formatInteger, readNumber } from "@/lib/format";
 import { readPalletPrice } from "@/lib/pallet-charge";
 import { parseWholeQuantity, quantityProblem } from "@/lib/quantity";
@@ -127,9 +128,6 @@ export const quotedChargeNote = (charge: ChargeDraft, quantity: number | null): 
   const first = Math.min(...charge.quoted.amounts.map((a) => a.quantity));
   return `Quoted price below ${formatInteger(first)} off`;
 };
-
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-export const isDate = (value: string) => ISO_DATE.test(value);
 
 /** The price typed as the line will save it, to 3 decimals; what can't be read stays as typed. */
 export const savedPriceText = (text: string) => {

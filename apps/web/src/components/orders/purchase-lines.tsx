@@ -1,6 +1,7 @@
 import type { CancelLineBoardPo, LinkedPurchaseLine, PurchaseLineChange } from "@rl-one/domain";
-import { InfoIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
+import { InfoLine, ShadedBox } from "@/components/orders/parts";
+import { TickBox } from "@/components/tick-box";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,28 +18,14 @@ import { countWord } from "@/lib/units";
 const NOTHING: ReadonlyArray<LinkedPurchaseLine> = [];
 
 const label = (line: LinkedPurchaseLine) => `PO ${line.poNo} line ${line.lineNo}`;
-
 const what = (line: LinkedPurchaseLine) =>
   `${formatInteger(line.quantity)} ${line.kind === "board" ? "sheets" : countWord(line.unitCode)} from ${line.supplierName}`;
 
-function Note({ children }: { readonly children: ReactNode }) {
-  return (
-    <p className="text-muted-foreground flex gap-1.5 text-xs">
-      <InfoIcon className="mt-px size-3.5 shrink-0" />
-      <span>{children}</span>
-    </p>
-  );
-}
-
-function Box({ title, children }: { readonly title: string; readonly children: ReactNode }) {
-  return (
-    <fieldset className="bg-muted/40 grid gap-2.5 rounded-lg border px-4 py-3">
-      <legend className="sr-only">{title}</legend>
-      <div className="text-sm font-medium">{title}</div>
-      {children}
-    </fieldset>
-  );
-}
+const Note = ({ children }: { readonly children: ReactNode }) => (
+  <InfoLine>
+    <span>{children}</span>
+  </InfoLine>
+);
 
 interface Choice {
   readonly apply: boolean;
@@ -52,12 +39,11 @@ interface Choice {
  */
 export function usePurchaseLineChanges(
   lines: ReadonlyArray<LinkedPurchaseLine> | undefined,
-  options: { readonly quantityChanged: boolean; readonly jobFollows: boolean },
-): {
-  readonly element: ReactNode;
-  readonly changes: ReadonlyArray<PurchaseLineChange>;
-  readonly valid: boolean;
-} {
+  {
+    quantityChanged,
+    jobFollows,
+  }: { readonly quantityChanged: boolean; readonly jobFollows: boolean },
+) {
   const id = useId();
   const mayChange = useAccess().can("purchasing.edit");
   const [choices, setChoices] = useState<ReadonlyMap<number, Choice>>(new Map());
@@ -66,13 +52,13 @@ export function usePurchaseLineChanges(
     mayChange &&
     line.locked === null &&
     line.proposedQuantity !== null &&
-    (line.kind === "bought_in" || options.jobFollows);
+    (line.kind === "bought_in" || jobFollows);
   const choiceOf = (line: LinkedPurchaseLine): Choice =>
     choices.get(line.id) ?? {
       apply: changeable(line) && line.proposedQuantity !== line.quantity,
       quantity: String(line.proposedQuantity ?? line.quantity),
     };
-  const applied = options.quantityChanged
+  const applied = quantityChanged
     ? all.filter((line) => changeable(line) && choiceOf(line).apply)
     : [];
   const quantityOf = (line: LinkedPurchaseLine) => Number(choiceOf(line).quantity);
@@ -82,14 +68,14 @@ export function usePurchaseLineChanges(
   });
   const changes = applied
     .filter((line) => quantityOf(line) !== line.quantity)
-    .map((line) => ({ id: line.id, quantity: quantityOf(line) }));
+    .map((line): PurchaseLineChange => ({ id: line.id, quantity: quantityOf(line) }));
 
   const choose = (line: LinkedPurchaseLine, patch: Partial<Choice>) =>
     setChoices((m) => new Map(m).set(line.id, { ...choiceOf(line), ...patch }));
 
   const element =
-    options.quantityChanged && all.length > 0 ? (
-      <Box title="On order for this line">
+    quantityChanged && all.length > 0 ? (
+      <ShadedBox name="On order for this line">
         {all.map((line) => {
           const choice = choiceOf(line);
           if (!changeable(line)) {
@@ -97,7 +83,7 @@ export function usePurchaseLineChanges(
               line.locked ??
               (!mayChange
                 ? "Changing a PO needs purchasing permission"
-                : line.kind === "board" && !options.jobFollows
+                : line.kind === "board" && !jobFollows
                   ? "The job's quantity is not changing"
                   : line.note);
             return (
@@ -128,7 +114,7 @@ export function usePurchaseLineChanges(
             </div>
           );
         })}
-      </Box>
+      </ShadedBox>
     ) : null;
   return { element, changes, valid };
 }
@@ -141,16 +127,7 @@ export function usePurchaseLineChanges(
 export function useCancelPurchases(
   lines: ReadonlyArray<LinkedPurchaseLine> | undefined,
   scope: "line" | "order" = "line",
-): {
-  readonly element: ReactNode;
-  /** Why the line can't be cancelled; null when it can. */
-  readonly blocked: string | null;
-  readonly boardPo: CancelLineBoardPo | undefined;
-  readonly boughtInPo: "cancel" | undefined;
-  /** The PO lines the cancel takes with it. */
-  readonly cancels: ReadonlyArray<LinkedPurchaseLine>;
-} {
-  const id = useId();
+) {
   const mayChange = useAccess().can("purchasing.edit");
   const [cancelBoard, setCancelBoard] = useState(true);
   const all = lines ?? NOTHING;
@@ -164,11 +141,12 @@ export function useCancelPurchases(
       ? `The item is bought in on ${bought.map(label).join(", ")}. Cancelling it needs purchasing permission: ask purchasing to cancel the PO line.`
       : null;
   const takesBoard = mayChange && cancelBoard && boardCancellable.length > 0;
-  const boardPo = board.length === 0 ? undefined : takesBoard ? "cancel" : "keep";
+  const boardPo: CancelLineBoardPo | undefined =
+    board.length === 0 ? undefined : takesBoard ? "cancel" : "keep";
 
   const element =
     all.length === 0 ? null : (
-      <Box title={`On order for this ${scope}`}>
+      <ShadedBox name={`On order for this ${scope}`}>
         {bought.map((line) => (
           <Note key={line.id}>
             {line.locked === null
@@ -178,17 +156,14 @@ export function useCancelPurchases(
         ))}
         {boardCancellable.length > 0 &&
           (mayChange ? (
-            <div className="flex items-center gap-2.5">
-              <Checkbox
-                id={`${id}-board`}
-                checked={cancelBoard}
-                onCheckedChange={(checked) => setCancelBoard(checked === true)}
-              />
-              <Label htmlFor={`${id}-board`} className="font-normal">
-                Also cancel board{" "}
-                {boardCancellable.map((line) => `${label(line)} (${what(line)})`).join(", ")}
-              </Label>
-            </div>
+            <TickBox
+              className="gap-2.5"
+              label={`Also cancel board ${boardCancellable
+                .map((line) => `${label(line)} (${what(line)})`)
+                .join(", ")}`}
+              checked={cancelBoard}
+              onChange={setCancelBoard}
+            />
           ) : (
             <Note>
               Board on {boardCancellable.map(label).join(", ")} stays on order and comes in as free
@@ -202,13 +177,15 @@ export function useCancelPurchases(
               Board on {label(line)} ({what(line)}) comes in as free stock. {line.locked}.
             </Note>
           ))}
-      </Box>
+      </ShadedBox>
     );
   return {
     element,
+    /** Why the line can't be cancelled; null when it can. */
     blocked,
     boardPo,
-    boughtInPo: bought.length > 0 ? "cancel" : undefined,
+    boughtInPo: bought.length > 0 ? ("cancel" as const) : undefined,
+    /** The PO lines the cancel takes with it. */
     cancels: [...(blocked === null ? bought : []), ...(takesBoard ? boardCancellable : [])],
   };
 }

@@ -4,9 +4,11 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CalendarOffIcon, TriangleAlertIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { OrderLink } from "@/components/links";
+import { isDate } from "@/components/orders/order-figures";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { formatDate, todayIso } from "@/lib/format";
+import { given } from "@/lib/given";
 import { useProposedDueDate } from "@/lib/proposed-due-date";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
@@ -18,7 +20,7 @@ export function PoWarning({
   className,
 }: {
   readonly children: ReactNode;
-  readonly className?: string;
+  readonly className?: string | undefined;
 }) {
   return (
     <p role="alert" className={cn("text-warning-ink flex gap-1.5 text-xs", className)}>
@@ -40,7 +42,7 @@ export function FutureOrderDateWarning({
   /** Where the due date goes on this screen. */
   readonly dueField: string;
 }) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(orderDate) || orderDate <= todayIso()) return null;
+  if (!isDate(orderDate) || orderDate <= todayIso()) return null;
   return (
     <PoWarning>
       The order date {formatDate(orderDate)} is in the future. It is the day the customer placed the
@@ -57,11 +59,11 @@ export function PastDueWarning({
 }: {
   readonly dueOn: string;
   readonly what?: string;
-  readonly className?: string;
+  readonly className?: string | undefined;
 }) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dueOn) || dueOn >= todayIso()) return null;
+  if (!isDate(dueOn) || dueOn >= todayIso()) return null;
   return (
-    <PoWarning {...(className === undefined ? {} : { className })}>
+    <PoWarning className={className}>
       {what} {formatDate(dueOn)} has already passed. Check the year and the month.
     </PoWarning>
   );
@@ -79,17 +81,11 @@ export function ClosedDayHint({
   readonly dueOn: string;
   /** Named where several dates share the screen: "Line 2's due date". */
   readonly what?: string;
-  readonly className?: string;
+  readonly className?: string | undefined;
 }) {
   const day = useSettled(dueOn);
-  if (day !== dueOn || !/^\d{4}-\d{2}-\d{2}$/.test(day) || day < todayIso()) return null;
-  return (
-    <ClosedDay
-      day={day}
-      {...(what === undefined ? {} : { what })}
-      {...(className === undefined ? {} : { className })}
-    />
-  );
+  if (day !== dueOn || !isDate(day) || day < todayIso()) return null;
+  return <ClosedDay day={day} what={what} className={className} />;
 }
 
 function ClosedDay({
@@ -98,8 +94,8 @@ function ClosedDay({
   className,
 }: {
   readonly day: string;
-  readonly what?: string;
-  readonly className?: string;
+  readonly what: string | undefined;
+  readonly className?: string | undefined;
 }) {
   // No days on from a day the plant is open is that day.
   const opens = useProposedDueDate(day, 0);
@@ -133,7 +129,7 @@ export function DuplicatePoWarning({
   readonly customerPo: string;
   /** The order being edited, which is not its own duplicate. */
   readonly exceptOrderNo?: number;
-  readonly className?: string;
+  readonly className?: string | undefined;
 }) {
   const allowed = useAccess().canCall("listOrdersWithPo");
   const po = useSettled(customerPo.trim());
@@ -142,7 +138,7 @@ export function DuplicatePoWarning({
       ordersWithPoQuery({
         customerCode: customerCode as CustomerCode,
         customerPo: po,
-        ...(exceptOrderNo === undefined ? {} : { exceptOrderNo }),
+        ...given({ exceptOrderNo }),
       }),
     ),
   );
@@ -150,7 +146,7 @@ export function DuplicatePoWarning({
   // Not while another PO is being typed: the answer is for the last one.
   if (orders.length === 0 || po !== customerPo.trim()) return null;
   return (
-    <PoWarning {...(className === undefined ? {} : { className })}>
+    <PoWarning className={className}>
       PO {po} is already on {orders.length === 1 ? "order" : "orders"}{" "}
       {orders.map((order, i) => (
         <Fragment key={order.orderNo}>
@@ -190,11 +186,11 @@ export function RequiredPoWarning({
 }: {
   readonly customer: { readonly name: string; readonly poRequired: boolean } | null | undefined;
   readonly customerPo: string;
-  readonly className?: string;
+  readonly className?: string | undefined;
 }) {
   if (!customer?.poRequired || customerPo.trim() !== "") return null;
   return (
-    <PoWarning {...(className === undefined ? {} : { className })}>
+    <PoWarning className={className}>
       {customer.name} asks for a PO number on every order. Without one, its invoice can't be issued
       unless accounts give a reason.
     </PoWarning>

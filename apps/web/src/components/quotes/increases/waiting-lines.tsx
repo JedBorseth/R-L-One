@@ -4,19 +4,17 @@ import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { TrendingUpIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { LinePrice } from "@/components/app/line-price";
 import { Panel } from "@/components/app/page";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import type { DialogProps } from "@/components/dialog-parts";
 import { OneLine } from "@/components/one-line";
+import { OldPriceDialog } from "@/components/orders/roll-back-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger } from "@/lib/format";
 import { useSave } from "@/lib/use-save";
@@ -207,72 +205,40 @@ export function WaitingLinesPanel({ increase }: { readonly increase: PriceIncrea
 function KeepDialog({
   increase,
   lines,
-  open,
-  onOpenChange,
   onDone,
-}: {
+  ...dialog
+}: DialogProps & {
   readonly increase: PriceIncrease;
   readonly lines: ReadonlyArray<IncreaseOrderLine>;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
   readonly onDone: () => void;
 }) {
   const keep = useSave(keepOrderLinePricesMutation, [salesOrdersKey, priceIncreasesKey]);
-  const [reason, setReason] = useState("");
-  const reasonId = useId();
-
-  const close = (next: boolean) => {
-    if (keep.busy) return;
-    if (!next) {
-      setReason("");
-      keep.refuse(null);
-    }
-    onOpenChange(next);
-  };
-
-  const confirm = async () => {
+  const save = async (reason: string) => {
     const [first, ...rest] = lines.map((l) => l.lineId);
     if (first === undefined) return;
-    const kept = await keep.run({
-      increaseId: increase.id,
-      lineIds: [first, ...rest],
-      reason: reason.trim(),
-    });
+    const kept = await keep.run({ increaseId: increase.id, lineIds: [first, ...rest], reason });
     if (!kept) return;
     toast.success(`${lineWord(lines.length)} kept at the old price`);
-    setReason("");
-    onOpenChange(false);
     onDone();
+    return kept;
   };
-
   return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHead title="Keep the old price?">
+    <OldPriceDialog
+      {...dialog}
+      title="Keep the old price?"
+      intro={
+        <>
           {lineWord(lines.length)} will ship at the price on the order, whatever the date, as an
           exception to "{increase.name}". The price list and other orders keep the new prices.
-        </DialogHead>
-        <div className="space-y-1.5">
-          <Label htmlFor={reasonId}>Reason</Label>
-          <Textarea
-            id={reasonId}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="Why these orders keep the old price"
-            rows={2}
-          />
-        </div>
-        {keep.error && <p className="text-critical-ink text-sm">{keep.error}</p>}
-        <DialogButtons
-          quiet
-          onCancel={() => close(false)}
-          locked={keep.busy}
-          save={keep.busy ? "Saving…" : "Keep the old price"}
-          disabled={keep.busy || reason.trim() === "" || lines.length === 0}
-          onSave={confirm}
-        />
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+      placeholder="Why these orders keep the old price"
+      state={keep}
+      save="Keep the old price"
+      saving="Saving…"
+      disabled={lines.length === 0}
+      onSave={save}
+    />
   );
 }
 
