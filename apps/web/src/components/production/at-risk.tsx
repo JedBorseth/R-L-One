@@ -14,7 +14,6 @@ import { useSortedRows } from "@/components/data-table/sort-heading";
 import { JobLink, OrderLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import type { DatedLine } from "@/components/orders/new-date";
-
 import { MovedLines } from "@/components/production/moved-lines";
 import { RushTag } from "@/components/rush";
 import { Button } from "@/components/ui/button";

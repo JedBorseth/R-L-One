@@ -9,7 +9,6 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { MailIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
-
 import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { type EmailStep, EmailSteps, emailsByAccount } from "@/components/email/email-steps";

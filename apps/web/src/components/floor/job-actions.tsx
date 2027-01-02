@@ -6,9 +6,7 @@ import { PackageCheckIcon, PackageOpenIcon, TagIcon, Undo2Icon } from "lucide-re
 import { useState } from "react";
 import { DialogHead } from "@/components/dialog-parts";
 import { BoardRequirement } from "@/components/production/board-requirement";
-
 import { formatDateTime } from "@/components/production/job-detail-tables";
-
 import { isOutstanding } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";

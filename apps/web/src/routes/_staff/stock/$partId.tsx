@@ -28,14 +28,11 @@ import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
-
 import { AdjustStockNotAllowed } from "@/components/stock/adjust-stock-action";
-
 import { LoadTagLink } from "@/components/stock/load-tag-link";
 import { categoryLabels, offersWarehouseUse } from "@/components/stock/model";
 import type { MovePalletTarget } from "@/components/stock/move-pallet-dialog";
 import { palletMoveColumn } from "@/components/stock/pallet-columns";
-
 import { boardSize } from "@/components/stock/part-no";
 import { PartStocktakes } from "@/components/stock/part-stocktakes";
 import {
@@ -49,7 +46,6 @@ import {
   rollQuantityText,
 } from "@/components/stock/roll-figures";
 import type { SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
-
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import {

@@ -78,6 +78,7 @@ const BoardFacts = Schema.Struct({
 
 /** Whether a version was ordered, and its saved costing: null type and date when it has none. */
 const VersionCosting = Schema.Struct({
+  versionNo: Schema.Int,
   quoteType: Schema.NullOr(Schema.String),
   inputs: Schema.Unknown,
   costedAt: Schema.NullOr(Schema.Date),
@@ -198,15 +199,16 @@ export class SpecCostingRepo extends Context.Service<SpecCostingRepo>()(
           !spec.inUse.ordered) ||
           (inPlace && spec.outdated.costing.length > 0));
 
-      const versionCosting = (spec: SpecWithoutHistory) =>
+      const versionCosting = (ref: SpecRef) =>
         decodeVersionCostings(sql`
-          SELECT c.quote_type AS "quoteType", c.inputs, c.costed_at AS "costedAt",
-                 u.name AS "costedBy"
+          SELECT v.version_no AS "versionNo", c.quote_type AS "quoteType", c.inputs,
+                 c.costed_at AS "costedAt", u.name AS "costedBy"
           FROM spec_versions v
           JOIN specs s ON s.id = v.spec_id
           LEFT JOIN spec_costings c ON c.spec_version_id = v.id
           LEFT JOIN auth_user u ON u.id = c.costed_by
-          WHERE s.item_no = ${spec.specNo} AND v.version_no = ${spec.versionNo}
+          WHERE s.item_no = ${ref.specNo}
+            AND v.version_no = coalesce(${ref.versionNo ?? null}::int, s.latest_version)
         `).pipe(Effect.map((rows) => rows[0]));
 
       const context = Effect.map(setup.context(), ({ ctx }) => ctx);
@@ -216,8 +218,9 @@ export class SpecCostingRepo extends Context.Service<SpecCostingRepo>()(
         ref: SpecRef & { readonly fresh?: boolean },
         inPlace = false,
       ) {
-        const spec = yield* specs.getWithoutHistory(ref);
-        const [saved, ctx, facts] = yield* atOnce([versionCosting(spec), context, factsOf(spec)]);
+        const [spec, asked] = yield* atOnce([specs.getWithoutHistory(ref), versionCosting(ref)]);
+        // The item is found by a number it had before as well, which its costing is not.
+        const saved = asked?.versionNo === spec.versionNo ? asked : yield* versionCosting(spec);
         const isEditable = editable(spec, inPlace);
         if (!ref.fresh && saved && isQuoteType(saved.quoteType)) {
           return new SpecCosting({
@@ -226,7 +229,7 @@ export class SpecCostingRepo extends Context.Service<SpecCostingRepo>()(
             quoteType: saved.quoteType,
             // Costed at today's rates, those it copied from Setup too.
             inputs: registry[saved.quoteType].atTodaysRates
-              ? atTodaysRates(registry[saved.quoteType], saved.inputs, ctx)
+              ? atTodaysRates(registry[saved.quoteType], saved.inputs, yield* context)
               : saved.inputs,
             saved: true,
             costedAt: saved.costedAt,
@@ -235,6 +238,7 @@ export class SpecCostingRepo extends Context.Service<SpecCostingRepo>()(
             notes: [],
           });
         }
+        const [ctx, facts] = yield* atOnce([context, factsOf(spec)]);
         const seed = seedSpecCosting(facts, registry, ctx);
         const notes =
           spec.styleId === null

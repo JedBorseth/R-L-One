@@ -12,7 +12,6 @@ import { PickAllBox, PickBox, usePicked } from "@/components/email/picked";
 import { FilterBar, SearchFilter } from "@/components/filters";
 import { PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
-
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";

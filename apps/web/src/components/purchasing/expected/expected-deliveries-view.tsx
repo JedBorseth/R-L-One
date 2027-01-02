@@ -4,23 +4,18 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { ReactNode } from "react";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
-
+import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { QueryView } from "@/components/query-view";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
 import { downloadCsv } from "@/lib/csv";
 import { formatDate, todayIso } from "@/lib/format";
-import { openedLater } from "@/lib/preloadable";
 import { expectedDeliveriesAtom } from "@/rpc/expected-deliveries";
 import { type CalendarView, DeliveriesCalendar } from "./deliveries-calendar";
 import { DeliveriesList } from "./deliveries-list";
 import { deliveriesCsv, SORT_LABELS, type Sort, totalsText } from "./model";
 import { expectedDeliveriesPrint } from "./print";
-
-const PrintPdfDialog = openedLater(() =>
-  import("@/components/pdf/report/viewer").then((m) => m.PrintPdfDialog),
-);
 
 export interface ExpectedDeliveriesSearch {
   readonly view?: CalendarView | undefined;

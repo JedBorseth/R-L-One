@@ -10,7 +10,6 @@ import { sortableWords, wordsIn } from "@/components/data-table/sort-by-cell";
 import { JobLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { boardStateText, boardStateTone } from "@/components/production/board-status";
-
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {

@@ -13,7 +13,6 @@ import {
 } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
-
 import { QuoteRequestTable } from "@/components/quote-requests/request-list";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";

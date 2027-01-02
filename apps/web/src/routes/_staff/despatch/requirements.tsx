@@ -25,7 +25,7 @@ import { moneyIn } from "@/components/money-in";
 import { OneLine } from "@/components/one-line";
 import { MoveReasonFields, NO_ANSWER } from "@/components/orders/new-date";
 import { Page, Section } from "@/components/page";
-
+import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
 import type { ReportColumn } from "@/components/report/report";
@@ -47,15 +47,10 @@ import { useAccess } from "@/lib/access";
 import { type CsvColumn, cents, csvOf, downloadCsv } from "@/lib/csv";
 import { date, dateTime, formatDate, qty, todayIso } from "@/lib/format";
 import { everyRow, wholeListAtom } from "@/lib/paged-list";
-import { openedLater } from "@/lib/preloadable";
 import { boolean, day, followSearch, literal, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { despatchKey, rescheduleDeliveriesAtom } from "@/rpc/despatch";
 import { RlOneClient } from "@/rpc-client";
-
-const PrintPdfDialog = openedLater(() =>
-  import("@/components/pdf/report/viewer").then((m) => m.PrintPdfDialog),
-);
 
 const requirementsSearch = searchParams({
   customer: string,

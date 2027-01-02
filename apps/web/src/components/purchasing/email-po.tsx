@@ -11,7 +11,6 @@ import * as Atom from "effect/reactivity/Atom";
 import { MailIcon, PrinterIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { drawingLabel } from "@/components/app/drawing-badge";
-
 import { useMayEmail } from "@/components/email/email-access";
 import { type EmailStep, EmailSteps, emailsByAccount } from "@/components/email/email-steps";
 import { PickedBar, PickedNotice } from "@/components/email/picked";

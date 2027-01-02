@@ -34,7 +34,6 @@ import {
 import { createDataTableColumns } from "@/components/data-table/features";
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
-
 import {
   buildReadyRows,
   draftLabel,

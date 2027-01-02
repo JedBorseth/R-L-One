@@ -2,7 +2,6 @@ import { useAtomSet } from "@effect/atom-react";
 import type { PriceIncreaseLetter } from "@rl-one/domain";
 import { MailIcon } from "lucide-react";
 import { useMemo, useState } from "react";
-
 import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { type EmailStep, EmailSteps } from "@/components/email/email-steps";

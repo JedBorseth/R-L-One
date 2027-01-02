@@ -2,7 +2,6 @@ import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PackageOpenIcon } from "lucide-react";
 import { useState } from "react";
-
 import { Button } from "@/components/ui/button";
 import { openedLater } from "@/lib/preloadable";
 import { purchaseOrderAtom } from "@/rpc/purchasing";

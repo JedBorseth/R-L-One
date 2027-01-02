@@ -42,7 +42,6 @@ import {
 } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
-
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { QueryView } from "@/components/query-view";

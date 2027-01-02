@@ -45,7 +45,6 @@ import { KeepOpen } from "@/components/keep-open";
 import { CustomerLink, JobLink, OrderLink, SpecLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
 import { fillColumn, OneLine } from "@/components/one-line";
-
 import { AddressBlock } from "@/components/print/print-page";
 import { EmailPosButton } from "@/components/purchasing/email-po";
 import { FollowUpFlag, FollowUpList } from "@/components/purchasing/follow-ups";
@@ -72,7 +71,6 @@ import {
   useCanCancelReceipt,
 } from "@/components/purchasing/po-meta";
 import { deliveryAddress } from "@/components/purchasing/po-wording";
-
 import {
   needsDrawing,
   ToolCell,

@@ -12,7 +12,6 @@ import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import type { PalletAction } from "@/components/stock/empty-pallet-actions";
 import { EmptyPalletsToOrder } from "@/components/stock/empty-pallets-to-order";
-
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
