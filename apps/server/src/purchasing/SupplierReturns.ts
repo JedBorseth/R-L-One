@@ -1,4 +1,10 @@
-import { businessDate, IsoDate, StockPartKind, SupplierReturn } from "@rl-one/domain";
+import {
+  businessDate,
+  IsoDate,
+  StockPartKind,
+  SupplierReturn,
+  type SupplierReturnRpcs,
+} from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -7,50 +13,36 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { closedMessage, openPeriodStart, requireOpenDay } from "../finance/periods.ts";
 import { actorId } from "../shared/Actor.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { requireWhole } from "../shared/wholePieces.ts";
 import {
+  refreshPoStatus,
   reopenSettledByReturn,
-  settleShortFollowUps,
   settleWithReturn,
   syncBilledAhead,
 } from "./followUpSync.ts";
+import type { Payloads } from "./payload.ts";
 import { purchaseValueSql } from "./purchaseValues.ts";
+import { given, oneOr } from "./sqlParts.ts";
 
-export interface ReturnToSupplierInput {
-  readonly grnLineId: number;
-  readonly quantity: number;
-  readonly retainStock?: boolean;
-  readonly expectReplacement?: boolean;
-  readonly reason: string;
-  readonly returnedOn?: IsoDate;
-}
+type Sent = Payloads<typeof SupplierReturnRpcs>;
 
-export interface ListSupplierReturnsInput {
-  readonly id?: number;
-  readonly supplierCode?: string;
-  readonly grnNo?: number;
-  readonly poNo?: number;
-  readonly returnedFrom?: IsoDate;
-  readonly returnedTo?: IsoDate;
-  readonly cancelled?: boolean;
-  readonly limit?: number;
-  readonly offset?: number;
-}
-
-const ReceiptLineRow = Schema.Struct({
+const lineFields = {
   grnNo: Schema.Int,
   poNo: Schema.Int,
-  quantity: Schema.Number,
-  cancelled: Schema.Boolean,
   poLineId: Schema.Int,
   lineNo: Schema.Int,
-  partId: Schema.NullOr(Schema.Int),
-  partKind: Schema.NullOr(StockPartKind),
+  quantity: Schema.Number,
+  cancelled: Schema.Boolean,
   ordered: Schema.Number,
   receivedQty: Schema.Number,
   status: Schema.String,
+};
+const readReceiptLines = rowsOf({
+  ...lineFields,
+  partId: Schema.NullOr(Schema.Int),
+  partKind: Schema.NullOr(StockPartKind),
   outwork: Schema.Boolean,
   returnedOut: Schema.Number,
   returnedAll: Schema.Number,
@@ -59,21 +51,11 @@ const ReceiptLineRow = Schema.Struct({
   billedOut: Schema.Number,
   billedAll: Schema.Number,
 });
-const CancelRow = Schema.Struct({
-  id: Schema.Int,
+const readCancelRows = rowsOf({
+  ...lineFields,
   returnedOn: IsoDate,
-  grnNo: Schema.Int,
-  poNo: Schema.Int,
-  poLineId: Schema.Int,
-  lineNo: Schema.Int,
-  partId: Schema.NullOr(Schema.Int),
-  quantity: Schema.Number,
   retainStock: Schema.Boolean,
   expectReplacement: Schema.Boolean,
-  cancelled: Schema.Boolean,
-  ordered: Schema.Number,
-  receivedQty: Schema.Number,
-  status: Schema.String,
   /** A live receipt closed the PO line whatever its quantity. */
   closedShort: Schema.Boolean,
   /** The last live receipt of the PO line booked after the return. */
@@ -82,34 +64,23 @@ const CancelRow = Schema.Struct({
   creditSettled: Schema.Boolean,
   creditNote: Schema.String,
 });
-const readCancelRows = rowsAs(CancelRow);
-const PalletRow = Schema.Struct({ id: Schema.Int, quantity: Schema.Number });
-const IdRow = Schema.Struct({ id: Schema.Int });
-const readReceiptLines = rowsAs(ReceiptLineRow);
-const readPallets = rowsAs(PalletRow);
-const readIds = rowsAs(IdRow);
+const readPallets = rowsOf({ id: Schema.Int, quantity: Schema.Number });
+const readIds = rowsOf({ id: Schema.Int });
 const readReturns = rowsAs(SupplierReturn);
-
 /** What the stock ledger calls a return's movements: cancelling it finds them by this. */
 const movementReference = (
   returnId: number,
   line: { readonly grnNo: number; readonly poNo: number },
 ) => `Return ${returnId} / GRN ${line.grnNo} / PO ${line.poNo}`;
 
-/** A quantity to 2 decimals, as stored. */
 const qty = (value: number) => Math.round(value * 100) / 100;
 
 /**
- * Goods sent back to a supplier from a receipt line (OrderlineBOX `PCKt001err`). In one
- * transaction the return is recorded, the goods come off the receipt's pallets and the PO
- * line's received quantity (unless they are kept, "Retain Stock"), the line reopens when the
- * supplier is to send them again, and otherwise a follow-up asks the supplier for credit.
- * Goods the supplier has billed always need one: what of them went back is kept on the return,
- * and the follow-up is raised even when they are to be sent again, since the replacement is
- * billed on its own (docs/departures.md, "Returning goods a supplier has billed"). A credit asked
- * for when the goods came in (damaged, wrong or too many) is settled by the return, and one the
- * supplier has given already is not asked for again.
- * One recorded by mistake is cancelled, which reverses all of that.
+ * Goods sent back to a supplier from a receipt line (OrderlineBOX `PCKt001err`), or kept for a
+ * credit ("Retain Stock"). Billed goods are always to be credited, even when they are to be sent
+ * again, since the replacement is billed on its own (docs/departures.md, "Returning goods a
+ * supplier has billed"). A credit asked for when they came in is settled by the return, and one the
+ * supplier has given is not asked for again.
  */
 export class SupplierReturns extends Context.Service<SupplierReturns>()(
   "rl-one/purchasing/SupplierReturns",
@@ -153,18 +124,18 @@ export class SupplierReturns extends Context.Service<SupplierReturns>()(
         LEFT JOIN parts pt ON pt.id = l.part_id
       `;
 
-      const list = Effect.fn("SupplierReturns.list")(function* (input: ListSupplierReturnsInput) {
-        const where = [
-          ...(input.id !== undefined ? [sql`r.id = ${input.id}`] : []),
-          ...(input.supplierCode ? [sql`po.supplier_code = ${input.supplierCode}`] : []),
-          ...(input.grnNo ? [sql`gl.grn_no = ${input.grnNo}`] : []),
-          ...(input.poNo ? [sql`l.po_no = ${input.poNo}`] : []),
-          ...(input.returnedFrom ? [sql`r.returned_on >= ${input.returnedFrom}::date`] : []),
-          ...(input.returnedTo ? [sql`r.returned_on <= ${input.returnedTo}::date`] : []),
-          ...(input.cancelled === undefined
-            ? []
-            : [sql`(r.cancelled_at IS NOT NULL) = ${input.cancelled}`]),
-        ];
+      const list = Effect.fn("SupplierReturns.list")(function* (
+        input: Sent["listSupplierReturns"],
+      ) {
+        const where = given(
+          input.id !== undefined && sql`r.id = ${input.id}`,
+          input.supplierCode && sql`po.supplier_code = ${input.supplierCode}`,
+          input.grnNo && sql`gl.grn_no = ${input.grnNo}`,
+          input.poNo && sql`l.po_no = ${input.poNo}`,
+          input.returnedFrom && sql`r.returned_on >= ${input.returnedFrom}::date`,
+          input.returnedTo && sql`r.returned_on <= ${input.returnedTo}::date`,
+          input.cancelled !== undefined && sql`(r.cancelled_at IS NOT NULL) = ${input.cancelled}`,
+        );
         return yield* sql`
           ${select} WHERE ${sql.and(where)}
           ORDER BY r.returned_on DESC, r.id DESC
@@ -172,52 +143,44 @@ export class SupplierReturns extends Context.Service<SupplierReturns>()(
         `.pipe(readReturns);
       });
 
-      const refreshPoStatus = (poNo: number) =>
-        sql`
-          UPDATE purchase_orders po SET updated_at = now(), status = (
-            SELECT CASE
-              WHEN bool_and(l.status = 'cancelled') THEN 'cancelled'
-              WHEN bool_and(l.status IN ('complete', 'cancelled')) THEN 'complete'
-              ELSE 'open' END
-            FROM purchase_order_lines l WHERE l.po_no = po.po_no)
-          WHERE po.po_no = ${poNo}
-        `.pipe(Effect.orDie, Effect.andThen(settleShortFollowUps(sql, poNo)));
+      const find = (id: number) =>
+        sql`${select} WHERE r.id = ${id}`.pipe(
+          readReturns,
+          Effect.map((rows) => rows[0]!),
+        );
 
-      const returnToSupplier = Effect.fn("SupplierReturns.returnToSupplier")(
-        function* (input: ReturnToSupplierInput) {
-          const key = String(input.grnLineId);
-          const refuse = (message: string) =>
-            Effect.fail(invalidState("GoodsReceiptLine", key, message));
-          const retain = input.retainStock === true;
-          const replace = input.expectReplacement === true;
-          const reason = input.reason.trim();
-          if (reason === "") {
-            return yield* invalid("Say why the goods are going back");
-          }
-          if (retain && replace) {
-            return yield* invalid(
-              "Goods kept in stock cannot be sent again: choose one or the other",
-            );
-          }
-          // The PO first, as goods-in locks it, then the receipt line and its PO line.
-          const [owner] = yield* sql`
+      const returnToSupplier = Effect.fn("SupplierReturns.returnToSupplier")(function* (
+        input: Sent["returnToSupplier"],
+      ) {
+        const key = String(input.grnLineId);
+        const refuse = (message: string) => invalidState("GoodsReceiptLine", key, message);
+        const retain = input.retainStock === true;
+        const replace = input.expectReplacement === true;
+        const reason = input.reason.trim();
+        if (reason === "") {
+          return yield* invalid("Say why the goods are going back");
+        }
+        if (retain && replace) {
+          return yield* invalid(
+            "Goods kept in stock cannot be sent again: choose one or the other",
+          );
+        }
+        // The PO first, as goods-in locks it, then the receipt line and its PO line.
+        const owner = yield* sql`
             SELECT l.po_no AS id FROM goods_receipt_lines gl
             JOIN purchase_order_lines l ON l.id = gl.po_line_id
             WHERE gl.id = ${input.grnLineId}
-          `.pipe(readIds);
-          if (!owner) return yield* notFound("GoodsReceiptLine", key);
-          yield* sql`SELECT po_no FROM purchase_orders WHERE po_no = ${owner.id} FOR UPDATE`.pipe(
-            Effect.orDie,
-          );
-          // Locked, then read in a later statement: summed in the locking statement, an invoice
-          // matched while this waited would be missed and no credit asked for its goods.
-          yield* sql`
+          `.pipe(readIds, oneOr(notFound("GoodsReceiptLine", key)));
+        yield* sql`SELECT po_no FROM purchase_orders WHERE po_no = ${owner.id} FOR UPDATE`;
+        // In a later statement: summed in the locking one, an invoice matched while this waited
+        // would be missed and no credit asked for its goods.
+        yield* sql`
             SELECT gl.id FROM goods_receipt_lines gl
             JOIN purchase_order_lines l ON l.id = gl.po_line_id
             WHERE gl.id = ${input.grnLineId}
             FOR UPDATE OF gl, l
-          `.pipe(Effect.orDie);
-          const [line] = yield* sql`
+          `;
+        const line = yield* sql`
             SELECT gl.grn_no AS "grnNo", l.po_no AS "poNo", gl.quantity::float8 AS quantity,
                    g.cancelled_at IS NOT NULL AS cancelled, l.id AS "poLineId",
                    l.line_no AS "lineNo", l.part_id AS "partId",
@@ -247,172 +210,153 @@ export class SupplierReturns extends Context.Service<SupplierReturns>()(
             JOIN purchase_order_lines l ON l.id = gl.po_line_id
             JOIN purchase_orders po ON po.po_no = l.po_no
             WHERE gl.id = ${input.grnLineId}
-          `.pipe(readReceiptLines);
-          if (!line) return yield* notFound("GoodsReceiptLine", key);
-          const grn = `GRN ${line.grnNo}`;
-          if (line.cancelled)
-            return yield* refuse(`${grn} is cancelled: there is nothing to return`);
-          if (line.outwork) {
-            return yield* refuse(
-              `PO ${line.poNo} line ${line.lineNo} pays for work on a job: cancel the receipt instead`,
-            );
-          }
-          const quantity = qty(input.quantity);
-          const left = qty(line.quantity - line.returnedAll);
-          if (quantity > left) {
-            return yield* refuse(
-              left > 0
-                ? `Only ${left} of ${grn} line ${line.lineNo} is left to return`
-                : `Everything ${grn} booked on line ${line.lineNo} has been returned`,
-            );
-          }
-          if (line.partKind !== null) {
-            yield* requireWhole(
-              { kind: line.partKind, partNo: `${grn} line ${line.lineNo}` },
-              quantity,
-              left,
-            );
-          }
-          // Goods not billed yet go back first; the rest are on a supplier invoice, whose value
-          // the supplier owes back. Goods kept for a credit are claimed off what was billed.
-          const unbilled = retain
-            ? 0
-            : Math.max(qty(line.quantity - line.invoiced - (line.returnedOut - line.billedOut)), 0);
-          const billed = Math.min(
-            Math.max(qty(quantity - unbilled), 0),
-            Math.max(qty(line.invoiced - line.billedAll), 0),
+          `.pipe(readReceiptLines, oneOr(notFound("GoodsReceiptLine", key)));
+        const grn = `GRN ${line.grnNo}`;
+        if (line.cancelled) return yield* refuse(`${grn} is cancelled: there is nothing to return`);
+        if (line.outwork) {
+          return yield* refuse(
+            `PO ${line.poNo} line ${line.lineNo} pays for work on a job: cancel the receipt instead`,
           );
+        }
+        const quantity = qty(input.quantity);
+        const left = qty(line.quantity - line.returnedAll);
+        if (quantity > left) {
+          return yield* refuse(
+            left > 0
+              ? `Only ${left} of ${grn} line ${line.lineNo} is left to return`
+              : `Everything ${grn} booked on line ${line.lineNo} has been returned`,
+          );
+        }
+        if (line.partKind !== null) {
+          yield* requireWhole(
+            { kind: line.partKind, partNo: `${grn} line ${line.lineNo}` },
+            quantity,
+            left,
+          );
+        }
+        // Goods not billed yet go back first. Goods kept for a credit are claimed off what was
+        // billed.
+        const unbilled = retain
+          ? 0
+          : Math.max(qty(line.quantity - line.invoiced - (line.returnedOut - line.billedOut)), 0);
+        const billed = Math.min(
+          Math.max(qty(quantity - unbilled), 0),
+          Math.max(qty(line.invoiced - line.billedAll), 0),
+        );
 
-          yield* requireOpenDay(sql, input.returnedOn, "The return", {
-            entity: "GoodsReceiptLine",
-            key,
-          });
-          const returnedOn = input.returnedOn ?? businessDate();
-          const [made] = yield* sql`
+        yield* requireOpenDay(sql, input.returnedOn, "The return", {
+          entity: "GoodsReceiptLine",
+          key,
+        });
+        const returnedOn = input.returnedOn ?? businessDate();
+        const [made] = yield* sql`
             INSERT INTO supplier_returns (grn_line_id, quantity, retain_stock, expect_replacement,
                                           reason, returned_on, created_by, billed_quantity)
             VALUES (${input.grnLineId}, ${quantity}, ${retain}, ${replace}, ${reason},
                     ${returnedOn}::date, ${yield* actorId}, ${billed})
             RETURNING id
           `.pipe(readIds);
-          const returnId = made!.id;
-          const reference = movementReference(returnId, line);
+        const returnId = made!.id;
+        const reference = movementReference(returnId, line);
 
-          if (!retain) {
-            // The goods leave from the receipt's own pallets: free ones first, oldest first.
-            if (line.partId !== null) {
-              const pallets = yield* sql`
+        if (!retain) {
+          // The goods leave from the receipt's own pallets: free ones first, oldest first.
+          if (line.partId !== null) {
+            const pallets = yield* sql`
                 SELECT id, quantity::float8 AS quantity FROM pallets
                 WHERE source_grn_line_id = ${input.grnLineId} AND quantity > 0
                 ORDER BY (works_order_no IS NOT NULL), id
                 FOR UPDATE
               `.pipe(readPallets);
-              const onHand = qty(pallets.reduce((total, p) => total + p.quantity, 0));
-              if (onHand < quantity) {
-                return yield* refuse(
-                  `Only ${onHand} of ${grn}'s stock is still on its pallets: the rest has been used, moved or shipped`,
-                );
-              }
-              let toTake = quantity;
-              for (const pallet of pallets) {
-                if (toTake <= 0) break;
-                const take = qty(Math.min(pallet.quantity, toTake));
-                yield* ledger
-                  .take({
-                    type: "supplier_return",
-                    palletId: pallet.id,
-                    quantity: take,
-                    reference,
-                    movedOn: returnedOn,
-                  })
-                  .pipe(Effect.orDie);
-                toTake = qty(toTake - take);
-              }
+            const onHand = qty(pallets.reduce((total, p) => total + p.quantity, 0));
+            if (onHand < quantity) {
+              return yield* refuse(
+                `Only ${onHand} of ${grn}'s stock is still on its pallets: the rest has been used, moved or shipped`,
+              );
             }
-            const received = Math.max(qty(line.receivedQty - quantity), 0);
-            // Sent again: the line is expected until it is in full. Otherwise it keeps its
-            // state, an open line showing what it holds now.
-            const status = replace
-              ? received >= line.ordered
-                ? "complete"
-                : received > 0
-                  ? "part_received"
-                  : "open"
-              : line.status === "complete" || line.status === "cancelled"
-                ? line.status
-                : received > 0
-                  ? "part_received"
-                  : "open";
-            yield* sql`
+            let toTake = quantity;
+            for (const pallet of pallets) {
+              if (toTake <= 0) break;
+              const take = qty(Math.min(pallet.quantity, toTake));
+              yield* ledger
+                .take({
+                  type: "supplier_return",
+                  palletId: pallet.id,
+                  quantity: take,
+                  reference,
+                  movedOn: returnedOn,
+                })
+                .pipe(Effect.orDie);
+              toTake = qty(toTake - take);
+            }
+          }
+          const received = Math.max(qty(line.receivedQty - quantity), 0);
+          // Sent again: the line is expected until it is in full. Otherwise it keeps its
+          // state, an open line showing what it holds now.
+          const closed = replace
+            ? received >= line.ordered && "complete"
+            : ["complete", "cancelled"].includes(line.status) && line.status;
+          const status = closed || (received > 0 ? "part_received" : "open");
+          yield* sql`
               UPDATE purchase_order_lines
               SET received_qty = ${received}, status = ${status},
-                  completed_at = ${status === "complete" || status === "cancelled" ? sql`coalesce(completed_at, now())` : null}
+                  completed_at = ${closed ? sql`coalesce(completed_at, now())` : null}
               WHERE id = ${line.poLineId}
-            `.pipe(Effect.orDie);
-            yield* refreshPoStatus(line.poNo);
-          }
-          const credited = yield* settleWithReturn(sql, {
-            returnId,
-            grnLineId: input.grnLineId,
-            quantity,
-          });
-          // A replacement is billed again when it comes, so what was billed is credited all the
-          // same. What the supplier has credited already is not asked for twice.
-          const owed = replace ? billed : quantity;
-          const already = Math.min(credited, owed);
-          if (already > 0) {
-            yield* sql`
+            `;
+          yield* refreshPoStatus(sql, line.poNo);
+        }
+        const credited = yield* settleWithReturn(sql, {
+          returnId,
+          grnLineId: input.grnLineId,
+          quantity,
+        });
+        // A replacement is billed again when it comes, so what was billed is credited all the same.
+        const owed = replace ? billed : quantity;
+        const already = Math.min(credited, owed);
+        if (already > 0) {
+          yield* sql`
               UPDATE supplier_returns SET credited_quantity = ${already} WHERE id = ${returnId}
-            `.pipe(Effect.orDie);
-          }
-          const toCredit = qty(owed - already);
-          if (toCredit > 0) {
-            const note = `Return ${returnId}: ${reason}${already > 0 ? ` (${already} more credited already)` : ""}`;
-            yield* sql`
+            `;
+        }
+        const toCredit = qty(owed - already);
+        if (toCredit > 0) {
+          const note = `Return ${returnId}: ${reason}${already > 0 ? ` (${already} more credited already)` : ""}`;
+          yield* sql`
               INSERT INTO purchase_follow_ups (po_line_id, grn_line_id, reason, quantity, note,
                                                raised_by, supplier_return_id)
               VALUES (${line.poLineId}, ${input.grnLineId}, 'returned', ${toCredit},
                       ${note}, ${yield* actorId}, ${returnId})
-            `.pipe(Effect.orDie);
-          }
-          yield* syncBilledAhead(sql, [line.poLineId]);
-          const [result] = yield* sql`${select} WHERE r.id = ${returnId}`.pipe(readReturns);
-          return result!;
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+            `;
+        }
+        yield* syncBilledAhead(sql, [line.poLineId]);
+        return yield* find(returnId);
+      }, atomic(sql));
 
-      const cancel = Effect.fn("SupplierReturns.cancel")(
-        function* (id: number, reason: string) {
-          const key = String(id);
-          const refuse = (message: string) =>
-            Effect.fail(invalidState("SupplierReturn", key, message));
-          const why = reason.trim();
-          if (why === "") {
-            return yield* invalid("Say why the return is cancelled");
-          }
-          // Locked in the order goods-in and a return lock them, then read in a later statement.
-          const [owner] = yield* sql`
+      const cancel = Effect.fn("SupplierReturns.cancel")(function* (id: number, reason: string) {
+        const key = String(id);
+        const refuse = (message: string) => invalidState("SupplierReturn", key, message);
+        const why = reason.trim();
+        if (why === "") {
+          return yield* invalid("Say why the return is cancelled");
+        }
+        // Locked in the order goods-in and a return lock them, then read in a later statement.
+        const owner = yield* sql`
             SELECT l.po_no AS id FROM supplier_returns r
             JOIN goods_receipt_lines gl ON gl.id = r.grn_line_id
             JOIN purchase_order_lines l ON l.id = gl.po_line_id
             WHERE r.id = ${id}
-          `.pipe(readIds);
-          if (!owner) return yield* notFound("SupplierReturn", key);
-          yield* sql`SELECT po_no FROM purchase_orders WHERE po_no = ${owner.id} FOR UPDATE`.pipe(
-            Effect.orDie,
-          );
-          yield* sql`
+          `.pipe(readIds, oneOr(notFound("SupplierReturn", key)));
+        yield* sql`SELECT po_no FROM purchase_orders WHERE po_no = ${owner.id} FOR UPDATE`;
+        yield* sql`
             SELECT r.id FROM supplier_returns r
             JOIN goods_receipt_lines gl ON gl.id = r.grn_line_id
             JOIN purchase_order_lines l ON l.id = gl.po_line_id
             WHERE r.id = ${id}
             FOR UPDATE OF r, gl, l
-          `.pipe(Effect.orDie);
-          const [ret] = yield* sql`
-            SELECT r.id, gl.grn_no AS "grnNo", l.po_no AS "poNo", l.id AS "poLineId",
-                   l.line_no AS "lineNo", l.part_id AS "partId", r.quantity::float8 AS quantity,
+          `;
+        const ret = yield* sql`
+            SELECT gl.grn_no AS "grnNo", l.po_no AS "poNo", l.id AS "poLineId",
+                   l.line_no AS "lineNo", r.quantity::float8 AS quantity,
                    r.retain_stock AS "retainStock", r.expect_replacement AS "expectReplacement",
                    r.returned_on::text AS "returnedOn",
                    r.cancelled_at IS NOT NULL AS cancelled, l.quantity::float8 AS ordered,
@@ -432,86 +376,80 @@ export class SupplierReturns extends Context.Service<SupplierReturns>()(
             JOIN purchase_order_lines l ON l.id = gl.po_line_id
             LEFT JOIN purchase_follow_ups f ON f.supplier_return_id = r.id
             WHERE r.id = ${id}
-          `.pipe(readCancelRows);
-          if (!ret) return yield* notFound("SupplierReturn", key);
-          if (ret.cancelled) return yield* refuse(`Return ${id} is already cancelled`);
-          const start = yield* openPeriodStart(sql);
-          if (start !== null && ret.returnedOn < start) {
-            return yield* refuse(
-              closedMessage(
-                `Return ${id}`,
-                ret.returnedOn,
-                "it stays. If the goods are back, add them to stock on the day they came",
-              ),
-            );
-          }
-          // A cleared follow-up is how RL One knows the supplier has credited the return.
-          if (ret.creditSettled) {
-            return yield* refuse(
-              `The supplier's credit for return ${id} has been dealt with${ret.creditNote ? ` ("${ret.creditNote}")` : ""}, so the return can no longer be cancelled`,
-            );
-          }
-          const received = qty(ret.receivedQty + ret.quantity);
-          if (ret.expectReplacement && ret.receivedAgainOn !== null && received > ret.ordered) {
-            return yield* refuse(
-              `PO ${ret.poNo} line ${ret.lineNo} has been received again on GRN ${ret.receivedAgainOn} since this return reopened it: cancel that receipt first`,
-            );
-          }
+          `.pipe(readCancelRows, oneOr(notFound("SupplierReturn", key)));
+        if (ret.cancelled) return yield* refuse(`Return ${id} is already cancelled`);
+        const start = yield* openPeriodStart(sql);
+        if (start !== null && ret.returnedOn < start) {
+          return yield* refuse(
+            closedMessage(
+              `Return ${id}`,
+              ret.returnedOn,
+              "it stays. If the goods are back, add them to stock on the day they came",
+            ),
+          );
+        }
+        // A cleared follow-up is how RL One knows the supplier has credited the return.
+        if (ret.creditSettled) {
+          return yield* refuse(
+            `The supplier's credit for return ${id} has been dealt with${ret.creditNote ? ` ("${ret.creditNote}")` : ""}, so the return can no longer be cancelled`,
+          );
+        }
+        const received = qty(ret.receivedQty + ret.quantity);
+        if (ret.expectReplacement && ret.receivedAgainOn !== null && received > ret.ordered) {
+          return yield* refuse(
+            `PO ${ret.poNo} line ${ret.lineNo} has been received again on GRN ${ret.receivedAgainOn} since this return reopened it: cancel that receipt first`,
+          );
+        }
 
-          if (!ret.retainStock) {
-            // Back onto the very pallets the goods came off.
-            const taken = yield* sql`
+        if (!ret.retainStock) {
+          const taken = yield* sql`
               SELECT pallet_id AS id, -sum(quantity_delta)::float8 AS quantity
               FROM stock_movements
               WHERE type = 'supplier_return' AND reference = ${movementReference(id, ret)}
               GROUP BY pallet_id ORDER BY pallet_id
             `.pipe(readPallets);
-            for (const pallet of taken) {
-              yield* ledger
-                .addToPallet({
-                  type: "supplier_return",
-                  palletId: pallet.id,
-                  quantity: pallet.quantity,
-                  reference: `Return ${id} cancelled / GRN ${ret.grnNo} / PO ${ret.poNo}`,
-                  reasonText: why,
-                  // The return never happened: received not invoiced leaves it out of every day.
-                  movedOn: ret.returnedOn,
-                })
-                .pipe(Effect.orDie);
-            }
-            const status =
-              ret.status === "cancelled"
-                ? ret.status
-                : received >= ret.ordered || ret.closedShort || ret.status === "complete"
-                  ? "complete"
-                  : "part_received";
-            yield* sql`
+          for (const pallet of taken) {
+            yield* ledger
+              .addToPallet({
+                type: "supplier_return",
+                palletId: pallet.id,
+                quantity: pallet.quantity,
+                reference: `Return ${id} cancelled / GRN ${ret.grnNo} / PO ${ret.poNo}`,
+                reasonText: why,
+                // The return never happened: received not invoiced leaves it out of every day.
+                movedOn: ret.returnedOn,
+              })
+              .pipe(Effect.orDie);
+          }
+          const status =
+            ret.status === "cancelled"
+              ? ret.status
+              : received >= ret.ordered || ret.closedShort || ret.status === "complete"
+                ? "complete"
+                : "part_received";
+          yield* sql`
               UPDATE purchase_order_lines
               SET received_qty = ${received}, status = ${status},
                   completed_at = ${status === "part_received" ? null : sql`coalesce(completed_at, now())`}
               WHERE id = ${ret.poLineId}
-            `.pipe(Effect.orDie);
-            yield* refreshPoStatus(ret.poNo);
-          }
-          yield* sql`
+            `;
+          yield* refreshPoStatus(sql, ret.poNo);
+        }
+        yield* sql`
             UPDATE purchase_follow_ups
             SET cleared_at = now(), cleared_by = ${yield* actorId},
                 clear_note = ${`Return ${id} cancelled: ${why}`}
             WHERE supplier_return_id = ${id} AND cleared_at IS NULL
-          `.pipe(Effect.orDie);
-          yield* sql`
+          `;
+        yield* sql`
             UPDATE supplier_returns
             SET cancelled_at = now(), cancelled_by = ${yield* actorId}, cancel_reason = ${why}
             WHERE id = ${id}
-          `.pipe(Effect.orDie);
-          yield* reopenSettledByReturn(sql, id);
-          yield* syncBilledAhead(sql, [ret.poLineId]);
-          const [result] = yield* sql`${select} WHERE r.id = ${id}`.pipe(readReturns);
-          return result!;
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          `;
+        yield* reopenSettledByReturn(sql, id);
+        yield* syncBilledAhead(sql, [ret.poLineId]);
+        return yield* find(id);
+      }, atomic(sql));
 
       return { returnToSupplier, cancel, list };
     }),

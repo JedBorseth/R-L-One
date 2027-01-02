@@ -1,11 +1,11 @@
 import { IMPORT_USER } from "../orderline-import/Run.ts";
 
 /**
- * The `PurchaseOrderSendState` of purchase order `po`, as plain SQL shared by the purchase
- * order list and the dashboard's queues so both agree: `sent` once marked as sent (even if
- * unlocked since), `changed` when an open one no longer asks for what was last sent
- * (`purchase_order_digest`), `printed` when marked printed but never sent, `not_sent` otherwise. An order
- * brought over from the old system and untouched since is `NULL`: it was sent from the old
+ * The `PurchaseOrderSendState` of purchase order `po`, as plain SQL shared by the purchase order
+ * list and the dashboard's queues so both agree: `sent` once marked as sent (even if unlocked
+ * since), `changed` when an open one no longer asks for what was last sent
+ * (`purchase_order_digest`), `printed` when marked printed but never sent, `not_sent` otherwise. An
+ * order brought over from the old system and untouched since is `NULL`: it was sent from the old
  * system, which kept no record of it.
  */
 export const PO_SEND_STATE = `(CASE

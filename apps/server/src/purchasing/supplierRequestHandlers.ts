@@ -1,6 +1,5 @@
 import {
   CurrentUser,
-  Forbidden,
   SupplierRequest,
   SupplierRequestBreak,
   SupplierRequestRpcs,
@@ -12,6 +11,7 @@ import { offsetPage } from "../shared/Paging.ts";
 import { eachOf, eachRowOf, withCosts } from "../stock/redact.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
+import { needs } from "./redact.ts";
 import { SupplierPartPrices } from "./SupplierPartPrices.ts";
 import { SupplierRequestOrders } from "./SupplierRequestOrders.ts";
 import { SupplierRequests } from "./SupplierRequests.ts";
@@ -23,11 +23,7 @@ const blankRequest = (request: SupplierRequest) =>
     breaks: request.breaks.map((b) => new SupplierRequestBreak({ ...b, price: null })),
   });
 
-/** A supplier's prices are costs: nobody uses one they may not see. */
-const seesCosts = CurrentUser.use((user) =>
-  user.can("costs.view") ? Effect.void : Effect.fail(new Forbidden({ permission: "costs.view" })),
-);
-
+const seesCosts = needs("costs.view");
 const SupplierRequestsLive = SupplierRequestOrders.layer.pipe(
   Layer.provideMerge(SupplierRequests.layer),
   Layer.provide([PurchasingRepo.layer, SupplierPartPrices.layer, StockRepo.layer, PriceBooksLive]),
@@ -45,7 +41,6 @@ export const SupplierRequestHandlers = SupplierRequestRpcs.toLayer(
       createSupplierRequest: (input) => repo.create(input).pipe(withCosts(blankRequest)),
       updateSupplierRequest: (input) => repo.update(input).pipe(withCosts(blankRequest)),
       recordSupplierRequestSent: (input) => repo.recordSent(input).pipe(withCosts(blankRequest)),
-      // Entering the prices that came back means seeing them.
       recordSupplierRequestReply: (input) =>
         Effect.andThen(seesCosts, () => repo.recordReply(input)),
       askOtherSuppliers: ({ requestNo, supplierCodes }) =>
@@ -58,9 +53,7 @@ export const SupplierRequestHandlers = SupplierRequestRpcs.toLayer(
         Effect.gen(function* () {
           yield* seesCosts;
           const user = yield* CurrentUser;
-          if (input.keepPrices && !user.can("purchasing.decide") && !user.can("rates.edit")) {
-            return yield* new Forbidden({ permission: "purchasing.decide" });
-          }
+          if (input.keepPrices && !user.can("rates.edit")) yield* needs("purchasing.decide");
           return yield* orders.raise(input);
         }),
       cancelSupplierRequest: ({ requestNo }) =>

@@ -1,5 +1,7 @@
 import {
   CurrentUser,
+  Forbidden,
+  type Permission,
   PurchasablePart,
   PurchaseFollowUp,
   PurchaseOrder,
@@ -14,6 +16,12 @@ import * as Effect from "effect/Effect";
 import { nameOnly, seesContacts } from "../shared/Contacts.ts";
 
 const noLinePrices = { price: null, value: null, localPrice: null, localValue: null };
+
+/** Refuses a caller without `permission`. */
+export const needs = (permission: Permission) =>
+  CurrentUser.use((user) =>
+    user.can(permission) ? Effect.void : Effect.fail(new Forbidden({ permission })),
+  );
 
 /** A tooling line's charge is shown against its cost, so it goes with the cost. */
 const blankTooling = (tooling: PurchaseOrderLineTooling | null) =>
@@ -65,23 +73,16 @@ export const orderFor = (user: StaffUser, order: PurchaseOrder): PurchaseOrder =
       });
 };
 
-/** `orderFor` the caller, for a handler's result. */
 export const visibleOrder = <E, R>(
   effect: Effect.Effect<PurchaseOrder, E, R>,
 ): Effect.Effect<PurchaseOrder, E, R | CurrentUser> =>
-  Effect.gen(function* () {
-    const user = yield* CurrentUser;
-    return orderFor(user, yield* effect);
-  });
-
+  CurrentUser.use((user) => Effect.map(effect, (order) => orderFor(user, order)));
 export const visibleOrders = <E, R>(
   effect: Effect.Effect<ReadonlyArray<PurchaseOrder>, E, R>,
 ): Effect.Effect<ReadonlyArray<PurchaseOrder>, E, R | CurrentUser> =>
-  Effect.gen(function* () {
-    const user = yield* CurrentUser;
-    return (yield* effect).map((order) => orderFor(user, order));
-  });
-
+  CurrentUser.use((user) =>
+    Effect.map(effect, (orders) => orders.map((order) => orderFor(user, order))),
+  );
 export const blankPurchasablePart = (part: PurchasablePart) =>
   new PurchasablePart({ ...part, supplierPrice: null });
 

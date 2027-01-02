@@ -2,7 +2,8 @@ import {
   BoardDecision,
   BoardDecisionEvent,
   BoardDecisionOptions,
-  type BoardDecisionStatus,
+  type BoardDecisionRpcs,
+  BoardDecisionStatus,
   BoardOtherComponent,
   type BoardProposal,
   blanksOnSheet,
@@ -23,13 +24,13 @@ import {
   SpecPartition,
   StockBoardSheet,
   UnknownReference,
-  type UseStockBoardInput,
 } from "@rl-one/domain";
 import { parseStockGrade } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { excerptOf, NotificationRepo } from "../notifications/NotificationRepo.ts";
@@ -49,26 +50,22 @@ import {
 } from "../queues/boardSql.ts";
 import { actorId } from "../shared/Actor.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { BoardPurchasing } from "./BoardPurchasing.ts";
+import type { Payloads } from "./payload.ts";
 import { UNSENT_BOARD_PO } from "./sendState.ts";
+import { given, oneOr } from "./sqlParts.ts";
 
-export interface ListBoardDecisionsInput {
-  readonly status?: BoardDecisionStatus;
-  readonly woNo?: number;
-  readonly includeClosed?: boolean;
-}
+type Sent = Payloads<typeof BoardDecisionRpcs>;
 
-const DecisionRow = Schema.Struct({
+const readDecisions = rowsOf({
   ...BoardDecision.fields,
-  events: Schema.optionalKey(Schema.Array(BoardDecisionEvent)),
+  events: Schema.optionalKey(BoardDecision.fields.events),
 });
-const readRows = rowsAs(DecisionRow);
 const readEvents = rowsOf({ decisionId: Schema.Int, ...BoardDecisionEvent.fields });
-const readLock = rowsOf({ id: Schema.Int, woNo: Schema.Int, status: Schema.String });
+const readLock = rowsOf({ id: Schema.Int, woNo: Schema.Int, status: BoardDecisionStatus });
 const readJob = rowsOf({
-  status: Schema.String,
   blankWidth16ths: Schema.Int,
   blankLength16ths: Schema.Int,
   dieCut: Schema.Boolean,
@@ -90,16 +87,18 @@ const readSheetsOnJobSheet = rowsOf({
 });
 
 const readSheets = rowsOf({
-  partId: Schema.Int,
-  partNo: Schema.String,
-  description: Schema.String,
-  grade: Schema.String,
-  fluteCode: Schema.NullOr(Schema.String),
+  ...Struct.pick(StockBoardSheet.fields, [
+    "partId",
+    "partNo",
+    "description",
+    "grade",
+    "fluteCode",
+    "free",
+    "unitCost",
+    "isTrim",
+  ]),
   deckle16ths: Schema.Int,
   chop16ths: Schema.Int,
-  free: Schema.Number,
-  unitCost: Schema.Number,
-  isTrim: Schema.Boolean,
 });
 
 /** A sheet, width × length in inches, as staff read it: "37.625 × 46 in". */
@@ -149,11 +148,25 @@ export const decisionSummary = (d: BoardDecision): string => {
   return "";
 };
 
+const UNDECIDED = {
+  choice: null,
+  stock_part_id: null,
+  supplier_code: null,
+  sheets: null,
+  number_up: null,
+  sheet_deckle_16ths: null,
+  sheet_chop_16ths: null,
+  price_per_msf: null,
+  due_on: null,
+  with_mill_scores: true,
+  with_other_components: false,
+  decision_note: "",
+  decided_by: null,
+};
+
 /**
- * Board sourcing decisions (domain BoardDecision.ts): the office sends a job, the decider
- * chooses stock sheets or an order or sends it back, and the office processes it. An order is
- * raised through `BoardPurchasing.raise`, the same path as Board to order, so a job whose
- * board is already covered is never ordered twice.
+ * Board sourcing decisions (domain BoardDecision.ts). An order is raised through
+ * `BoardPurchasing.raise`, as Board to order does, so a job already covered is never ordered twice.
  */
 export class BoardDecisions extends Context.Service<BoardDecisions>()(
   "rl-one/purchasing/BoardDecisions",
@@ -164,6 +177,7 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
       const notifications = yield* NotificationRepo;
       const bookings = yield* BookingService;
 
+      const OPEN = sql.literal("('awaiting_decision', 'decided', 'returned')");
       const select = sql`
         SELECT d.id, d.status, d.wo_no AS "woNo", w.status AS "jobStatus",
                l.order_no AS "salesOrderNo", l.line_no AS "lineNo",
@@ -220,7 +234,6 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
         LEFT JOIN suppliers su ON su.code = d.supplier_code
       `;
 
-      /** Decisions matching `where`, each with its history. */
       const fetch = Effect.fn("BoardDecisions.fetch")(function* (
         where: Statement.Fragment,
         order: "newest" | "oldest",
@@ -229,7 +242,7 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
           ${select} WHERE ${where}
           ORDER BY ${order === "newest" ? sql`d.sent_at DESC, d.id DESC` : sql`d.id`}
           LIMIT 500
-        `.pipe(readRows);
+        `.pipe(readDecisions);
         if (rows.length === 0) return [];
         const events = yield* sql`
           SELECT e.decision_id AS "decisionId", e.action, e.summary, e.note,
@@ -244,25 +257,25 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
               ...r,
               events: events
                 .filter((e) => e.decisionId === r.id)
-                .map(({ decisionId: _, ...e }) => new BoardDecisionEvent(e)),
+                .map((e) => new BoardDecisionEvent(e)),
             }),
         );
       });
 
-      const list = Effect.fn("BoardDecisions.list")(function* (input: ListBoardDecisionsInput) {
-        const where = [
-          ...(input.status ? [sql`d.status = ${input.status}`] : []),
-          ...(input.woNo !== undefined ? [sql`d.wo_no = ${input.woNo}`] : []),
-          ...(input.status === undefined && input.woNo === undefined && !input.includeClosed
-            ? [sql`d.status IN ('awaiting_decision', 'decided', 'returned')`]
-            : []),
-        ];
-        return yield* fetch(
-          where.length === 0 ? sql`true` : sql.and(where),
-          input.woNo !== undefined ? "oldest" : "newest",
+      const list = (input: Sent["listBoardDecisions"]) =>
+        fetch(
+          sql.and(
+            given(
+              input.status && sql`d.status = ${input.status}`,
+              input.woNo && sql`d.wo_no = ${input.woNo}`,
+              input.status === undefined &&
+                input.woNo === undefined &&
+                !input.includeClosed &&
+                sql`d.status IN ${OPEN}`,
+            ),
+          ),
+          input.woNo === undefined ? "newest" : "oldest",
         );
-      });
-
       const get = Effect.fn("BoardDecisions.get")(function* (id: number) {
         const [decision] = yield* fetch(sql`d.id = ${id}`, "oldest");
         if (!decision) return yield* notFound("BoardDecision", id);
@@ -271,26 +284,24 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
 
       const event = Effect.fn("BoardDecisions.event")(function* (
         id: number,
-        action: BoardDecision["events"][number]["action"],
-        fields: { readonly summary?: string; readonly note?: string } = {},
+        action: BoardDecisionEvent["action"],
+        { summary = "", note = "" }: { readonly summary?: string; readonly note?: string },
       ) {
-        const by = yield* actorId;
         yield* sql`
           INSERT INTO board_decision_events ${sql.insert({
             decision_id: id,
             action,
-            summary: fields.summary ?? "",
-            note: fields.note?.trim() ?? "",
-            created_by: by,
+            summary,
+            note,
+            created_by: yield* actorId,
           })}
         `.pipe(Effect.orDie);
       });
 
       /**
-       * Tells who sent decision `id` for a decision (`sender`), or who last sent it back
-       * (`returner`), what just happened to it, on the bell and their devices (a `change`
-       * notification on the job, docs/notifications.md). Nobody is told of their own step, and
-       * only staff who can open Board decisions are told.
+       * Tells who sent decision `id` (`sender`), or who last sent it back (`returner`), what
+       * happened to it. Nobody is told of their own step, and only staff who can open Board
+       * decisions are told.
        */
       const tell = Effect.fn("BoardDecisions.tell")(function* (
         id: number,
@@ -331,12 +342,11 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
         allowed: ReadonlyArray<BoardDecisionStatus>,
         doing: string,
       ) {
-        const [row] = yield* sql`
+        const row = yield* sql`
           SELECT id, wo_no AS "woNo", status FROM board_decisions WHERE id = ${id} FOR UPDATE
-        `.pipe(readLock);
-        if (!row) return yield* notFound("BoardDecision", id);
-        if (!allowed.includes(row.status as BoardDecisionStatus)) {
-          const now: Record<string, string> = {
+        `.pipe(readLock, oneOr(notFound("BoardDecision", id)));
+        if (!allowed.includes(row.status)) {
+          const now = {
             awaiting_decision: "is still waiting for a decision",
             decided: "is decided and waiting to be processed",
             returned: "was sent back to the office",
@@ -346,87 +356,90 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
           return yield* invalidState(
             "BoardDecision",
             id,
-            `Can't ${doing}: the board decision for job ${row.woNo} ${now[row.status] ?? row.status}`,
+            `Can't ${doing}: the board decision for job ${row.woNo} ${now[row.status]}`,
           );
         }
         return row;
       });
 
-      const send = Effect.fn("BoardDecisions.send")(
-        function* (input: { readonly woNo: number; readonly note?: string }) {
-          const by = yield* actorId;
-          const [job] = yield* sql`
+      /** Job `woNo`'s open decision, if it has one; `tail` orders or locks it. */
+      const openDecision = (woNo: number, tail: Statement.Fragment) =>
+        sql`
+          SELECT id, wo_no AS "woNo", status FROM board_decisions
+          WHERE wo_no = ${woNo} AND status IN ${OPEN} ${tail}
+        `.pipe(
+          readLock,
+          Effect.map(([open]) => open),
+        );
+
+      const send = Effect.fn("BoardDecisions.send")(function* (
+        input: Sent["sendForBoardDecision"],
+      ) {
+        const by = yield* actorId;
+        const [job] = yield* sql`
             SELECT w.status FROM works_orders w WHERE w.wo_no = ${input.woNo} FOR UPDATE
-          `.pipe(Effect.orDie);
-          if (!job) return yield* notFound("WorksOrder", input.woNo);
-          if (job.status !== "open" && job.status !== "in_progress") {
-            return yield* invalidState(
-              "WorksOrder",
-              input.woNo,
-              `Job ${input.woNo} is ${job.status === "cancelled" ? "cancelled" : "complete"}: it needs no board decision`,
-            );
-          }
-          const [open] = yield* sql`
-            SELECT id, wo_no AS "woNo", status FROM board_decisions
-            WHERE wo_no = ${input.woNo} AND status IN ('awaiting_decision', 'decided', 'returned')
-            FOR UPDATE
-          `.pipe(readLock);
-          if (open && open.status !== "returned") {
-            return yield* invalidState(
-              "BoardDecision",
-              open.id,
-              open.status === "decided"
-                ? `Job ${input.woNo}'s board is decided and waiting to be processed`
-                : `Job ${input.woNo} is already waiting for a board decision`,
-            );
-          }
-          const proposal = yield* board.forDecision(input.woNo);
-          if (proposal === null) {
-            return yield* invalidState(
-              "WorksOrder",
-              input.woNo,
-              `Job ${input.woNo} takes no board to buy: its item names a stock sheet or no board grade, is bought in, or it is a kit`,
-            );
-          }
-          const note = input.note?.trim() ?? "";
-          if (open) {
-            // Sent again after it came back: a fresh decision on the same record.
-            yield* sql`
+          `;
+        if (!job) return yield* notFound("WorksOrder", input.woNo);
+        if (job.status !== "open" && job.status !== "in_progress") {
+          return yield* invalidState(
+            "WorksOrder",
+            input.woNo,
+            `Job ${input.woNo} is ${job.status === "cancelled" ? "cancelled" : "complete"}: it needs no board decision`,
+          );
+        }
+        const open = yield* openDecision(input.woNo, sql`FOR UPDATE`);
+        if (open && open.status !== "returned") {
+          return yield* invalidState(
+            "BoardDecision",
+            open.id,
+            open.status === "decided"
+              ? `Job ${input.woNo}'s board is decided and waiting to be processed`
+              : `Job ${input.woNo} is already waiting for a board decision`,
+          );
+        }
+        const proposal = yield* board.forDecision(input.woNo);
+        if (proposal === null) {
+          return yield* invalidState(
+            "WorksOrder",
+            input.woNo,
+            `Job ${input.woNo} takes no board to buy: its item names a stock sheet or no board grade, is bought in, or it is a kit`,
+          );
+        }
+        const note = input.note?.trim() ?? "";
+        if (open) {
+          // Sent again after it came back: a fresh decision on the same record.
+          yield* sql`
               UPDATE board_decisions
-              SET status = 'awaiting_decision', sent_by = ${by}, sent_at = now(),
-                  send_note = ${note}, choice = NULL, stock_part_id = NULL,
-                  supplier_code = NULL, sheets = NULL, number_up = NULL,
-                  sheet_deckle_16ths = NULL, sheet_chop_16ths = NULL, price_per_msf = NULL,
-                  due_on = NULL, with_mill_scores = true, with_other_components = false,
-                  decision_note = '', decided_by = NULL,
-                  decided_at = NULL
+              SET ${sql.update({
+                ...UNDECIDED,
+                status: "awaiting_decision",
+                sent_by: by,
+                send_note: note,
+              })}, sent_at = now(), decided_at = NULL
               WHERE id = ${open.id}
-            `.pipe(Effect.orDie);
-            yield* event(open.id, "resent", { note });
-            yield* tell(
-              open.id,
-              "returner",
-              note
-                ? `Sent for a board decision again, with the answer: ${note}`
-                : "Sent for a board decision again, with no answer",
-            );
-            return yield* get(open.id);
-          }
-          const [created] = yield* sql`
+            `;
+          yield* event(open.id, "resent", { note });
+          yield* tell(
+            open.id,
+            "returner",
+            note
+              ? `Sent for a board decision again, with the answer: ${note}`
+              : "Sent for a board decision again, with no answer",
+          );
+          return yield* get(open.id);
+        }
+        const [created] = yield* sql`
             INSERT INTO board_decisions ${sql.insert({
               wo_no: input.woNo,
               send_note: note,
               sent_by: by,
             })}
             RETURNING id
-          `.pipe(Effect.orDie);
-          const id = created!.id as number;
-          yield* event(id, "sent", { note });
-          return yield* get(id);
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          `;
+        const id = created!.id as number;
+        yield* event(id, "sent", { note });
+        return yield* get(id);
+      }, atomic(sql));
 
       /** The stock sheets job `woNo`'s job sheet prints; null when no decision chose any. */
       const sheetsOnJobSheet = Effect.fn("BoardDecisions.sheetsOnJobSheet")(function* (
@@ -442,9 +455,8 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
       });
 
       /**
-       * Runs a change to a decision on job `woNo`, then voids the job sheet already printed when
-       * the change put the job on stock sheets, on others, or off them: that copy prints the
-       * wrong board. A decision to order leaves the item's own board on it, so it stands.
+       * Runs a change to a decision on job `woNo`, then voids the printed job sheet when the change
+       * put the job on stock sheets, on others, or off them: that copy prints the wrong board.
        */
       const voidingSheet = (woNo: number) =>
         Effect.fnUntraced(function* <A, E, R>(change: Effect.Effect<A, E, R>) {
@@ -464,13 +476,12 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
         });
 
       /**
-       * The job's blank, whether it may turn, and the blanks it takes. No blank for a partition
-       * with no pieces on file: the one its item has is no piece of it, so nothing is fitted.
+       * The job's blank, whether it may turn, and the blanks it takes. A partition with no pieces
+       * on file has none: its item's blank is no piece of it.
        */
       const jobFacts = Effect.fn("BoardDecisions.jobFacts")(function* (woNo: number) {
         const [job] = yield* sql`
-          SELECT w.status,
-                 CASE WHEN ${sql.literal(PARTITION_WITHOUT_PIECES)} THEN 0
+          SELECT CASE WHEN ${sql.literal(PARTITION_WITHOUT_PIECES)} THEN 0
                       ELSE coalesce(v.blank_width_16ths, 0) END AS "blankWidth16ths",
                  CASE WHEN ${sql.literal(PARTITION_WITHOUT_PIECES)} THEN 0
                       ELSE coalesce(v.blank_length_16ths, 0) END AS "blankLength16ths",
@@ -494,18 +505,9 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
           others: others.map(
             (p) =>
               new BoardOtherComponent({
-                component: p.component,
-                grade: p.grade,
-                fluteCode: p.fluteCode,
-                sheetDeckle16ths: p.sheetDeckle16ths,
-                sheetChop16ths: p.sheetChop16ths,
-                neededSheets: p.neededSheets,
-                freeSheets: p.freeSheets,
-                sheets: p.sheets,
-                supplierCode: p.supplierCode,
+                ...p,
                 supplierName:
                   p.suppliers.find((s) => s.supplierCode === p.supplierCode)?.supplierName ?? null,
-                problem: p.problem,
               }),
           ),
           blanks: job.blanks,
@@ -518,31 +520,32 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
         });
       });
 
-      const decide = Effect.fn("BoardDecisions.decide")(
-        function* (input: DecideBoardSourcingInput) {
-          const by = yield* actorId;
-          const row = yield* lock(input.id, ["awaiting_decision", "decided"], "decide");
-          if (input.wasDecidedAt !== undefined) {
-            const now = yield* get(input.id);
-            if ((now.decidedAt?.getTime() ?? null) !== (input.wasDecidedAt?.getTime() ?? null)) {
-              return yield* invalidState(
-                "BoardDecision",
-                input.id,
-                `${now.decidedByName ?? "Somebody else"} has just decided the board for job ${row.woNo}. Close this to see it, then change it if you need to`,
-              );
-            }
+      const decide = Effect.fn("BoardDecisions.decide")(function* (
+        input: DecideBoardSourcingInput,
+      ) {
+        const row = yield* lock(input.id, ["awaiting_decision", "decided"], "decide");
+        if (input.wasDecidedAt !== undefined) {
+          const now = yield* get(input.id);
+          if ((now.decidedAt?.getTime() ?? null) !== (input.wasDecidedAt?.getTime() ?? null)) {
+            return yield* invalidState(
+              "BoardDecision",
+              input.id,
+              `${now.decidedByName ?? "Somebody else"} has just decided the board for job ${row.woNo}. Close this to see it, then change it if you need to`,
+            );
           }
-          const job = yield* jobFacts(row.woNo);
-          const note = input.note?.trim() ?? "";
-          if (input.choice === "stock") {
-            if (input.stockPartId === undefined) {
-              return yield* invalid("Choose the stock sheet to use");
-            }
-            // One decision on a sheet at a time, so two cannot both take the last of it.
-            yield* sql`
+        }
+        const job = yield* jobFacts(row.woNo);
+        const note = input.note?.trim() ?? "";
+        let chosen: Record<string, unknown>;
+        if (input.choice === "stock") {
+          if (input.stockPartId === undefined) {
+            return yield* invalid("Choose the stock sheet to use");
+          }
+          // One decision on a sheet at a time, so two cannot both take the last of it.
+          yield* sql`
               SELECT id FROM parts WHERE id = ${input.stockPartId} FOR NO KEY UPDATE
-            `.pipe(Effect.orDie);
-            const [part] = yield* sql`
+            `;
+          const [part] = yield* sql`
               SELECT p.part_no AS "partNo", p.kind, p.deckle_16ths AS "deckle16ths",
                      p.chop_16ths AS "chop16ths",
                      coalesce((SELECT sum(pl.quantity) FROM pallets pl
@@ -551,120 +554,120 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
                                  AND pl.not_as_ordered IS NULL), 0)::float8 AS free
               FROM parts p WHERE p.id = ${input.stockPartId}
             `.pipe(readStockPart);
-            if (!part) {
-              return yield* new UnknownReference({
-                field: "stockPartId",
-                value: String(input.stockPartId),
-              });
-            }
-            if (part.kind !== "board" || !part.deckle16ths || !part.chop16ths) {
-              return yield* invalid(`${part.partNo} is not a board sheet with a size`);
-            }
-            const promises = yield* stockPromises(sql, [input.stockPartId]);
-            const promised = promisedToOthers(promises, input.stockPartId, row.woNo);
-            const left = Math.max(part.free - promised, 0);
-            if (input.sheets > left) {
-              const to = promises.filter((p) => p.woNo !== row.woNo).map((p) => p.woNo);
-              return yield* invalid(
-                promised > 0
-                  ? `Only ${count(left)} free sheets of ${describePartNo(part.partNo)} are left: ${count(part.free)} are in stock and ${count(promised)} are promised to ${jobsText(to)}`
-                  : `Only ${count(part.free)} free sheets of ${describePartNo(part.partNo)} are in stock`,
-              );
-            }
-            const fit =
-              partitionsOnSheet(job.partition, part.deckle16ths / 16, part.chop16ths / 16) ??
-              blanksOnSheet(
-                job.blankWidth16ths,
-                job.blankLength16ths,
-                part.deckle16ths,
-                part.chop16ths,
-                job.dieCut,
-              );
-            if (job.blankWidth16ths > 0 && job.blankLength16ths > 0 && fit.up <= 0) {
-              return yield* invalid(
-                `The job's ${job.partition ? "partition" : "blank"} does not fit on ${describePartNo(part.partNo)}`,
-              );
-            }
-            yield* sql`
-              UPDATE board_decisions
-              SET status = 'decided', choice = 'stock', stock_part_id = ${input.stockPartId},
-                  supplier_code = NULL, sheets = ${input.sheets},
-                  number_up = ${fit.up > 0 ? fit.up : null},
-                  sheet_deckle_16ths = ${part.deckle16ths}, sheet_chop_16ths = ${part.chop16ths},
-                  price_per_msf = NULL, due_on = NULL, with_mill_scores = true,
-                  with_other_components = ${input.withOtherComponents ?? false},
-                  decision_note = ${note}, decided_by = ${by}, decided_at = now()
-              WHERE id = ${row.id}
-            `.pipe(Effect.orDie, voidingSheet(row.woNo));
-          } else {
-            if (input.supplierCode === undefined) {
-              return yield* invalid("Choose the supplier to order from");
-            }
-            const proposal = yield* board.forDecision(row.woNo);
-            if (proposal === null) {
-              return yield* invalidState(
-                "WorksOrder",
-                row.woNo,
-                `Job ${row.woNo} takes no board to buy: use stock sheets instead`,
-              );
-            }
-            if (proposal.problem !== null) {
-              return yield* invalidState("WorksOrder", row.woNo, proposal.problem);
-            }
-            if (!proposal.suppliers.some((s) => s.supplierCode === input.supplierCode)) {
-              return yield* invalid(
-                `${input.supplierCode} does not sell ${proposal.grade}: choose a supplier with a price for it`,
-              );
-            }
-            yield* sql`
-              UPDATE board_decisions
-              SET status = 'decided', choice = 'order', stock_part_id = NULL,
-                  supplier_code = ${input.supplierCode}, sheets = ${input.sheets},
-                  number_up = ${proposal.numberUp},
-                  sheet_deckle_16ths = ${proposal.sheetDeckle16ths || null},
-                  sheet_chop_16ths = ${proposal.sheetChop16ths || null},
-                  price_per_msf = ${input.pricePerMsf ?? null},
-                  due_on = ${input.dueOn ?? proposal.requiredBy}::date,
-                  -- Plain sheets only when the item has mill scores to leave off.
-                  with_mill_scores = ${
-                    proposal.millScores16ths.length === 0 || (input.withMillScores ?? true)
-                  },
-                  with_other_components = ${input.withOtherComponents ?? false},
-                  decision_note = ${note}, decided_by = ${by}, decided_at = now()
-              WHERE id = ${row.id}
-            `.pipe(Effect.orDie, voidingSheet(row.woNo));
+          if (!part) {
+            return yield* new UnknownReference({
+              field: "stockPartId",
+              value: String(input.stockPartId),
+            });
           }
-          const decided = yield* get(row.id);
-          yield* event(row.id, "decided", { summary: decisionSummary(decided), note });
-          return yield* get(row.id);
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          if (part.kind !== "board" || !part.deckle16ths || !part.chop16ths) {
+            return yield* invalid(`${part.partNo} is not a board sheet with a size`);
+          }
+          const promises = yield* stockPromises(sql, [input.stockPartId]);
+          const promised = promisedToOthers(promises, input.stockPartId, row.woNo);
+          const left = Math.max(part.free - promised, 0);
+          if (input.sheets > left) {
+            const to = promises.filter((p) => p.woNo !== row.woNo).map((p) => p.woNo);
+            return yield* invalid(
+              promised > 0
+                ? `Only ${count(left)} free sheets of ${describePartNo(part.partNo)} are left: ${count(part.free)} are in stock and ${count(promised)} are promised to ${jobsText(to)}`
+                : `Only ${count(part.free)} free sheets of ${describePartNo(part.partNo)} are in stock`,
+            );
+          }
+          const fit =
+            partitionsOnSheet(job.partition, part.deckle16ths / 16, part.chop16ths / 16) ??
+            blanksOnSheet(
+              job.blankWidth16ths,
+              job.blankLength16ths,
+              part.deckle16ths,
+              part.chop16ths,
+              job.dieCut,
+            );
+          if (job.blankWidth16ths > 0 && job.blankLength16ths > 0 && fit.up <= 0) {
+            return yield* invalid(
+              `The job's ${job.partition ? "partition" : "blank"} does not fit on ${describePartNo(part.partNo)}`,
+            );
+          }
+          chosen = {
+            stock_part_id: input.stockPartId,
+            number_up: fit.up > 0 ? fit.up : null,
+            sheet_deckle_16ths: part.deckle16ths,
+            sheet_chop_16ths: part.chop16ths,
+          };
+        } else {
+          if (input.supplierCode === undefined) {
+            return yield* invalid("Choose the supplier to order from");
+          }
+          const proposal = yield* board.forDecision(row.woNo);
+          if (proposal === null) {
+            return yield* invalidState(
+              "WorksOrder",
+              row.woNo,
+              `Job ${row.woNo} takes no board to buy: use stock sheets instead`,
+            );
+          }
+          if (proposal.problem !== null) {
+            return yield* invalidState("WorksOrder", row.woNo, proposal.problem);
+          }
+          if (!proposal.suppliers.some((s) => s.supplierCode === input.supplierCode)) {
+            return yield* invalid(
+              `${input.supplierCode} does not sell ${proposal.grade}: choose a supplier with a price for it`,
+            );
+          }
+          chosen = {
+            supplier_code: input.supplierCode,
+            number_up: proposal.numberUp,
+            sheet_deckle_16ths: proposal.sheetDeckle16ths || null,
+            sheet_chop_16ths: proposal.sheetChop16ths || null,
+            price_per_msf: input.pricePerMsf ?? null,
+            due_on: input.dueOn ?? proposal.requiredBy,
+            // Plain sheets only when the item has mill scores to leave off.
+            with_mill_scores:
+              proposal.millScores16ths.length === 0 || (input.withMillScores ?? true),
+          };
+        }
+        const decision = {
+          ...UNDECIDED,
+          ...chosen,
+          status: "decided",
+          choice: input.choice,
+          sheets: input.sheets,
+          with_other_components: input.withOtherComponents ?? false,
+          decision_note: note,
+          decided_by: yield* actorId,
+        };
+        yield* sql`
+            UPDATE board_decisions SET ${sql.update(decision)}, decided_at = now()
+            WHERE id = ${row.id}
+          `.pipe(voidingSheet(row.woNo));
+        const decided = yield* get(row.id);
+        yield* event(row.id, "decided", { summary: decisionSummary(decided), note });
+        return yield* get(row.id);
+      }, atomic(sql));
 
-      const sendBack = Effect.fn("BoardDecisions.sendBack")(
-        function* (input: { readonly id: number; readonly note: string }) {
-          const by = yield* actorId;
-          const note = input.note.trim();
-          if (note === "") {
-            return yield* invalid("Say what the office needs to answer or change");
-          }
-          const row = yield* lock(input.id, ["awaiting_decision", "decided"], "send it back");
-          yield* sql`
+      const sendBack = Effect.fn("BoardDecisions.sendBack")(function* (
+        input: Sent["returnBoardDecision"],
+      ) {
+        const by = yield* actorId;
+        const note = input.note.trim();
+        if (note === "") {
+          return yield* invalid("Say what the office needs to answer or change");
+        }
+        const row = yield* lock(input.id, ["awaiting_decision", "decided"], "send it back");
+        yield* sql`
             UPDATE board_decisions
             SET status = 'returned', return_note = ${note}, returned_by = ${by},
                 returned_at = now()
             WHERE id = ${row.id}
-          `.pipe(Effect.orDie, voidingSheet(row.woNo));
-          yield* event(row.id, "returned", { note });
-          yield* tell(row.id, "sender", `Board decision sent back to the office: ${note}`);
-          return yield* get(row.id);
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          `.pipe(voidingSheet(row.woNo));
+        yield* event(row.id, "returned", { note });
+        yield* tell(row.id, "sender", `Board decision sent back to the office: ${note}`);
+        return yield* get(row.id);
+      }, atomic(sql));
 
-      /** Issues a stock decision's sheets to its job, unless it is an order or has board already. */
+      /**
+       * Issues a stock decision's sheets to its job, unless it is an order or has board already.
+       */
       const issueDecided = Effect.fn("BoardDecisions.issueDecided")(function* (
         decision: BoardDecision,
         { wasDecidedAt, ...issue }: IssueDecidedBoardInput,
@@ -689,137 +692,125 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
           ...issue,
           woNo: decision.woNo,
           partId: decision.stockPartId,
-          // The decision is the say-so for a sheet that is not the board the spec names.
           substitute: true,
         });
       });
 
       /**
-       * With `issue`, a stock decision's sheets are issued to the job in the same transaction, so
-       * a refused issue leaves the decision waiting to be processed.
+       * With `issue`, a stock decision's sheets are issued in the same transaction, so a refused
+       * issue leaves the decision waiting.
        */
-      const process = Effect.fn("BoardDecisions.process")(
-        function* (input: {
-          readonly id: number;
-          readonly issue?: IssueDecidedBoardInput;
-          readonly addToPoNo?: number;
-        }) {
-          yield* holdNumbers(sql, "purchase");
-          const by = yield* actorId;
-          if (input.issue !== undefined) {
-            // The job before its decision, as `send` locks them, so the two can't wait on each
-            // other; and nobody can issue its board from the job's page meanwhile.
-            yield* sql`
+      const process = Effect.fn("BoardDecisions.process")(function* (
+        input: Sent["processBoardDecision"],
+      ) {
+        yield* holdNumbers(sql, "purchase");
+        const by = yield* actorId;
+        if (input.issue !== undefined) {
+          // The job before its decision, as `send` locks them, so the two can't wait on each other.
+          yield* sql`
               SELECT wo_no FROM works_orders
               WHERE wo_no = (SELECT wo_no FROM board_decisions WHERE id = ${input.id})
               FOR UPDATE
             `;
-          }
-          const row = yield* lock(input.id, ["decided"], "process it");
-          const decision = yield* get(row.id);
-          const issues =
-            input.issue === undefined ? [] : yield* issueDecided(decision, input.issue);
-          const issuedSheets = issues.reduce((sum, i) => sum + i.quantity, 0);
-          const lines: Array<ConfirmedBoardLine> = [];
-          if (decision.choice === "order") {
-            lines.push({
-              worksOrderNo: decision.woNo,
-              supplierCode: decision.supplierCode!,
-              quantity: decision.sheets!,
-              ...(decision.pricePerMsf !== null ? { pricePerMsf: decision.pricePerMsf } : {}),
-              ...(decision.dueOn !== null ? { dueOn: decision.dueOn } : {}),
-              withMillScores: decision.withMillScores,
-            });
-          }
-          // The other components as Board to order proposes them now: one covered since is left
-          // out, one it can't propose stays there and the history says so.
-          const others = decision.withOtherComponents ? yield* board.othersFor(decision.woNo) : [];
-          const toOrder = others.filter((p) => p.problem === null && p.sheets > 0);
-          for (const p of toOrder) {
-            lines.push({
-              worksOrderNo: decision.woNo,
-              component: p.component,
-              supplierCode: p.supplierCode!,
-              quantity: p.sheets,
-              ...(decision.dueOn !== null ? { dueOn: decision.dueOn } : {}),
-            });
-          }
-          const orders =
-            lines.length === 0
-              ? []
-              : yield* board.raise({
-                  lines,
-                  ...(input.addToPoNo !== undefined ? { addToPoNo: input.addToPoNo } : {}),
-                  ...(decision.decisionNote.trim() ? { notes: decision.decisionNote.trim() } : {}),
-                });
-          // Nothing to order: free sheets of its own size cover it.
-          for (const p of others.filter((o) => o.sheets === 0 && o.freeSheets > 0)) {
-            yield* board.holdFree({ woNo: decision.woNo, component: p.component });
-          }
-          const purchaseOrder =
-            decision.choice === "order"
-              ? (orders.find((o) => o.supplierCode === decision.supplierCode) ?? null)
-              : null;
-          const otherOrders = orders.filter((o) => o !== purchaseOrder);
-          const orderOf = (p: BoardProposal) =>
-            orders.find((o) => o.supplierCode === p.supplierCode)?.poNo;
-          const summary = [
-            decision.choice === "order"
-              ? purchaseOrder
-                ? purchaseOrder.poNo === input.addToPoNo
-                  ? `Added to board PO ${purchaseOrder.poNo}`
-                  : `Board PO ${purchaseOrder.poNo} raised`
-                : "No board PO was raised"
-              : `Job sheet prints stock sheet ${decision.stockPartNo ?? ""}`.trim(),
-            ...(issues.length > 0
-              ? [`${count(issuedSheets)} sheets issued to the job from ${issuedFrom(issues)}`]
-              : []),
-            ...others.map((p) =>
-              p.sheets === 0 && p.freeSheets > 0
-                ? `${otherComponentName(p.component)}: ${count(p.freeSheets)} free sheets held for the job`
-                : p.problem !== null
-                  ? `${otherComponentName(p.component)} still to order: ${p.problem}`
-                  : `${otherComponentName(p.component)} on board PO ${orderOf(p)}`,
-            ),
-          ].join("; ");
-          yield* sql`
+        }
+        const row = yield* lock(input.id, ["decided"], "process it");
+        const decision = yield* get(row.id);
+        const issues = input.issue === undefined ? [] : yield* issueDecided(decision, input.issue);
+        const issuedSheets = issues.reduce((sum, i) => sum + i.quantity, 0);
+        const lines: Array<ConfirmedBoardLine> = [];
+        if (decision.choice === "order") {
+          lines.push({
+            worksOrderNo: decision.woNo,
+            supplierCode: decision.supplierCode!,
+            quantity: decision.sheets!,
+            ...(decision.pricePerMsf !== null ? { pricePerMsf: decision.pricePerMsf } : {}),
+            ...(decision.dueOn !== null ? { dueOn: decision.dueOn } : {}),
+            withMillScores: decision.withMillScores,
+          });
+        }
+        // One covered since is left out; one it can't propose stays there, and the history says so.
+        const others = decision.withOtherComponents ? yield* board.othersFor(decision.woNo) : [];
+        const toOrder = others.filter((p) => p.problem === null && p.sheets > 0);
+        for (const p of toOrder) {
+          lines.push({
+            worksOrderNo: decision.woNo,
+            component: p.component,
+            supplierCode: p.supplierCode!,
+            quantity: p.sheets,
+            ...(decision.dueOn !== null ? { dueOn: decision.dueOn } : {}),
+          });
+        }
+        const orders =
+          lines.length === 0
+            ? []
+            : yield* board.raise({
+                lines,
+                ...(input.addToPoNo !== undefined ? { addToPoNo: input.addToPoNo } : {}),
+                ...(decision.decisionNote.trim() ? { notes: decision.decisionNote.trim() } : {}),
+              });
+        // Nothing to order: free sheets of its own size cover it.
+        for (const p of others.filter((o) => o.sheets === 0 && o.freeSheets > 0)) {
+          yield* board.holdFree({ woNo: decision.woNo, component: p.component });
+        }
+        const purchaseOrder =
+          decision.choice === "order"
+            ? (orders.find((o) => o.supplierCode === decision.supplierCode) ?? null)
+            : null;
+        const otherOrders = orders.filter((o) => o !== purchaseOrder);
+        const orderOf = (p: BoardProposal) =>
+          orders.find((o) => o.supplierCode === p.supplierCode)?.poNo;
+        const summary = [
+          decision.choice === "order"
+            ? purchaseOrder
+              ? purchaseOrder.poNo === input.addToPoNo
+                ? `Added to board PO ${purchaseOrder.poNo}`
+                : `Board PO ${purchaseOrder.poNo} raised`
+              : "No board PO was raised"
+            : `Job sheet prints stock sheet ${decision.stockPartNo ?? ""}`.trim(),
+          ...(issues.length > 0
+            ? [`${count(issuedSheets)} sheets issued to the job from ${issuedFrom(issues)}`]
+            : []),
+          ...others.map((p) =>
+            p.sheets === 0 && p.freeSheets > 0
+              ? `${otherComponentName(p.component)}: ${count(p.freeSheets)} free sheets held for the job`
+              : p.problem !== null
+                ? `${otherComponentName(p.component)} still to order: ${p.problem}`
+                : `${otherComponentName(p.component)} on board PO ${orderOf(p)}`,
+          ),
+        ].join("; ");
+        yield* sql`
             UPDATE board_decisions
             SET status = 'processed', processed_by = ${by}, processed_at = now(),
                 po_no = ${purchaseOrder?.poNo ?? null}
             WHERE id = ${row.id}
-          `.pipe(Effect.orDie);
-          yield* event(row.id, "processed", { summary });
-          return { decision: yield* get(row.id), purchaseOrder, otherOrders, issuedSheets };
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          `;
+        yield* event(row.id, "processed", { summary });
+        return { decision: yield* get(row.id), purchaseOrder, otherOrders, issuedSheets };
+      }, atomic(sql));
 
-      const cancel = Effect.fn("BoardDecisions.cancel")(
-        function* (input: { readonly id: number; readonly reason?: string }) {
-          const by = yield* actorId;
-          const row = yield* lock(
-            input.id,
-            ["awaiting_decision", "decided", "returned"],
-            "cancel it",
-          );
-          const reason = input.reason?.trim() ?? "";
-          yield* sql`
+      const cancel = Effect.fn("BoardDecisions.cancel")(function* (
+        input: Sent["cancelBoardDecision"],
+      ) {
+        const by = yield* actorId;
+        const row = yield* lock(
+          input.id,
+          ["awaiting_decision", "decided", "returned"],
+          "cancel it",
+        );
+        const reason = input.reason?.trim() ?? "";
+        yield* sql`
             UPDATE board_decisions
             SET status = 'cancelled', cancel_reason = ${reason}, cancelled_by = ${by},
                 cancelled_at = now()
             WHERE id = ${row.id}
-          `.pipe(Effect.orDie, voidingSheet(row.woNo));
-          yield* event(row.id, "cancelled", { note: reason });
-          return yield* get(row.id);
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          `.pipe(voidingSheet(row.woNo));
+        yield* event(row.id, "cancelled", { note: reason });
+        return yield* get(row.id);
+      }, atomic(sql));
 
       /**
-       * Every stock board sheet with free stock, of any grade, for the stock board picker: what is
-       * left of it past the jobs it is promised to, but for job `woNo`'s own.
+       * Every stock board sheet with free stock past the jobs it is promised to, but for `woNo`'s
+       * own.
        */
       const stockSheets = Effect.fn("BoardDecisions.stockSheets")(function* (woNo?: number) {
         const rows = yield* sql`
@@ -848,11 +839,7 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
           const promised = Math.min(promisedToOthers(promises, r.partId, woNo), r.free);
           const parsed = parseStockGrade(r.grade, r.fluteCode);
           return new StockBoardSheet({
-            partId: r.partId,
-            partNo: r.partNo,
-            description: r.description,
-            grade: r.grade,
-            fluteCode: r.fluteCode,
+            ...r,
             gradeKey: parsed?.grade ?? null,
             flute: parsed?.flute ?? (r.fluteCode?.trim().toUpperCase() || null),
             liner: parsed?.liner ?? null,
@@ -861,38 +848,29 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
             free: r.free - promised,
             promised,
             unitCost: Math.round(r.unitCost * 10000) / 10000,
-            isTrim: r.isTrim,
           });
         });
       });
 
       /**
-       * Board to order's "Use stock board": sends the job for a decision when it has none open
-       * (or sends a returned one again), then decides stock sheets on it.
+       * Board to order's "Use stock board": sends the job for a decision if need be, then decides
+       * on stock sheets.
        */
-      const useStock = Effect.fn("BoardDecisions.useStock")(
-        function* (input: UseStockBoardInput) {
-          const [open] = yield* sql`
-            SELECT id, wo_no AS "woNo", status FROM board_decisions
-            WHERE wo_no = ${input.woNo} AND status IN ('awaiting_decision', 'decided', 'returned')
-            ORDER BY id DESC LIMIT 1
-          `.pipe(readLock);
-          const id =
-            open && open.status !== "returned"
-              ? open.id
-              : (yield* send({ woNo: input.woNo, note: "Put on stock board from Board to order" }))
-                  .id;
-          return yield* decide({
-            id,
-            choice: "stock",
-            stockPartId: input.stockPartId,
-            sheets: input.sheets,
-            ...(input.note !== undefined ? { note: input.note } : {}),
-          });
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+      const useStock = Effect.fn("BoardDecisions.useStock")(function* (
+        input: Sent["useStockBoardForJob"],
+      ) {
+        const open = yield* openDecision(input.woNo, sql`ORDER BY id DESC LIMIT 1`);
+        const id =
+          open && open.status !== "returned"
+            ? open.id
+            : (yield* send({ woNo: input.woNo, note: "Put on stock board from Board to order" }))
+                .id;
+        return yield* decide({
+          ...Struct.omit(input, ["woNo"]),
+          id,
+          choice: "stock",
+        });
+      }, atomic(sql));
 
       return {
         stockSheets,

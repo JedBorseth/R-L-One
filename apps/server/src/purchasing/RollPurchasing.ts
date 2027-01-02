@@ -1,5 +1,4 @@
 import {
-  AlreadyExists,
   convertPrice,
   HOME_PRICE_CURRENCY,
   type IsoDate,
@@ -19,11 +18,12 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuoteRepo } from "../quoting/QuoteRepo.ts";
 import { invalid, invalidState } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
-import { type RollGradeRow, rollGradeNamed } from "../stock/rollGrades.ts";
+import { addRollPart, rollGradeNamed } from "../stock/rollGrades.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
 import { supplierCurrency } from "./buyingRate.ts";
+import { orderNotes } from "./orderNotes.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 
 export interface RollSourceInput {
@@ -39,19 +39,16 @@ export interface RaiseRollPurchaseOrderInput extends RollSourceInput {
   readonly notes?: string;
 }
 
-const QuoteNoRow = Schema.Struct({ quoteNo: Schema.Int });
-const QuantityRow = Schema.Struct({ quantity: Schema.Number });
-const RollPartRow = Schema.Struct({
-  id: Schema.Int,
+const readQuoteNos = rowsOf({ quoteNo: Schema.Int });
+const readGrades = rowsOf({ grade: Schema.String });
+const readQuantities = rowsOf({ quantity: Schema.Number });
+const readRollParts = rowsOf({
+  partId: Schema.Int,
   partNo: Schema.String,
   lbPerMsf: Schema.Number,
   freeLbs: Schema.Number,
   onOrderLbs: Schema.Number,
 });
-const readQuoteNos = rowsAs(QuoteNoRow);
-const readGrades = rowsOf({ grade: Schema.String });
-const readQuantities = rowsAs(QuantityRow);
-const readRollParts = rowsAs(RollPartRow);
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -60,50 +57,35 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const widthText = (inches: number) => String(r3(inches));
 const intText = (v: number) => Math.round(v).toLocaleString("en-CA");
 
+const noSheets = (r: RollOrder) => ({
+  grade: r.grade.trim(),
+  rollWidthIn: r3(r.rollW),
+  pieces: [] as Array<string>,
+  sheets: 0,
+  linFt: 0,
+  msf: 0,
+  lbPerMsf: r.lbPerMsf,
+  quotedPerTon: r.perTon,
+});
+
 /** The engine's roll lines grouped by grade and roll width, as one need each. */
 const groupRolls = (rolls: ReadonlyArray<RollOrder>) => {
-  const groups = new Map<
-    string,
-    {
-      grade: string;
-      rollWidthIn: number;
-      pieces: Array<string>;
-      sheets: number;
-      linFt: number;
-      msf: number;
-      lbPerMsf: number;
-      perTon: number;
-    }
-  >();
+  const groups = new Map<string, ReturnType<typeof noSheets>>();
   for (const r of rolls) {
     const key = `${r.grade.trim().toLowerCase()}|${r3(r.rollW)}`;
-    const g = groups.get(key);
-    if (g) {
-      g.pieces.push(r.label);
-      g.sheets += r.sheets;
-      g.linFt += r.linFt;
-      g.msf += r.msf;
-    } else {
-      groups.set(key, {
-        grade: r.grade.trim(),
-        rollWidthIn: r3(r.rollW),
-        pieces: [r.label],
-        sheets: r.sheets,
-        linFt: r.linFt,
-        msf: r.msf,
-        lbPerMsf: r.lbPerMsf,
-        perTon: r.perTon,
-      });
-    }
+    const g = groups.get(key) ?? noSheets(r);
+    groups.set(key, g);
+    g.pieces.push(r.label);
+    g.sheets += r.sheets;
+    g.linFt += r.linFt;
+    g.msf += r.msf;
   }
   return [...groups.values()];
 };
 
 /**
- * Chipboard roll purchasing (rl-erp CONTRACT-10 round 22, "Create roll PO"): the rolls a
- * won chipboard partition or sheeter quote needs, and a board PO for them in one action. Rolls are
- * bought by the ton and go to general stock; each roll part's width and basis weight turn
- * the MSF the job needs into pounds to order.
+ * The rolls a won chipboard partition or sheeter quote needs, and a board PO for them. Rolls are
+ * bought by the ton and go to general stock.
  */
 export class RollPurchasing extends Context.Service<RollPurchasing>()(
   "rl-one/purchasing/RollPurchasing",
@@ -138,7 +120,7 @@ export class RollPurchasing extends Context.Service<RollPurchasing>()(
       /** The roll part of a grade and width: an active one first. */
       const rollPart = (grade: string, widthIn: number) =>
         sql`
-          SELECT p.id, p.part_no AS "partNo", p.lb_per_msf::float8 AS "lbPerMsf",
+          SELECT p.id AS "partId", p.part_no AS "partNo", p.lb_per_msf::float8 AS "lbPerMsf",
                  (SELECT coalesce(sum(pl.quantity), 0) FROM pallets pl
                    WHERE pl.part_id = p.id AND pl.quantity > 0
                      AND pl.works_order_no IS NULL)::float8 AS "freeLbs",
@@ -157,9 +139,8 @@ export class RollPurchasing extends Context.Service<RollPurchasing>()(
         );
 
       /**
-       * The roll grade to buy: the one the item was given when the quote was converted (or
-       * since), else the one the quote's roll stock matches, so its rolls are the roll parts
-       * its jobs count against. Null when neither is a roll grade.
+       * The roll grade to buy: the one the item has, else the one the quote's roll stock matches,
+       * so its rolls are the parts its jobs count against. Null when neither is one.
        */
       const gradeToBuy = Effect.fn("RollPurchasing.gradeToBuy")(function* (
         specNo: string | null,
@@ -200,9 +181,7 @@ export class RollPurchasing extends Context.Service<RollPurchasing>()(
         let chosen = breaks[0]!;
         if (input.breakSeq !== undefined) {
           const b = breaks.find((x) => x.seq === input.breakSeq);
-          if (!b) {
-            return yield* invalid(`The quote has no break ${input.breakSeq}`);
-          }
+          if (!b) return yield* invalid(`The quote has no break ${input.breakSeq}`);
           chosen = b;
         } else if (quote.salesOrderNo !== null) {
           // The break nearest what was ordered.
@@ -234,110 +213,81 @@ export class RollPurchasing extends Context.Service<RollPurchasing>()(
 
         const rolls: Array<RollNeed> = [];
         for (const g of groups) {
-          const setUp: RollGradeRow | null = yield* gradeToBuy(quote.specNo, g.grade);
+          const setUp = yield* gradeToBuy(quote.specNo, g.grade);
           const grade = setUp?.code ?? g.grade;
           const part = yield* rollPart(grade, g.rollWidthIn);
           const lbPerMsf = part?.lbPerMsf ?? setUp?.lbPerMsf ?? g.lbPerMsf;
           const lbs = Math.ceil(g.msf * lbPerMsf);
           rolls.push(
             new RollNeed({
+              partId: null,
+              partNo: null,
+              freeLbs: 0,
+              onOrderLbs: 0,
+              ...g,
+              ...part,
               grade,
-              rollWidthIn: g.rollWidthIn,
-              pieces: g.pieces,
-              sheets: g.sheets,
-              linFt: g.linFt,
               msf: r3(g.msf),
               lbPerMsf,
               lbs,
               tons: r3(lbs / LB_PER_TON),
-              quotedPerTon: g.perTon,
-              partId: part?.id ?? null,
-              partNo: part?.partNo ?? null,
-              freeLbs: part?.freeLbs ?? 0,
-              onOrderLbs: part?.onOrderLbs ?? 0,
             }),
           );
         }
         return new RollNeeds({
-          quoteNo: quote.quoteNo,
-          quoteReference: quote.reference,
-          specNo: quote.specNo,
-          salesOrderNo: quote.salesOrderNo,
+          ...quote,
+          quoteReference: key,
           breakSeq: chosen.seq,
           quantity: chosen.quantity,
-          breaks: breaks.map((b) => new RollNeedsBreak({ seq: b.seq, quantity: b.quantity })),
+          breaks: breaks.map((b) => new RollNeedsBreak(b)),
           rolls,
         });
       });
 
-      const raise = Effect.fn("RollPurchasing.raise")(
-        function* (input: RaiseRollPurchaseOrderInput) {
-          yield* holdNumbers(sql, "purchase");
-          const need = yield* needs(input);
-          // The quote's price is in Canadian dollars, the PO in the supplier's currency.
-          const currency = yield* supplierCurrency(sql, input.supplierCode);
-          const lines = [];
-          for (const roll of need.rolls) {
-            let partId = roll.partId;
-            if (partId === null) {
-              const part = yield* stock
-                .createPart({
-                  kind: "roll",
-                  grade: roll.grade,
-                  rollWidthIn: roll.rollWidthIn,
-                  lbPerMsf: roll.lbPerMsf,
-                })
-                .pipe(
-                  Effect.catchIf(
-                    (e): e is AlreadyExists => e instanceof AlreadyExists,
-                    (e) =>
-                      Effect.fail(
-                        invalid(
-                          `Part ${e.key} already exists as another part: add the roll on the Stock screen`,
-                        ),
-                      ),
-                  ),
-                );
-              partId = part.id;
-            }
-            const price =
-              input.pricePerTon ?? convertPrice(roll.quotedPerTon, HOME_PRICE_CURRENCY, currency);
-            if (price === null) {
-              return yield* invalid(
-                `Enter the price per ton: there is no exchange rate to put the quote's in ${currency.currencyCode} at`,
-              );
-            }
-            lines.push({
-              partId,
-              quantity: roll.lbs,
-              price: roundPrice(price),
-              priceBasis: "per_ton" as const,
-              description: `${roll.grade} roll ${widthText(roll.rollWidthIn)}" wide: ${r3(roll.msf)} MSF, ${intText(roll.linFt)} lin ft (${roll.pieces.join(", ").toLowerCase()})`,
-              ...(input.dueOn === undefined ? {} : { dueOn: input.dueOn }),
-            });
+      const raise = Effect.fn("RollPurchasing.raise")(function* (
+        input: RaiseRollPurchaseOrderInput,
+      ) {
+        yield* holdNumbers(sql, "purchase");
+        const need = yield* needs(input);
+        // The quote's price is in Canadian dollars, the PO in the supplier's currency.
+        const currency = yield* supplierCurrency(sql, input.supplierCode);
+        const lines = [];
+        for (const roll of need.rolls) {
+          const partId = roll.partId ?? (yield* addRollPart(stock, roll));
+          const price =
+            input.pricePerTon ?? convertPrice(roll.quotedPerTon, HOME_PRICE_CURRENCY, currency);
+          if (price === null) {
+            return yield* invalid(
+              `Enter the price per ton: there is no exchange rate to put the quote's in ${currency.currencyCode} at`,
+            );
           }
-          const source = [
-            `quote ${need.quoteReference}`,
-            ...(need.specNo === null ? [] : [`item ${need.specNo}`]),
-            ...(need.salesOrderNo === null ? [] : [`sales order ${need.salesOrderNo}`]),
-          ].join(", ");
-          const notes = [
-            `Chipboard rolls for ${source} (${intText(need.quantity)} off), for general stock.`,
-            ...(input.notes?.trim() ? [input.notes.trim()] : []),
-          ].join("\n");
-          return yield* purchasing
-            .createPurchaseOrder({
-              type: "board",
-              supplierCode: input.supplierCode,
-              notes,
-              lines,
-            })
-            // Only stocked-product lines check spec versions; a board PO never does.
-            .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          lines.push({
+            partId,
+            quantity: roll.lbs,
+            price: roundPrice(price),
+            priceBasis: "per_ton" as const,
+            description: `${roll.grade} roll ${widthText(roll.rollWidthIn)}" wide: ${r3(roll.msf)} MSF, ${intText(roll.linFt)} lin ft (${roll.pieces.join(", ").toLowerCase()})`,
+            ...(input.dueOn === undefined ? {} : { dueOn: input.dueOn }),
+          });
+        }
+        const source = [
+          `quote ${need.quoteReference}`,
+          need.specNo && `item ${need.specNo}`,
+          need.salesOrderNo && `sales order ${need.salesOrderNo}`,
+        ];
+        return yield* purchasing
+          .createPurchaseOrder({
+            type: "board",
+            supplierCode: input.supplierCode,
+            notes: orderNotes(
+              `Chipboard rolls for ${source.filter(Boolean).join(", ")} (${intText(need.quantity)} off), for general stock.`,
+              input.notes,
+            ),
+            lines,
+          })
+          // Only stocked-product lines check spec versions; a board PO never does.
+          .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
+      }, atomic(sql));
 
       return { needs, raise };
     }),
