@@ -237,14 +237,31 @@ export interface Lanes {
 export const resourceOf = (machineCode: string, byCode: ReadonlyMap<string, Machine>): string =>
   byCode.get(machineCode)?.planningResourceCode ?? machineCode;
 
-const jobOrder = (a: PlanItem, b: PlanItem) => a.woNo - b.woNo || a.seq - b.seq;
+type Placed = Pick<PlanItem, "plannedOn" | "sequenceOnDay" | "woNo" | "seq">;
 
-const runOrder = (a: PlanItem, b: PlanItem) =>
+const jobOrder = (a: Placed, b: Placed) => a.woNo - b.woNo || a.seq - b.seq;
+
+/** The order a day's steps run in. */
+export const runOrder = (a: Placed, b: Placed) =>
   (a.sequenceOnDay ?? Number.MAX_SAFE_INTEGER) - (b.sequenceOnDay ?? Number.MAX_SAFE_INTEGER) ||
   jobOrder(a, b);
 
-const dayOrder = (a: PlanItem, b: PlanItem) =>
+const dayOrder = (a: Placed, b: Placed) =>
   (a.plannedOn ?? "").localeCompare(b.plannedOn ?? "") || runOrder(a, b);
+
+/** The steps still to do by planning resource, earliest day first and in each day's run order. */
+export const stepsToDo = (
+  operations: ReadonlyArray<ScheduledOperation>,
+  machines: ReadonlyArray<Machine>,
+): Map<string, Array<ScheduledOperation>> => {
+  const byCode = new Map(machines.map((m) => [m.code, m]));
+  const lines = grouped(
+    operations.filter((op) => op.completedAt === null),
+    (op) => resourceOf(op.machineCode, byCode),
+  );
+  for (const line of lines.values()) line.sort(dayOrder);
+  return lines;
+};
 
 interface PlanInput {
   readonly today: string;

@@ -35,18 +35,10 @@ export type DropData =
   /** A machine's crew for the week. */
   | { readonly kind: "crew"; readonly row: string };
 
-const accepts = (drag: DragData["kind"] | undefined, drop: DropData["kind"] | undefined) => {
-  if (drag === "op") {
-    return (
-      drop === "cell" ||
-      drop === "before" ||
-      drop === "lane" ||
-      drop === "lane-before" ||
-      drop === "drawer"
-    );
-  }
-  if (drag === "operator") return drop === "crew" || drop === "cell" || drop === "lane";
-  return false;
+/** What each can be dropped on. */
+const ACCEPTS: Record<DragData["kind"], ReadonlyArray<DropData["kind"] | undefined>> = {
+  op: ["cell", "before", "lane", "lane-before", "drawer"],
+  operator: ["crew", "cell", "lane"],
 };
 
 const rank = (drop: DropData["kind"] | undefined) =>
@@ -64,9 +56,7 @@ export const shownRects = (
 ) => {
   const boxes = new Map<Element, DOMRect>();
   const boxOf = (el: Element) => {
-    const known = boxes.get(el);
-    if (known) return known;
-    const box = el.getBoundingClientRect();
+    const box = boxes.get(el) ?? el.getBoundingClientRect();
     boxes.set(el, box);
     return box;
   };
@@ -86,14 +76,8 @@ export const shownRects = (
       scroller = scroller.parentElement?.closest(scrollers);
     }
     if (right <= left || bottom <= top) continue;
-    shown.set(container.id, {
-      left,
-      right,
-      top,
-      bottom,
-      width: right - left,
-      height: bottom - top,
-    });
+    const [width, height] = [right - left, bottom - top];
+    shown.set(container.id, { left, right, top, bottom, width, height });
   }
   return shown;
 };
@@ -121,8 +105,8 @@ export const laneUnder = <L extends { readonly box: Box }>(
  */
 export const planningCollisions: CollisionDetection = (args) => {
   const dragKind = (args.active.data.current as DragData | undefined)?.kind;
-  const accepted = args.droppableContainers.filter((c) =>
-    accepts(dragKind, (c.data.current as DropData | undefined)?.kind),
+  const accepted = args.droppableContainers.filter(
+    (c) => dragKind && ACCEPTS[dragKind].includes((c.data.current as DropData | undefined)?.kind),
   );
   const droppableRects = shownRects(args.droppableRects, accepted);
   const droppableContainers = accepted.filter((c) => droppableRects.has(c.id));
@@ -150,22 +134,18 @@ export const planningCollisions: CollisionDetection = (args) => {
   return [...found].sort((a, b) => rank(kindOf(a.id)) - rank(kindOf(b.id)));
 };
 
+const ARROWS: Record<string, { readonly x: number; readonly y: number }> = {
+  ArrowRight: { x: 150, y: 0 },
+  ArrowLeft: { x: -150, y: 0 },
+  ArrowDown: { x: 0, y: 72 },
+  ArrowUp: { x: 0, y: -72 },
+};
+
 /** Arrow keys move a picked-up card about one cell at a time. */
 export const planningKeyboardCoordinates: KeyboardCoordinateGetter = (
   event,
-  { currentCoordinates },
+  { currentCoordinates: at },
 ) => {
-  const step = { x: 150, y: 72 };
-  switch (event.code) {
-    case "ArrowRight":
-      return { ...currentCoordinates, x: currentCoordinates.x + step.x };
-    case "ArrowLeft":
-      return { ...currentCoordinates, x: currentCoordinates.x - step.x };
-    case "ArrowDown":
-      return { ...currentCoordinates, y: currentCoordinates.y + step.y };
-    case "ArrowUp":
-      return { ...currentCoordinates, y: currentCoordinates.y - step.y };
-    default:
-      return undefined;
-  }
+  const step = ARROWS[event.code];
+  return step && { ...at, x: at.x + step.x, y: at.y + step.y };
 };

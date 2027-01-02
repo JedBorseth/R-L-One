@@ -13,7 +13,7 @@ import type {
 } from "@rl-one/domain";
 import { dateText } from "@rl-one/domain";
 import { formatInteger } from "@/lib/format";
-import { resourceOf } from "./model";
+import { grouped, resourceOf, stepsToDo } from "./model";
 
 /**
  * The daily tasks sheet: who does what on a day (staff and temps), worked out from the week's
@@ -53,43 +53,24 @@ export const emptyLine = (machine = ""): SheetLine => ({
 });
 
 /** The day's operations still to do, by planning resource, in the board's run order. */
-export const runOrders = (
+export const runOrders: (
   operations: ReadonlyArray<ScheduledOperation>,
   machines: ReadonlyArray<Machine>,
-): RunOrders => {
-  const byCode = new Map(machines.map((m) => [m.code, m]));
-  const lists = new Map<string, Array<ScheduledOperation>>();
-  for (const op of operations) {
-    if (op.completedAt !== null) continue;
-    const code = resourceOf(op.machineCode, byCode);
-    const list = lists.get(code) ?? [];
-    list.push(op);
-    lists.set(code, list);
-  }
-  for (const list of lists.values()) {
-    list.sort(
-      (a, b) =>
-        (a.sequenceOnDay ?? Number.MAX_SAFE_INTEGER) -
-          (b.sequenceOnDay ?? Number.MAX_SAFE_INTEGER) ||
-        a.woNo - b.woNo ||
-        a.seq - b.seq,
-    );
-  }
-  return lists;
-};
+) => RunOrders = stepsToDo;
 
 /** The planning resource a typed machine names, or undefined when it names none. */
 export const machineOf = (text: string, machines: ReadonlyArray<Machine>): Machine | undefined => {
-  const wanted = text.trim().toUpperCase();
-  if (wanted === "") return undefined;
   const byCode = new Map(machines.map((m) => [m.code.toUpperCase(), m]));
-  const machine = byCode.get(wanted);
-  if (machine === undefined) return undefined;
-  return byCode.get(resourceOf(machine.code, byCode).toUpperCase()) ?? machine;
+  const machine = byCode.get(text.trim().toUpperCase());
+  return machine && (byCode.get(resourceOf(machine.code, byCode).toUpperCase()) ?? machine);
 };
 
+/** Its code; what was typed when it names none: one no longer active can still have work on it. */
+export const machineCodeOf = (text: string, machines: ReadonlyArray<Machine>): string =>
+  machineOf(text, machines)?.code ?? text.trim().toUpperCase();
+
 /** A step of the day's plan as the sheet shows its job. */
-export const jobOfOperation = (op: ScheduledOperation): JobInfo => ({
+const jobOfOperation = (op: ScheduledOperation): JobInfo => ({
   woNo: op.woNo,
   partNo: op.partNo,
   dueOn: op.jobDueOn,
@@ -98,13 +79,13 @@ export const jobOfOperation = (op: ScheduledOperation): JobInfo => ({
 });
 
 /** A job due soon, as a line keeps it once it is put there. */
-export const sheetJob = (job: UpcomingJob): SheetJob => ({
+export const sheetJob = ({ woNo, partNo, dueOn, route, quantity }: UpcomingJob): SheetJob => ({
   id: rowId(),
-  woNo: job.woNo,
-  partNo: job.partNo,
-  dueOn: job.dueOn,
-  route: job.route,
-  quantity: job.quantity,
+  woNo,
+  partNo,
+  dueOn,
+  route,
+  quantity,
 });
 
 /** A job on one line of text: "Job 10234 · FEW8B · due 12/09/26 · JLP GL1 · qty 2,000". */
@@ -127,12 +108,10 @@ export const runJobs = (
   line: SheetLine,
   machines: ReadonlyArray<Machine>,
   orders: RunOrders,
-): ReadonlyArray<JobInfo> => {
-  if (line.order !== null) return [];
-  // A machine no longer active can still have work planned on it.
-  const code = machineOf(line.machine, machines)?.code ?? line.machine.trim().toUpperCase();
-  return (orders.get(code) ?? []).map(jobOfOperation);
-};
+): ReadonlyArray<JobInfo> =>
+  line.order !== null
+    ? []
+    : (orders.get(machineCodeOf(line.machine, machines)) ?? []).map(jobOfOperation);
 
 /** What a line's order says as text: typed by hand, else its jobs a line each. */
 export const lineOrder = (
@@ -153,9 +132,8 @@ export const trackFromPlan = (
 ): ReadonlyArray<string> => {
   const jobs = new Map<number, ScheduledOperation>();
   for (const op of operations) {
-    if (op.completedAt !== null) continue;
-    if (!(op.plannedOn < day || op.late || op.jobDueOn <= day)) continue;
-    if (!jobs.has(op.woNo)) jobs.set(op.woNo, op);
+    const due = op.plannedOn < day || op.late || op.jobDueOn <= day;
+    if (op.completedAt === null && due && !jobs.has(op.woNo)) jobs.set(op.woNo, op);
   }
   return [...jobs.values()]
     .sort((a, b) => a.jobDueOn.localeCompare(b.jobDueOn) || a.woNo - b.woNo)
@@ -163,10 +141,7 @@ export const trackFromPlan = (
 };
 
 /** "Temp 3" and the like: the names the sheet gives temps until someone knows theirs. */
-const tempNumber = (name: string) => {
-  const match = /^temp\s*(\d+)$/i.exec(name.trim());
-  return match ? Number(match[1]) : 0;
-};
+const tempNumber = (name: string) => Number(/^temp\s*(\d+)$/i.exec(name.trim())?.[1] ?? 0);
 
 /** The name for the next temp: one past the highest "Temp N" on the sheet. */
 export const nextTempName = (people: ReadonlyArray<SheetPerson>) =>
@@ -209,20 +184,23 @@ export const withTempRows = (sheet: DailySheet): DailySheet => {
   return { ...sheet, people: [...sheet.people, ...rows], temp: [] };
 };
 
+/** The people with one of their lines changed. */
+export const changeLine = (
+  people: ReadonlyArray<SheetPerson>,
+  lineId: string,
+  change: (line: SheetLine) => SheetLine,
+): ReadonlyArray<SheetPerson> =>
+  people.map((p) => ({ ...p, lines: p.lines.map((l) => (l.id === lineId ? change(l) : l)) }));
+
 /** Puts a job on a line, after its jobs; a job already on the line stays once. */
 export const addJob = (
   people: ReadonlyArray<SheetPerson>,
   lineId: string,
   job: SheetJob,
 ): ReadonlyArray<SheetPerson> =>
-  people.map((p) => ({
-    ...p,
-    lines: p.lines.map((l) =>
-      l.id !== lineId || (l.jobs ?? []).some((j) => j.woNo === job.woNo)
-        ? l
-        : { ...l, jobs: [...(l.jobs ?? []), job] },
-    ),
-  }));
+  changeLine(people, lineId, (l) =>
+    l.jobs?.some((j) => j.woNo === job.woNo) ? l : { ...l, jobs: [...(l.jobs ?? []), job] },
+  );
 
 /** Takes a job put on a line by hand off it. */
 export const removeJob = (
@@ -230,11 +208,9 @@ export const removeJob = (
   lineId: string,
   jobId: string,
 ): ReadonlyArray<SheetPerson> =>
-  people.map((p) => ({
-    ...p,
-    lines: p.lines.map((l) =>
-      l.id === lineId ? { ...l, jobs: (l.jobs ?? []).filter((j) => j.id !== jobId) } : l,
-    ),
+  changeLine(people, lineId, (l) => ({
+    ...l,
+    jobs: (l.jobs ?? []).filter((j) => j.id !== jobId),
   }));
 
 /**
@@ -246,9 +222,12 @@ export const jobsNotOnSheet = (
   orders: RunOrders,
   people: ReadonlyArray<SheetPerson>,
 ): ReadonlyArray<UpcomingJob> => {
-  const taken = new Set<number>();
-  for (const list of orders.values()) for (const op of list) taken.add(op.woNo);
-  for (const p of people) for (const l of p.lines) for (const j of l.jobs ?? []) taken.add(j.woNo);
+  const taken = new Set(
+    [
+      ...[...orders.values()].flat(),
+      ...people.flatMap((p) => p.lines.flatMap((l) => l.jobs ?? [])),
+    ].map((job) => job.woNo),
+  );
   return upcoming.filter((j) => !taken.has(j.woNo));
 };
 
@@ -290,44 +269,35 @@ export const sheetFromPlan = ({
   /** Operator codes by name, from the operator list and the crew. */
   const codeByName = new Map<string, string>();
   for (const op of operators) codeByName.set(nameKey(operatorLabel(op)), op.code);
-  const crewed = new Map<string, { name: string; codes: Array<string> }>();
-  for (const c of crew) {
-    const code = resourceOf(c.machineCode, byCode);
-    const name = c.operatorName.trim() || c.operatorCode;
-    codeByName.set(nameKey(name), c.operatorCode);
-    const entry = crewed.get(c.operatorCode) ?? { name, codes: [] };
-    if (!entry.codes.includes(code)) entry.codes.push(code);
-    crewed.set(c.operatorCode, entry);
-  }
+  for (const c of crew)
+    codeByName.set(nameKey(c.operatorName.trim() || c.operatorCode), c.operatorCode);
+  const crewed = grouped(crew, (c) => c.operatorCode);
   const usualByOperator = new Map(
     usual
       .filter((u) => byCode.get(u.machineCode)?.active === true)
       .map((u) => [u.operatorCode, resourceOf(u.machineCode, byCode)]),
   );
-  /** A typed machine as the board knows it, else as typed. */
-  const machineText = (text: string) => machineOf(text, machines)?.code ?? text.trim();
 
-  // Who is on the sheet, and the machines they had last time.
-  const roster: Array<{ name: string; last: ReadonlyArray<string>; temp: boolean }> = [];
-  const onRoster = new Set<string>();
-  const enrol = (name: string, last: ReadonlyArray<string>, temp = false) => {
+  // Who is on the sheet by the name they go by, and the machines they had last time.
+  const roster = new Map<string, { name: string; last: ReadonlyArray<string>; temp: boolean }>();
+  const enrol = (name: string, last: ReadonlyArray<string> = [], temp = false) => {
     const key = nameKey(name);
-    if (key === "" || onRoster.has(key)) return;
-    onRoster.add(key);
-    roster.push({ name: name.trim(), last, temp });
+    if (key !== "" && !roster.has(key)) roster.set(key, { name: name.trim(), last, temp });
   };
-  if (previous !== null) {
-    for (const person of withTempRows(previous).people) {
+  if (previous === null) {
+    for (const op of operators) if (op.active) enrol(operatorLabel(op));
+  } else {
+    for (const { operator, lines, temp } of withTempRows(previous).people) {
+      // A typed machine as the board knows it, else as typed.
+      const had = lines.map((l) => machineOf(l.machine, machines)?.code ?? l.machine.trim());
       enrol(
-        person.operator,
-        person.lines.map((l) => machineText(l.machine)).filter((m) => m !== ""),
-        person.temp === true,
+        operator,
+        had.filter((code) => code !== ""),
+        temp === true,
       );
     }
-  } else {
-    for (const op of operators) if (op.active) enrol(operatorLabel(op), []);
   }
-  for (const entry of crewed.values()) enrol(entry.name, []);
+  for (const [code, [first]] of crewed) enrol(first?.operatorName.trim() || code);
 
   const people: Array<{ person: SheetPerson; seq: number; name: string }> = [];
   const covered = new Set<string>();
@@ -346,15 +316,13 @@ export const sheetFromPlan = ({
       name: nameKey(operator),
     });
   };
-  for (const { name, last, temp } of roster) {
-    const code = temp ? undefined : codeByName.get(nameKey(name));
-    const usualCode = code === undefined ? undefined : usualByOperator.get(code);
-    const onCrew = code === undefined ? undefined : crewed.get(code)?.codes;
-    add(name, onCrew ?? (last.length > 0 ? last : usualCode ? [usualCode] : []), temp);
+  for (const [key, { name, last, temp }] of roster) {
+    const code = temp ? undefined : codeByName.get(key);
+    const usualCode = code && usualByOperator.get(code);
+    const onCrew = code && crewed.get(code)?.map((c) => resourceOf(c.machineCode, byCode));
+    add(name, onCrew || (last.length > 0 ? last : usualCode ? [usualCode] : []), temp);
   }
-  for (const code of orders.keys()) {
-    if (!covered.has(code)) add("", [code]);
-  }
+  for (const code of orders.keys()) if (!covered.has(code)) add("", [code]);
 
   people.sort(
     (a, b) =>
@@ -370,12 +338,6 @@ export const sheetFromPlan = ({
   };
 };
 
-/** A line with these jobs put on it by hand, the key left off when there are none. */
-const withJobs = (line: SheetLine, jobs: SheetLine["jobs"]): SheetLine => {
-  const { jobs: _, ...rest } = line;
-  return jobs === undefined || jobs.length === 0 ? rest : { ...rest, jobs };
-};
-
 /** Swaps two lines' machines, and the order and jobs put there that go with each. */
 export const swapMachines = (
   people: ReadonlyArray<SheetPerson>,
@@ -385,17 +347,16 @@ export const swapMachines = (
   const lines = people.flatMap((p) => p.lines);
   const from = lines.find((l) => l.id === fromId);
   const to = lines.find((l) => l.id === toId);
-  if (from === undefined || to === undefined || from === to) return people;
-  return people.map((p) => ({
-    ...p,
-    lines: p.lines.map((l) =>
-      l.id === fromId
-        ? withJobs({ ...l, machine: to.machine, order: to.order }, to.jobs)
-        : l.id === toId
-          ? withJobs({ ...l, machine: from.machine, order: from.order }, from.jobs)
-          : l,
-    ),
-  }));
+  if (!from || !to || from === to) return people;
+  const give = (line: SheetLine, { machine, order, jobs }: SheetLine): SheetLine => {
+    const { jobs: _, ...rest } = line;
+    return { ...rest, machine, order, ...(jobs?.length ? { jobs } : {}) };
+  };
+  return changeLine(
+    changeLine(people, fromId, (l) => give(l, to)),
+    toId,
+    (l) => give(l, from),
+  );
 };
 
 /**

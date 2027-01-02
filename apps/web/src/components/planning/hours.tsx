@@ -14,28 +14,18 @@ import {
 import { addDays, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { planHoursQuery } from "@/rpc/production";
-import { hours, LoadBar, useBoard, weekdayOf } from "./board";
+import { LoadBar, weekdayOf } from "./board";
+import { hours, useBoard } from "./board-context";
 import type { Board } from "./model";
 
-interface Figures {
-  readonly steps: number;
-  readonly doneSteps: number;
-  readonly planned: number;
-  readonly booked: number;
-  readonly down: number;
-  readonly capacity: number;
-}
+const nothing = { steps: 0, doneSteps: 0, planned: 0, booked: 0, down: 0, capacity: 0 };
+type Figures = Readonly<typeof nothing>;
 
-const nothing: Figures = { steps: 0, doneSteps: 0, planned: 0, booked: 0, down: 0, capacity: 0 };
-
-const add = (a: Figures, b: Figures): Figures => ({
-  steps: a.steps + b.steps,
-  doneSteps: a.doneSteps + b.doneSteps,
-  planned: a.planned + b.planned,
-  booked: a.booked + b.booked,
-  down: a.down + b.down,
-  capacity: a.capacity + b.capacity,
-});
+const add = (a: Figures, b: Figures): Figures => {
+  const sum = { ...a };
+  for (const key of Object.keys(nothing) as Array<keyof Figures>) sum[key] += b[key];
+  return sum;
+};
 
 /** The week's figures by machine and day: the board's machines and hours, and what was booked. */
 export function hoursByLine(
@@ -59,14 +49,13 @@ export function hoursByLine(
   ].map((line) => {
     const cells = days.map((day): Figures => {
       const h = at.get(`${line.code}|${day}`);
-      const capacity = line.cells.find((c) => c.day === day)?.capacityHours ?? 0;
       return {
         steps: h?.steps ?? 0,
         doneSteps: h?.doneSteps ?? 0,
         planned: h?.plannedHours ?? 0,
         booked: h?.bookedHours ?? 0,
         down: h?.downHours ?? 0,
-        capacity,
+        capacity: line.cells.find((c) => c.day === day)?.capacityHours ?? 0,
       };
     });
     return { ...line, cells, total: cells.reduce(add, nothing) };
