@@ -15,6 +15,22 @@ export interface Scan {
   readonly widest: number;
 }
 
+/** One or two digits are a count: rolled on the keys they come as fast as a scan. */
+const SHORT_COUNT = /^\d{1,2}$/;
+/** A number with its unit: "2.5k", "12.5 in". */
+const WITH_UNIT = /^[\d\s.,/-]+(?:k|in\.?|inch|inches)$/i;
+
+/**
+ * Whether what came into a box is a scan and not typed in it. In one for a `number`, one or two
+ * digits never are. A code with a letter in it is no number, so a slow scanner is believed too:
+ * slower than that, the box refuses it.
+ */
+export const isScanInBox = ({ code, widest }: Scan, number: boolean): boolean => {
+  if (number && SHORT_COUNT.test(code)) return false;
+  const noNumber = number && /[a-z]/i.test(code) && !WITH_UNIT.test(code);
+  return noNumber || widest <= BOX_GAP_MS;
+};
+
 /**
  * Tells a scan from typing by its timing: a burst of characters ended by Enter. Give it every key
  * pressed and when; a pause starts over, so stray keys never build up into a scan.

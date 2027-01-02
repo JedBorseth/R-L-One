@@ -1,5 +1,5 @@
 import type { FloorJob, TimerKind } from "@rl-one/domain";
-import { ArrowRightIcon, PauseIcon, PlayIcon, WrenchIcon } from "lucide-react";
+import { ArrowRightIcon, PackageOpenIcon, PauseIcon, PlayIcon, WrenchIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useBoardStatus } from "@/components/production/board-status";
 import { stepSentence, stepWaits } from "@/components/production/job-step-text";
@@ -22,6 +22,7 @@ export function IdleRail({
   starting,
   onOpen,
   onStart,
+  onIssue,
 }: {
   /** The job open beside the controls. */
   readonly job: FloorJob | null;
@@ -33,6 +34,8 @@ export function IdleRail({
   readonly starting: TimerKind | null;
   readonly onOpen: (job: FloorJob) => void;
   readonly onStart: (job: FloorJob, kind: TimerKind) => void;
+  /** Opens Issue board for the job. */
+  readonly onIssue: () => void;
 }) {
   const { canCall } = useAccess();
   // Hooks before the early return: the board status of the open job, if any.
@@ -136,6 +139,12 @@ export function IdleRail({
               {p.text} <span className="font-semibold">{p.who}</span>
             </p>
           ))}
+          {stops.some((p) => p.issues) && (
+            <Button className={cn(bigButton, "w-full")} onClick={onIssue}>
+              <PackageOpenIcon />
+              Issue board
+            </Button>
+          )}
         </div>
       ) : (
         <RailButtons className="wide:max-h-128 wide:min-h-72 wide:flex-[3] wide:grid-rows-[1fr_1fr_auto]">

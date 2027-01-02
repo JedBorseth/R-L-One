@@ -142,6 +142,7 @@ export function MovePalletDialog({
   open,
   onOpenChange,
   pallets: chosen = null,
+  startWith = null,
   touch = false,
   onMoved,
 }: {
@@ -149,6 +150,8 @@ export function MovePalletDialog({
   readonly onOpenChange: (open: boolean) => void;
   /** Left out, the dialog asks for a pallet's number, and for the next once it is moved. */
   readonly pallets?: ReadonlyArray<MovePalletTarget> | null;
+  /** The pallet whose tag was scanned to open it: asked about first, with no `pallets`. */
+  readonly startWith?: number | null;
   /** On the forklift's own screen: sized for gloves. */
   readonly touch?: boolean;
   readonly onMoved?: () => void;
@@ -158,7 +161,7 @@ export function MovePalletDialog({
       <DialogContent className={touch ? touchDialog : "sm:max-w-[480px]"}>
         {open &&
           (chosen === null ? (
-            <MoveByNumber />
+            <MoveByNumber startWith={startWith} />
           ) : (
             <MoveChosen
               pallets={chosen}
@@ -245,13 +248,15 @@ function MoveChosen({
  * One pallet after another, by number: a truckload put away without closing the dialog, or touching
  * it. A tag scanned is a pallet and a location's label its place, whichever box has the cursor.
  */
-function MoveByNumber() {
+function MoveByNumber({ startWith }: { readonly startWith: number | null }) {
   const move = useMovePallets();
   const look = useAtomSet(fetchPalletAtom, { mode: "promiseExit" });
   const locations = useLocations();
-  const [moves, step] = useReducer(nextMove, noMoves);
+  const [moves, step] = useReducer(nextMove, startWith, (palletId) =>
+    palletId === null ? noMoves : nextMove(noMoves, { tag: "pallet", palletId }),
+  );
   const { open, runs, last } = moves;
-  const [text, setText] = useState("");
+  const [text, setText] = useState(startWith === null ? "" : String(startWith));
   const box = useRef<HTMLInputElement>(null);
   /** The pallet asked about, as it is shown. */
   const seen = useRef<{ readonly palletId: number; readonly at: string } | null>(null);
@@ -264,6 +269,11 @@ function MoveByNumber() {
     // Once it is drawn: the next one is typed over it.
     requestAnimationFrame(() => box.current?.select());
   };
+  // Opened on a pallet, the next one is typed over its number too.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => box.current?.select());
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const putAt = (to: string) => {
     step({ tag: "place", to, seen: seen.current });
     setText((now) => (palletNumber(now) === open ? "" : now));
