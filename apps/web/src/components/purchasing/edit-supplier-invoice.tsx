@@ -1,14 +1,13 @@
-import { useAtomSet } from "@effect/atom-react";
 import type { IsoDate, PurchaseInvoice } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { PencilIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
-import { ClosedDateNote, NoPeriodNote } from "@/components/finance/closed-date";
 import {
+  DocumentDate,
+  headProblem,
   TaxFields,
   type TaxRow,
   taxesToSave,
@@ -19,8 +18,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { describeExit } from "@/lib/errors";
 import { formatMoneyIn } from "@/lib/format";
+import { given } from "@/lib/given";
+import { useSave } from "@/lib/use-save";
 import { purchasingKey } from "@/rpc/purchasing";
 import { updatePurchaseInvoiceAtom } from "@/rpc/supplier-invoices";
 
@@ -64,7 +64,7 @@ function EditForm({
   // As it was when Edit was pressed: only what was changed from it is saved, so a colleague's
   // change to another field meanwhile stays.
   const [invoice] = useState(latest);
-  const update = useAtomSet(updatePurchaseInvoiceAtom, { mode: "promiseExit" });
+  const save = useSave(updatePurchaseInvoiceAtom, [purchasingKey]);
   const [invoiceNo, setInvoiceNo] = useState(invoice.invoiceNo);
   const [internalRef, setInternalRef] = useState(invoice.internalRef);
   const [invoiceDate, setInvoiceDate] = useState<string>(invoice.invoiceDate);
@@ -93,52 +93,39 @@ function EditForm({
           (was) => was.taxCode === t.taxCode && Math.abs(Math.abs(was.value) - t.value) < 0.005,
         ),
     );
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const lines = invoice.lines
-    .map((l) => ({ id: l.id, nominal: (nominals.get(l.id) ?? "").trim(), was: l.nominal }))
-    .filter((l) => l.nominal !== l.was)
-    .map(({ id: lineId, nominal }) => ({ id: lineId, nominal }));
-  const changes = {
-    ...(invoiceNo.trim() !== invoice.invoiceNo ? { invoiceNo: invoiceNo.trim() } : {}),
-    ...(internalRef.trim() !== invoice.internalRef ? { internalRef: internalRef.trim() } : {}),
-    ...(invoiceDate !== invoice.invoiceDate ? { invoiceDate: invoiceDate as IsoDate } : {}),
-    ...(dueDate !== (invoice.dueDate ?? "")
-      ? { dueDate: dueDate === "" ? null : (dueDate as IsoDate) }
-      : {}),
-    ...(notes.trim() !== invoice.notes ? { notes: notes.trim() } : {}),
-    ...(lines.length > 0 ? { lines } : {}),
-    ...(taxesChanged && typeof taxesNow !== "string" ? { taxes: taxesNow } : {}),
-  };
+  const lines = invoice.lines.flatMap((l) => {
+    const nominal = (nominals.get(l.id) ?? "").trim();
+    return nominal === l.nominal ? [] : [{ id: l.id, nominal }];
+  });
+  const unlessSame = <T,>(now: T, was: unknown) => (now === was ? undefined : now);
+  const changes = given({
+    invoiceNo: unlessSame(invoiceNo.trim(), invoice.invoiceNo),
+    internalRef: unlessSame(internalRef.trim(), invoice.internalRef),
+    invoiceDate: unlessSame(invoiceDate as IsoDate, invoice.invoiceDate),
+    dueDate: unlessSame((dueDate as IsoDate) || null, invoice.dueDate),
+    notes: unlessSame(notes.trim(), invoice.notes),
+    lines: lines.length > 0 ? lines : undefined,
+    taxes: taxesChanged && typeof taxesNow !== "string" ? taxesNow : undefined,
+  });
   const changed = taxesChanged || Object.keys(changes).length > 0;
   useDirtyDialog(changed);
 
-  const save = async () => {
-    if (!invoiceNo.trim()) return setError("Enter the supplier's invoice number.");
-    if (!invoiceDate) return setError("Enter the invoice date.");
-    if (dueDate && dueDate < invoiceDate) {
-      return setError("The due date is before the invoice date: check them both.");
-    }
-    if (typeof taxesNow === "string") return setError(taxesNow);
+  const submit = async () => {
+    const problem = headProblem(invoiceNo, invoiceDate, dueDate);
+    if (problem) return save.refuse(problem);
+    if (typeof taxesNow === "string") return save.refuse(taxesNow);
     if (!changed) return onDone();
-    setBusy(true);
-    setError(null);
-    const exit = await update({
-      payload: { id: invoice.id, ...changes },
-      reactivityKeys: [purchasingKey],
-    });
-    setBusy(false);
-    if (Exit.isFailure(exit)) return setError(describeExit(exit));
-    toast.success(`Invoice ${exit.value.invoiceNo} saved`);
+    const saved = await save.run({ id: invoice.id, ...changes });
+    if (!saved) return;
+    toast.success(`Invoice ${saved.value.invoiceNo} saved`);
     onDone();
   };
 
   return (
-    <form noValidate className="grid gap-4" onSubmit={submits(save)}>
+    <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
       <div className="grid gap-4 sm:grid-cols-2">
         <InputField
-          id={`${id}-no`}
           label="Supplier invoice no."
           autoComplete="off"
           maxLength={40}
@@ -146,37 +133,16 @@ function EditForm({
           onValue={setInvoiceNo}
         />
         <InputField
-          id={`${id}-ref`}
           label="Internal ref"
           autoComplete="off"
           value={internalRef}
           onValue={setInternalRef}
         />
-        <FieldBox id={`${id}-date`} label="Invoice date">
-          <Input
-            id={`${id}-date`}
-            type="date"
-            value={invoiceDate}
-            onChange={(e) => setInvoiceDate(e.target.value)}
-          />
-          <ClosedDateNote date={invoiceDate} supplier />
-          <NoPeriodNote dates={[invoiceDate]} />
-        </FieldBox>
-        <InputField
-          id={`${id}-due`}
-          label="Due date"
-          type="date"
-          value={dueDate}
-          onValue={setDueDate}
-        />
+        <DocumentDate label="Invoice date" value={invoiceDate} onValue={setInvoiceDate} />
+        <InputField label="Due date" type="date" value={dueDate} onValue={setDueDate} />
       </div>
-      <FieldBox id={`${id}-notes`} label="Notes">
-        <Textarea
-          id={`${id}-notes`}
-          rows={2}
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-        />
+      <FieldBox id={id} label="Notes">
+        <Textarea id={id} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </FieldBox>
       <div className="grid gap-2">
         <p className="text-sm font-medium">Tax</p>
@@ -206,8 +172,8 @@ function EditForm({
           </div>
         ))}
       </div>
-      <Refusal message={error} />
-      <DialogButtons onCancel={onDone} locked={busy} save="Save" busy={busy} />
+      <Refusal message={save.error} />
+      <DialogButtons onCancel={onDone} locked={save.busy} save="Save" busy={save.busy} />
     </form>
   );
 }

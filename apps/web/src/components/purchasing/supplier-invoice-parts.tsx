@@ -3,17 +3,22 @@ import type { PriceCurrency, ReferenceCode } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PlusIcon, Trash2Icon } from "lucide-react";
+import { type ReactNode, useId, useState } from "react";
 import { Choice } from "@/components/choice";
+import type { Column } from "@/components/data-table";
+import { FieldBox } from "@/components/field-box";
+import { ClosedDateNote, NoPeriodNote } from "@/components/finance/closed-date";
+import { PartLink } from "@/components/links";
+import { moneyIn } from "@/components/money-in";
+import { OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
+import { boardSize } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cadTwin } from "@/lib/price-twin";
 import { taxCodesAtom } from "@/rpc/suppliers";
 
-/**
- * What keying a supplier's invoice, correcting one and recording its credit note share: the tax
- * by code, and the purchase order or job a charge is for.
- */
+/** What keying a supplier's invoice, correcting one and recording its credit note share. */
 
 export const round2 = (value: number) => Math.round(value * 100) / 100;
 
@@ -28,6 +33,63 @@ let nextKey = 1;
 /** A key for a row as it is added. */
 export const rowKey = () => nextKey++;
 
+/** What is wrong with an invoice's number and dates, or null. */
+export const headProblem = (invoiceNo: string, invoiceDate: string, dueDate: string) => {
+  if (!invoiceNo.trim()) return "Enter the supplier's invoice number.";
+  if (!invoiceDate) return "Enter the invoice date.";
+  return dueDate && dueDate < invoiceDate
+    ? "The due date is before the invoice date: check them both."
+    : null;
+};
+
+export function DocumentDate({
+  label,
+  value,
+  onValue,
+}: {
+  readonly label: string;
+  readonly value: string;
+  readonly onValue: (day: string) => void;
+}) {
+  const id = useId();
+  return (
+    <FieldBox id={id} label={label}>
+      <Input id={id} type="date" value={value} onChange={(e) => onValue(e.target.value)} />
+      <ClosedDateNote date={value} supplier />
+      <NoPeriodNote dates={[value]} />
+    </FieldBox>
+  );
+}
+
+export const moneyColumn = <T,>(
+  header: string,
+  value: (row: T) => number,
+  currency: (row: T) => PriceCurrency,
+  more: Partial<Column<T>> = {},
+): Column<T> => ({
+  header,
+  cell: (row) => moneyIn(value(row), currency(row)),
+  numeric: true,
+  sort: value,
+  ...more,
+});
+
+/** A bill's line by its part: board by its size, as the supplier's paper has it. */
+export const partColumn: Column<{
+  readonly partId: number | null;
+  readonly partNo: string | null;
+}> = {
+  header: "Part",
+  cell: ({ partId, partNo }) => (
+    <OneLine text={partNo ?? (partId === null ? null : String(partId))}>
+      {partId !== null && (
+        <PartLink partId={partId}>{boardSize(partNo) ?? partNo ?? partId}</PartLink>
+      )}
+    </OneLine>
+  ),
+  sort: (line) => line.partNo,
+};
+
 // ---- Tax ------------------------------------------------------------------------------------
 
 /** The tax at one code: `value` "" is the code's rate on the goods and charges. */
@@ -38,11 +100,10 @@ export interface TaxRow {
 }
 
 /**
- * The first row for a supplier: its own tax code, worked out until somebody types over it. `old` is
- * a code the supplier still carries that can't be worked out, retired or with no rate: the row is
- * left for whoever keys the bill to fill in. Neither until the codes have loaded.
+ * The first row for a supplier: its own tax code. `old` is one it still carries that is retired or
+ * has no rate: the row is left to fill in. Neither until the codes have loaded.
  */
-export const taxRowsFor = (
+const taxRowsFor = (
   code: string | null | undefined,
   codes: ReadonlyArray<ReferenceCode>,
 ): { readonly rows: ReadonlyArray<TaxRow>; readonly old: string | null } => {
@@ -52,12 +113,50 @@ export const taxRowsFor = (
     : { rows: [{ key: 0, code, value: "" }], old: null };
 };
 
-/** Said when a bill is saved with that row untouched, so no tax is never taken for granted. */
-export const TAX_NOT_CHOSEN =
-  "Choose the tax on the supplier's document, or remove the tax line if it has none.";
+/** A document's tax: what the supplier's own code comes to, until somebody changes it. */
+export function useSupplierTax(code: string | null | undefined) {
+  const codes = useTaxCodes();
+  const [typed, set] = useState<ReadonlyArray<TaxRow> | null>(null);
+  const usual = taxRowsFor(code, codes);
+  const rows = typed ?? usual.rows;
+  return {
+    rows,
+    set,
+    typed: typed !== null,
+    old: usual.old,
+    total: (base: number) =>
+      round2(rows.reduce((sum, row) => sum + (taxOf(row, base, codes) || 0), 0)),
+    /** As the server takes it, or what is wrong: an old code's row untouched is never no tax. */
+    toSave: (base: number) =>
+      typed === null && usual.old !== null
+        ? "Choose the tax on the supplier's document, or remove the tax line if it has none."
+        : taxesToSave(rows, base, codes),
+  };
+}
+
+export function SupplierTaxFields({
+  tax,
+  supplierCode,
+  base,
+  currency,
+}: {
+  readonly tax: ReturnType<typeof useSupplierTax>;
+  readonly supplierCode: string | null;
+  readonly base: number;
+  readonly currency: PriceCurrency;
+}) {
+  return (
+    <>
+      {supplierCode && tax.old !== null && (
+        <OldTaxCodeNote supplierCode={supplierCode} code={tax.old} />
+      )}
+      <TaxFields rows={tax.rows} onChange={tax.set} base={base} currency={currency} />
+    </>
+  );
+}
 
 /** Why the tax isn't filled in, and where to put it right for next time. */
-export function OldTaxCodeNote({
+function OldTaxCodeNote({
   supplierCode,
   code,
 }: {
@@ -95,12 +194,6 @@ const taxOf = (row: TaxRow, base: number, codes: ReadonlyArray<ReferenceCode>) =
   const rate = rateOf(codes, row.code);
   return rate === null ? null : round2((Math.max(base, 0) * rate) / 100);
 };
-
-export const taxTotal = (
-  rows: ReadonlyArray<TaxRow>,
-  base: number,
-  codes: ReadonlyArray<ReferenceCode>,
-) => round2(rows.reduce((sum, row) => sum + (taxOf(row, base, codes) || 0), 0));
 
 /** The rows as the server takes them, or what is wrong with one. */
 export const taxesToSave = (
@@ -195,63 +288,126 @@ export function TaxFields({
   );
 }
 
-// ---- What a charge is for -------------------------------------------------------------------
+// ---- Charges and credits --------------------------------------------------------------------
 
-/** The purchase order or job a charge is for, as typed. */
-export interface ChargeFor {
+/** A charge, or what a credit note credits, as typed: its cost goes on a purchase order or a job. */
+export interface CostLine {
+  readonly key: number;
+  readonly description: string;
+  readonly value: string;
+  readonly nominal: string;
   readonly for: "none" | "po" | "job";
   readonly forNo: string;
 }
-export const forNothing: ChargeFor = { for: "none", forNo: "" };
-export const forPo = (poNo: number): ChargeFor => ({ for: "po", forNo: String(poNo) });
 
-/** As the server takes it, or what is wrong with it. */
-export const chargeForToSave = (
-  charge: ChargeFor,
+export const newCost = (): CostLine => ({
+  key: rowKey(),
+  description: "",
+  value: "",
+  nominal: "",
+  for: "none",
+  forNo: "",
+});
+export const forPo = (poNo: number) => ({ for: "po", forNo: String(poNo) }) as const;
+
+export const isFilledIn = (line: CostLine) =>
+  line.description.trim() !== "" || line.value.trim() !== "";
+
+/** What it is for as the server takes it, or what is wrong with it. */
+export const costForToSave = (
+  line: CostLine,
 ): { readonly poNo?: number; readonly worksOrderNo?: number } | string => {
-  if (charge.for === "none") return {};
-  const number = Number(charge.forNo.trim());
+  if (line.for === "none") return {};
+  const number = Number(line.forNo.trim());
   if (!Number.isInteger(number) || number <= 0) {
-    return `Type the ${charge.for === "po" ? "purchase order" : "job"} number the charge is for.`;
+    return `Type the ${line.for === "po" ? "purchase order" : "job"} number the charge is for.`;
   }
-  return charge.for === "po" ? { poNo: number } : { worksOrderNo: number };
+  return line.for === "po" ? { poNo: number } : { worksOrderNo: number };
 };
 
-/** Its cost goes on the job named, or on the jobs the purchase order buys for. */
-export function ChargeForFields({
-  value,
+/** A charge's or credit's boxes, on one row. */
+export function CostFields({
+  kind,
+  no,
+  line,
+  currency,
+  before,
+  isFor,
   onChange,
-  name,
+  onRemove,
 }: {
-  readonly value: ChargeFor;
-  readonly onChange: (value: ChargeFor) => void;
-  /** "charge 1", to name the fields apart. */
-  readonly name: string;
+  readonly kind: "charge" | "credit";
+  /** Which of them it is, from 1. */
+  readonly no: number;
+  readonly line: CostLine;
+  readonly currency: PriceCurrency;
+  readonly before?: ReactNode;
+  /** In place of the choice of purchase order or job. */
+  readonly isFor?: ReactNode;
+  readonly onChange: (patch: Partial<CostLine>) => void;
+  readonly onRemove: () => void;
 }) {
+  const charge = kind === "charge";
+  const Kind = charge ? "Charge" : "Credit";
+  const name = `${kind} ${no}`;
   return (
-    <>
-      <Choice
-        value={value.for}
-        onChange={(next) => onChange({ for: next as ChargeFor["for"], forNo: "" })}
-        options={[
-          ["none", "No PO or job"],
-          ["po", "For PO"],
-          ["job", "For job"],
-        ]}
-        className="w-36"
-        aria-label={`What ${name} is for`}
+    <div className="flex flex-wrap items-center gap-2">
+      {before}
+      <Input
+        aria-label={`${Kind} description, ${no}`}
+        className="min-w-48 flex-1"
+        maxLength={charge ? undefined : 200}
+        placeholder={charge ? "e.g. Delivery, advice note 1234" : undefined}
+        value={line.description}
+        onChange={(e) => onChange({ description: e.target.value })}
       />
-      {value.for !== "none" && (
-        <Input
-          reads="text"
-          aria-label={value.for === "po" ? `PO number, ${name}` : `Job number, ${name}`}
-          className="w-28"
-          inputMode="numeric"
-          autoComplete="off"
-          value={value.forNo}
-          onChange={(e) => onChange({ ...value, forNo: e.target.value })}
-        />
+      <PriceInput
+        twin={cadTwin(currency)}
+        decimals={2}
+        aria-label={`${Kind} value, ${no}`}
+        className={charge ? "w-32 text-right" : "w-28 text-right"}
+        inputMode="decimal"
+        value={line.value}
+        onChange={(e) => onChange({ value: e.target.value })}
+      />
+      <Input
+        aria-label={`Expense account, ${name}`}
+        className={charge ? "w-40" : "w-36"}
+        autoComplete="off"
+        maxLength={40}
+        placeholder="Expense account"
+        value={line.nominal}
+        onChange={(e) => onChange({ nominal: e.target.value })}
+      />
+      {isFor ?? (
+        <>
+          <Choice
+            value={line.for}
+            onChange={(next) => onChange({ for: next, forNo: "" })}
+            options={[
+              ["none", "No PO or job"],
+              ["po", "For PO"],
+              ["job", "For job"],
+            ]}
+            className="w-36"
+            aria-label={`What ${name} is for`}
+          />
+          {line.for !== "none" && (
+            <Input
+              reads="text"
+              aria-label={`${line.for === "po" ? "PO" : "Job"} number, ${name}`}
+              className="w-28"
+              inputMode="numeric"
+              autoComplete="off"
+              value={line.forNo}
+              onChange={(e) => onChange({ forNo: e.target.value })}
+            />
+          )}
+        </>
       )}
-    </>
+      <Button variant="ghost" size="icon" aria-label={`Remove ${name}`} onClick={onRemove}>
+        <Trash2Icon />
+      </Button>
+    </div>
   );
 }

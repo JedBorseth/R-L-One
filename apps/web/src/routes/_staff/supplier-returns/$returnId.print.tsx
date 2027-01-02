@@ -1,16 +1,15 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { CompanySettings, SupplierReturn } from "@rl-one/domain";
-import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ArrowLeftIcon } from "lucide-react";
+import { BackLink } from "@/components/print/back-link";
+import { NoDocument } from "@/components/print/no-document";
 import {
   AddressBlock,
   type AddressLike,
-  DocumentSkeleton,
   FactList,
   Letterhead,
   PrintButton,
-  PrintNotice,
   PrintSheet,
   PrintShell,
   SectionHeading,
@@ -20,14 +19,14 @@ import { SupplierDetails } from "@/components/purchasing/supplier-details";
 import { formatDate, formatNumber } from "@/lib/format";
 import { recordNo } from "@/lib/record-no";
 import { returnUnit } from "@/lib/units";
+import { useLoaded } from "@/lib/use-loaded";
 import { companySettingsAtom } from "@/rpc/invoices";
 import { purchaseOrderAtom, purchasingKey } from "@/rpc/purchasing";
 import { RlOneClient } from "@/rpc-client";
 
 /**
- * A returns note (OrderlineBOX `PCKt001err` Return): the sheet that goes back to the supplier
- * with the goods, saying what is coming back against which order and delivery, why, and
- * whether they should send it again or credit it. Printing records nothing.
+ * A returns note (OrderlineBOX `PCKt001err` Return): the sheet that goes back to the supplier with
+ * the goods. Printing records nothing.
  */
 export const Route = createFileRoute("/_staff/supplier-returns/$returnId/print")({
   component: ReturnsNotePage,
@@ -36,40 +35,27 @@ export const Route = createFileRoute("/_staff/supplier-returns/$returnId/print")
 const returnAtom = (id: number) =>
   RlOneClient.query("listSupplierReturns", { id, limit: 1 }, { reactivityKeys: [purchasingKey] });
 
-function BackToReceipt({ grnNo }: { readonly grnNo: number | null }) {
-  const className =
-    "text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm";
-  return grnNo === null ? (
-    <Link to="/reports/supplier-returns" className={className}>
-      <ArrowLeftIcon className="size-3.5" />
-      Supplier returns
-    </Link>
-  ) : (
-    <Link to="/goods-in/$grnNo" params={{ grnNo: String(grnNo) }} className={className}>
-      <ArrowLeftIcon className="size-3.5" />
-      GRN {grnNo}
-    </Link>
-  );
-}
+const toReturns = <BackLink to="/reports/supplier-returns">Supplier returns</BackLink>;
+const toReceipt = (grnNo: number) => (
+  <BackLink to="/goods-in/$grnNo" params={{ grnNo: String(grnNo) }}>
+    GRN {grnNo}
+  </BackLink>
+);
 
 function ReturnsNotePage() {
   const { returnId } = Route.useParams();
   const id = recordNo(returnId);
   if (!Number.isInteger(id) || id <= 0) {
     return (
-      <PrintShell title="Returns note" back={<BackToReceipt grnNo={null} />}>
-        <PrintNotice title="Can't print" reasons={[`"${returnId}" is not a return number.`]} />
-      </PrintShell>
+      <NoDocument
+        title="Returns note"
+        back={toReturns}
+        why={`"${returnId}" is not a return number.`}
+      />
     );
   }
   return (
-    <ClientOnly
-      fallback={
-        <PrintShell title={`Returns note ${id}`} back={<BackToReceipt grnNo={null} />}>
-          <DocumentSkeleton />
-        </PrintShell>
-      }
-    >
+    <ClientOnly fallback={<NoDocument title={`Returns note ${id}`} back={toReturns} />}>
       <ReturnsNotePrint id={id} />
     </ClientOnly>
   );
@@ -78,42 +64,27 @@ function ReturnsNotePage() {
 function ReturnsNotePrint({ id }: { readonly id: number }) {
   const result = useAtomValue(returnAtom(id));
   const title = `Returns note ${id}`;
-  if (AsyncResult.isSuccess(result) && result.value.length === 0) {
-    return (
-      <PrintShell title={title} back={<BackToReceipt grnNo={null} />}>
-        <PrintNotice title="Can't print" reasons={[`Return ${id} was not found.`]} />
-      </PrintShell>
-    );
-  }
-  if (AsyncResult.isFailure(result)) {
-    return (
-      <PrintShell title={title} back={<BackToReceipt grnNo={null} />}>
-        <PrintNotice title="Can't print" reasons={[`Return ${id} could not be loaded.`]} />
-      </PrintShell>
-    );
-  }
   if (!AsyncResult.isSuccess(result)) {
+    const why = AsyncResult.isFailure(result) ? `Return ${id} could not be loaded.` : undefined;
+    return <NoDocument title={title} back={toReturns} why={why} />;
+  }
+  const [ret] = result.value;
+  if (!ret) {
+    return <NoDocument title={title} back={toReturns} why={`Return ${id} was not found.`} />;
+  }
+  if (ret.cancelledAt !== null) {
     return (
-      <PrintShell title={title} back={<BackToReceipt grnNo={null} />}>
-        <DocumentSkeleton />
-      </PrintShell>
+      <NoDocument title={title} back={toReceipt(ret.grnNo)} why={`Return ${id} is cancelled.`} />
     );
   }
-  if (result.value[0]!.cancelledAt !== null) {
-    return (
-      <PrintShell title={title} back={<BackToReceipt grnNo={result.value[0]!.grnNo} />}>
-        <PrintNotice title="Can't print" reasons={[`Return ${id} is cancelled.`]} />
-      </PrintShell>
-    );
-  }
-  return <ReturnsNoteFor ret={result.value[0]!} title={title} />;
+  return <ReturnsNoteFor ret={ret} title={title} />;
 }
 
 function ReturnsNoteFor({ ret, title }: { readonly ret: SupplierReturn; readonly title: string }) {
-  const order = AsyncResult.getOrElse(useAtomValue(purchaseOrderAtom(ret.poNo)), () => null);
-  const company = AsyncResult.getOrElse(useAtomValue(companySettingsAtom), () => null);
+  const order = useLoaded(purchaseOrderAtom(ret.poNo));
+  const company = useLoaded(companySettingsAtom);
   return (
-    <PrintShell title={title} back={<BackToReceipt grnNo={ret.grnNo} />} actions={<PrintButton />}>
+    <PrintShell title={title} back={toReceipt(ret.grnNo)} actions={<PrintButton />}>
       <SupplierDetails supplierCode={ret.supplierCode}>
         {(supplier, addresses) => (
           <ReturnsNoteDocument

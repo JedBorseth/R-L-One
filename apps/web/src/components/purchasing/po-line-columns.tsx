@@ -13,7 +13,7 @@ type Line = PurchaseOrderBookLine;
 
 /** Columns of PO lines on more than one list; each list gives its own priorities. */
 
-export const poLineColumn: Column<Line> = {
+export const poLineColumn: Column<Pick<Line, "poNo" | "lineNo">> = {
   header: "PO / line",
   cell: (l) => (
     <PurchaseOrderLink poNo={l.poNo}>

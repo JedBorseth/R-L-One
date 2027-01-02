@@ -1,9 +1,9 @@
 import type { SupplierReturn } from "@rl-one/domain";
 import type { DialogProps } from "@/components/dialog-parts";
-import { forPo, round2 } from "@/components/purchasing/supplier-invoice-parts";
+import { forPo, newCost, round2 } from "@/components/purchasing/supplier-invoice-parts";
 import { formatNumber } from "@/lib/format";
 import { returnUnit } from "@/lib/units";
-import { newLine, SupplierCreditDialog } from "./supplier-credit";
+import { SupplierCreditDialog } from "./supplier-credit";
 
 /**
  * Filled in with what the supplier billed the goods at, ready for the number and date once its
@@ -35,7 +35,7 @@ export function ReturnCreditDialog({
       }
       intro={`Return ${ret.id} sent back ${formatNumber(ret.billedQuantity)} ${returnUnit(ret)} that ${ret.supplierCode} billed on ${ret.billedOn.map((b) => b.invoiceNo).join(" and ")}. Record its credit note now, or close this and do it when it comes: the follow-up stays open until then.`}
       start={{
-        ...newLine(),
+        ...newCost(),
         ...forPo(ret.poNo),
         description: `Return ${ret.id} · ${formatNumber(ret.billedQuantity)} ${returnUnit(ret)} · ${ret.description}`,
         value: round2(ret.billedOn.reduce((sum, b) => sum + (b.value ?? 0), 0)).toFixed(2),

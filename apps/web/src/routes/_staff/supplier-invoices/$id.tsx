@@ -1,34 +1,31 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { PriceCurrency, PurchaseInvoice, PurchaseInvoiceLine } from "@rl-one/domain";
+import type { PurchaseInvoice, PurchaseInvoiceLine } from "@rl-one/domain";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { BookCheckIcon, XIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { CrumbLabel } from "@/components/app/breadcrumbs";
 import { StatusBadge as ToneBadge } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
+import { columnIf } from "@/components/data-table/column-if";
 import { DetailList } from "@/components/detail-list";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { InputField } from "@/components/field-box";
 import { SupplierInvoiceChangedNote } from "@/components/finance/supplier-invoice-export";
 import { UndoPostedButton } from "@/components/invoices/undo-posted";
-import {
-  GoodsReceiptLink,
-  JobLink,
-  PartLink,
-  PurchaseOrderLink,
-  SupplierLink,
-} from "@/components/links";
+import { GoodsReceiptLink, JobLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { EditSupplierInvoiceAction } from "@/components/purchasing/edit-supplier-invoice";
 import { RecordSupplierCreditAction } from "@/components/purchasing/supplier-credit";
+import { moneyColumn, partColumn } from "@/components/purchasing/supplier-invoice-parts";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { ReportWarning } from "@/components/report/valuation-notes";
+import { column } from "@/components/setup/setup-parts";
 import { StatusBadge } from "@/components/status-badge";
 import { boardSize } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
@@ -39,6 +36,7 @@ import { date, dateTime, formatMoneyIn, qty, text } from "@/lib/format";
 import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { countWord } from "@/lib/units";
+import { useSave } from "@/lib/use-save";
 import { purchasingKey } from "@/rpc/purchasing";
 import {
   markPurchaseInvoicesPostedAtom,
@@ -55,15 +53,15 @@ export const Route = createFileRoute("/_staff/supplier-invoices/$id")({
 /** Goods, received or billed before they came, not a charge or a credit. */
 const isGoods = (l: PurchaseInvoiceLine) => l.grnLineId !== null || l.notReceivedQty !== null;
 
+const byWhom = (at: Date | null, name: string | null) =>
+  `${dateTime(at)}${name ? ` by ${name}` : ""}`;
+
 /** "1,000 sheets", "40 pcs". */
 const quantityText = (l: PurchaseInvoiceLine) =>
   `${qty(l.quantity)} ${boardSize(l.partNo) === null ? countWord(l.unitCode ?? "") : "sheets"}`.trim();
 
 /** The lines, their money in the invoice's currency. */
-const lineColumns = (
-  invoice: PriceCurrency,
-  isCredit: boolean,
-): ReadonlyArray<Column<PurchaseInvoiceLine>> => [
+const lineColumns = (invoice: PurchaseInvoice): ReadonlyArray<Column<PurchaseInvoiceLine>> => [
   {
     header: "GRN",
     cell: (l) =>
@@ -79,14 +77,14 @@ const lineColumns = (
         ) : (
           "Billed ahead"
         )
-      ) : isCredit ? (
+      ) : invoice.type === "credit_note" ? (
         "Credit"
       ) : (
         "Charge"
       ),
     sort: (l) => l.grnNo,
   },
-  { header: "Received", cell: (l) => date(l.receivedOn), sort: (l) => l.receivedOn },
+  column("Received", (l) => l.receivedOn, date),
   {
     header: "PO / line",
     cell: (l) =>
@@ -106,18 +104,7 @@ const lineColumns = (
     priority: 2,
     cell: (l) => <OneLine text={l.supplierAdviceNo} className="max-w-36" />,
   },
-  {
-    header: "Part",
-    priority: 1,
-    cell: (l) => (
-      <OneLine text={l.partNo ?? (l.partId === null ? null : String(l.partId))}>
-        {l.partId !== null && (
-          <PartLink partId={l.partId}>{boardSize(l.partNo) ?? l.partNo ?? l.partId}</PartLink>
-        )}
-      </OneLine>
-    ),
-    sort: (l) => l.partNo,
-  },
+  { ...partColumn, priority: 1 },
   {
     header: "Description",
     className: fillColumn,
@@ -136,25 +123,33 @@ const lineColumns = (
     numeric: true,
     sort: (l) => (!isGoods(l) && l.poChargeId === null ? null : l.receiptValue),
   },
-  {
-    header: "Invoiced",
-    cell: (l) => moneyIn(l.value, invoice),
-    numeric: true,
-    sort: (l) => l.value,
-  },
+  moneyColumn(
+    "Invoiced",
+    (l) => l.value,
+    () => invoice,
+  ),
   {
     header: "Variance",
     cell: (l) => (Math.abs(l.variance) >= 0.005 ? moneyIn(l.variance, invoice) : ""),
     numeric: true,
     sort: (l) => l.variance,
   },
-  {
-    header: "Expense account",
-    priority: 1,
-    cell: (l) => l.nominal || "—",
-    sort: (l) => l.nominal,
-  },
+  column(
+    "Expense account",
+    (l) => l.nominal,
+    (nominal) => nominal || "—",
+    { priority: 1 },
+  ),
 ];
+
+/** How the question and the button say a line: a receipt, goods billed ahead of coming, or a charge. */
+const lineNames = ({ grnNo, notReceivedQty, poNo, lineNo, description }: PurchaseInvoiceLine) => {
+  if (grnNo !== null) return [`GRN ${grnNo}`, `GRN ${grnNo}`];
+  const place = `PO ${poNo} line ${lineNo}`;
+  return notReceivedQty === null
+    ? [`the charge "${description}"`, `charge ${description}`]
+    : [`the goods not received on ${place}`, `${place} not received`];
+};
 
 /** Clears a receipt or charge off an entered invoice ("Clear Receipt From Allocation List?"). */
 function ClearLineAction({
@@ -165,36 +160,19 @@ function ClearLineAction({
   readonly line: PurchaseInvoiceLine;
 }) {
   const navigate = useNavigate();
-  const clear = useAtomSet(removePurchaseInvoiceLineAtom, { mode: "promiseExit" });
+  const save = useSave(removePurchaseInvoiceLineAtom, [purchasingKey]);
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // How the button and the question say it: a receipt, goods billed ahead of coming, or a charge.
-  const [name, label] =
-    line.grnNo !== null
-      ? [`GRN ${line.grnNo}`, `GRN ${line.grnNo}`]
-      : line.notReceivedQty !== null
-        ? [
-            `the goods not received on PO ${line.poNo} line ${line.lineNo}`,
-            `PO ${line.poNo} line ${line.lineNo} not received`,
-          ]
-        : [`the charge "${line.description}"`, `charge ${line.description}`];
-  const run = async () => {
-    setBusy(true);
-    setError(null);
-    const exit = await clear({ payload: { id: line.id }, reactivityKeys: [purchasingKey] });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      setOpen(false);
-      if (exit.value === null) {
-        toast.success(`Invoice ${invoice.invoiceNo} removed: it had nothing else on it`);
-        navigate({ to: "/supplier-invoices" });
-      } else {
-        toast.success(`Cleared ${name} from invoice ${invoice.invoiceNo}`);
-      }
-      return;
+  const [name, label] = lineNames(line);
+  const clear = async () => {
+    const cleared = await save.run({ id: line.id });
+    if (!cleared) return;
+    setOpen(false);
+    if (cleared.value === null) {
+      toast.success(`Invoice ${invoice.invoiceNo} removed: it had nothing else on it`);
+      navigate({ to: "/supplier-invoices" });
+    } else {
+      toast.success(`Cleared ${name} from invoice ${invoice.invoiceNo}`);
     }
-    setError(describeExit(exit));
   };
   return (
     <>
@@ -213,14 +191,14 @@ function ClearLineAction({
             Takes {name} off invoice {invoice.invoiceNo}.{" "}
             {line.grnNo === null ? "" : "The receipt goes back on the list waiting for an invoice."}
           </DialogHead>
-          <Refusal message={error} />
+          <Refusal message={save.error} />
           <DialogButtons
             onCancel={() => setOpen(false)}
             cancel="Keep it"
             save="Clear"
             destructive
-            busy={busy}
-            onSave={run}
+            busy={save.busy}
+            onSave={clear}
           />
         </DialogContent>
       </Dialog>
@@ -230,26 +208,13 @@ function ClearLineAction({
 
 /** Records that accounting has keyed the invoice, with its reference. */
 function MarkPostedAction({ invoice }: { readonly invoice: PurchaseInvoice }) {
-  const id = useId();
-  const mark = useAtomSet(markPurchaseInvoicesPostedAtom, { mode: "promiseExit" });
+  const save = useSave(markPurchaseInvoicesPostedAtom, [purchasingKey]);
   const [open, setOpen] = useState(false);
   const [postingRef, setPostingRef] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const run = async () => {
-    setBusy(true);
-    setError(null);
-    const exit = await mark({
-      payload: { ids: [invoice.id], postingRef: postingRef.trim() },
-      reactivityKeys: [purchasingKey],
-    });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Invoice ${invoice.invoiceNo} marked posted`);
-      setOpen(false);
-      return;
-    }
-    setError(describeExit(exit));
+  const mark = async () => {
+    if (!(await save.run({ ids: [invoice.id], postingRef: postingRef.trim() }))) return;
+    toast.success(`Invoice ${invoice.invoiceNo} marked posted`);
+    setOpen(false);
   };
   return (
     <>
@@ -264,20 +229,19 @@ function MarkPostedAction({ invoice }: { readonly invoice: PurchaseInvoice }) {
             if its posting is undone.
           </DialogHead>
           <InputField
-            id={id}
             label="Accounting reference"
             autoComplete="off"
             placeholder="Optional"
             value={postingRef}
             onValue={setPostingRef}
           />
-          <Refusal message={error} />
+          <Refusal message={save.error} />
           <DialogButtons
             onCancel={() => setOpen(false)}
             cancel="Not yet"
             save="Mark posted"
-            busy={busy}
-            onSave={run}
+            busy={save.busy}
+            onSave={mark}
           />
         </DialogContent>
       </Dialog>
@@ -317,11 +281,7 @@ function NoAccountNote({ invoice }: { readonly invoice: PurchaseInvoice }) {
 }
 
 function SupplierInvoicePage() {
-  const access = useAccess();
-  const canClear = access.canCall("removePurchaseInvoiceLine");
-  const canEdit = access.canCall("updatePurchaseInvoice");
-  const canPost = access.canCall("markPurchaseInvoicesPosted");
-  const canCredit = access.canCall("recordSupplierCredit");
+  const { canCall } = useAccess();
   const { id } = Route.useParams();
   const number = recordNo(id);
   if (!Number.isInteger(number) || number <= 0) {
@@ -339,21 +299,27 @@ function SupplierInvoicePage() {
       {(invoice) => {
         const entered = invoice.status === "entered";
         const isCredit = invoice.type === "credit_note";
-        const columns = lineColumns(invoice, isCredit);
+        const inInvoice = (amount: number) => formatMoneyIn(amount, invoice);
         return (
           <Page
             title={`Supplier ${isCredit ? "credit note" : "invoice"} ${invoice.invoiceNo}`}
             description={
               entered
                 ? `${isCredit ? "Counts below zero in every total." : "Matched to the receipts below."} Mark it posted once accounting has keyed it.`
-                : `Posted ${dateTime(invoice.postedAt)}${invoice.postedByName ? ` by ${invoice.postedByName}` : ""}${invoice.postingRef ? `, reference ${invoice.postingRef}` : ""}. It changes only if the posting is undone.`
+                : `Posted ${byWhom(invoice.postedAt, invoice.postedByName)}${invoice.postingRef ? `, reference ${invoice.postingRef}` : ""}. It changes only if the posting is undone.`
             }
             actions={
               <>
-                {canCredit && !isCredit && <RecordSupplierCreditAction invoice={invoice} />}
-                {entered && canEdit && <EditSupplierInvoiceAction invoice={invoice} />}
-                {entered && canPost && <MarkPostedAction invoice={invoice} />}
-                {!entered && access.canCall("undoPurchaseInvoicesPosted") && (
+                {canCall("recordSupplierCredit") && !isCredit && (
+                  <RecordSupplierCreditAction invoice={invoice} />
+                )}
+                {entered && canCall("updatePurchaseInvoice") && (
+                  <EditSupplierInvoiceAction invoice={invoice} />
+                )}
+                {entered && canCall("markPurchaseInvoicesPosted") && (
+                  <MarkPostedAction invoice={invoice} />
+                )}
+                {!entered && canCall("undoPurchaseInvoicesPosted") && (
                   <UndoPostedAction invoice={invoice} />
                 )}
               </>
@@ -376,78 +342,58 @@ function SupplierInvoicePage() {
                           items={[
                             ["Supplier", <SupplierLink code={invoice.supplierCode} />],
                             ["Supplier name", invoice.supplierName],
-                            ...(invoice.creditedInvoiceId === null
-                              ? []
-                              : ([
-                                  [
-                                    "Corrects invoice",
-                                    <Link
-                                      to="/supplier-invoices/$id"
-                                      params={{ id: String(invoice.creditedInvoiceId) }}
-                                      className="underline"
-                                    >
-                                      {invoice.creditedInvoiceNo}
-                                    </Link>,
-                                  ],
-                                ] as const)),
+                            invoice.creditedInvoiceId !== null && [
+                              "Corrects invoice",
+                              <Link
+                                to="/supplier-invoices/$id"
+                                params={{ id: String(invoice.creditedInvoiceId) }}
+                                className="underline"
+                              >
+                                {invoice.creditedInvoiceNo}
+                              </Link>,
+                            ],
                             [
                               isCredit ? "Credit note date" : "Invoice date",
                               date(invoice.invoiceDate),
                             ],
-                            ...(invoice.accountingDate === invoice.invoiceDate
-                              ? []
-                              : ([
-                                  [
-                                    "Counted on",
-                                    `${date(invoice.accountingDate)}: it came in after its own month was closed`,
-                                  ],
-                                ] as const)),
+                            invoice.accountingDate !== invoice.invoiceDate && [
+                              "Counted on",
+                              `${date(invoice.accountingDate)}: it came in after its own month was closed`,
+                            ],
                             ["Due date", date(invoice.dueDate)],
                             ["Internal ref", text(invoice.internalRef)],
                             ["Status", <StatusBadge status={invoice.status} />],
-                            ["Before tax", formatMoneyIn(invoice.total, invoice)],
-                            ...(invoice.taxes.length === 0
-                              ? ([["Tax", "None recorded"]] as const)
-                              : invoice.taxes.map(
-                                  (t) =>
-                                    [
-                                      `Tax, ${t.taxCodeName || t.taxCode}`,
-                                      formatMoneyIn(t.value, invoice),
-                                    ] as const,
-                                )),
-                            ["Total", formatMoneyIn(invoice.payable, invoice)],
-                            ["Charges", formatMoneyIn(invoice.charges, invoice)],
-                            ["Variance from PO prices", formatMoneyIn(invoice.variance, invoice)],
-                            [
-                              "Entered",
-                              `${dateTime(invoice.createdAt)}${invoice.createdByName ? ` by ${invoice.createdByName}` : ""}`,
-                            ],
+                            ["Before tax", inInvoice(invoice.total)],
+                            invoice.taxes.length === 0 && ["Tax", "None recorded"],
+                            ...invoice.taxes.map(
+                              (t) =>
+                                [`Tax, ${t.taxCodeName || t.taxCode}`, inInvoice(t.value)] as const,
+                            ),
+                            ["Total", inInvoice(invoice.payable)],
+                            ["Charges", inInvoice(invoice.charges)],
+                            ["Variance from PO prices", inInvoice(invoice.variance)],
+                            ["Entered", byWhom(invoice.createdAt, invoice.createdByName)],
                             ["Notes", text(invoice.notes)],
-                            ...(invoice.unpostedAt === null
-                              ? []
-                              : [
-                                  [
-                                    "Posting undone",
-                                    `${dateTime(invoice.unpostedAt)}${invoice.unpostedByName ? ` by ${invoice.unpostedByName}` : ""}: ${invoice.unpostedReason}`,
-                                  ] as const,
-                                ]),
+                            invoice.unpostedAt !== null && [
+                              "Posting undone",
+                              `${byWhom(invoice.unpostedAt, invoice.unpostedByName)}: ${invoice.unpostedReason}`,
+                            ],
                           ]}
                         />
                       </Section>
                       <Section title="Lines">
                         <DataTable
                           rows={invoice.lines}
-                          columns={
-                            entered && canClear
-                              ? [
-                                  ...columns,
-                                  {
-                                    header: <span className="sr-only">Actions</span>,
-                                    cell: (l) => <ClearLineAction invoice={invoice} line={l} />,
-                                  },
-                                ]
-                              : columns
-                          }
+                          columns={[
+                            ...lineColumns(invoice),
+                            ...columnIf<PurchaseInvoiceLine>(
+                              entered && canCall("removePurchaseInvoiceLine"),
+                              {
+                                header: <span className="sr-only">Actions</span>,
+                                cell: (l) => <ClearLineAction invoice={invoice} line={l} />,
+                              },
+                            ),
+                          ]}
                           rowKey={(l) => l.id}
                           empty="No lines."
                         />

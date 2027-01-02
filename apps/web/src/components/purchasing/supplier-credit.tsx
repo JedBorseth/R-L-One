@@ -1,33 +1,23 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { IsoDate, PurchaseFollowUp, PurchaseInvoice, SupplierReturn } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { PlusIcon, ReceiptTextIcon, Trash2Icon, Undo2Icon } from "lucide-react";
+import { PlusIcon, ReceiptTextIcon, Undo2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
-import { ClosedDateNote, NoPeriodNote } from "@/components/finance/closed-date";
-import { PriceInput } from "@/components/price-input";
 import {
-  type ChargeFor,
-  ChargeForFields,
-  chargeForToSave,
-  forNothing,
+  CostFields,
+  type CostLine,
+  costForToSave,
+  DocumentDate,
   forPo,
-  OldTaxCodeNote,
+  isFilledIn,
+  newCost,
   round2,
-  rowKey,
-  TAX_NOT_CHOSEN,
-  TaxFields,
-  type TaxRow,
-  taxesToSave,
-  taxRowsFor,
-  taxTotal,
+  SupplierTaxFields,
   typedNumber,
-  useTaxCodes,
+  useSupplierTax,
 } from "@/components/purchasing/supplier-invoice-parts";
 import { SupplierPicker } from "@/components/purchasing/supplier-picker";
 import { Refusal } from "@/components/refusal";
@@ -36,30 +26,19 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
-import { describeExit } from "@/lib/errors";
 import { formatMoneyIn, formatNumber, label, todayIso } from "@/lib/format";
-import { cadTwin } from "@/lib/price-twin";
+import { given } from "@/lib/given";
 import { purchaseLineText, purchaseUnit } from "@/lib/units";
+import { useLoaded } from "@/lib/use-loaded";
+import { useSave } from "@/lib/use-save";
 import { purchaseFollowUpsAtom, purchasingKey } from "@/rpc/purchasing";
 import { recordSupplierCreditAtom } from "@/rpc/supplier-invoices";
 import { suppliersAtom } from "@/rpc/suppliers";
 import { ReturnCreditDialog } from "./return-credit-dialog";
 
-interface CreditLine extends ChargeFor {
-  readonly key: number;
-  readonly description: string;
-  readonly value: string;
-  readonly nominal: string;
+interface CreditLine extends CostLine {
   readonly followUpId?: number;
 }
-
-export const newLine = (): CreditLine => ({
-  key: rowKey(),
-  description: "",
-  value: "",
-  nominal: "",
-  ...forNothing,
-});
 
 /** The invoice a credit note corrects. */
 type CreditedInvoice = Pick<PurchaseInvoice, "id" | "invoiceNo" | "supplierCode" | "currencyCode">;
@@ -173,44 +152,31 @@ function CreditForm({
 }) {
   const id = useId();
   const navigate = useNavigate();
-  const record = useAtomSet(recordSupplierCreditAtom, { mode: "promiseExit" });
-  const taxCodes = useTaxCodes();
+  const save = useSave(recordSupplierCreditAtom, [purchasingKey]);
   const [supplierCode, setSupplierCode] = useState(startWith);
-  const supplier = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []).find(
-    (s) => s.code === supplierCode,
-  );
-  const awaiting = AsyncResult.getOrElse(
-    useAtomValue(purchaseFollowUpsAtom({ openOnly: true })),
-    () => [],
-  ).filter((f) => f.supplierCode === supplierCode && f.action === "ask_for_credit");
-  const [first] = useState(() => start ?? newLine());
+  const supplier = useLoaded(suppliersAtom)?.find((s) => s.code === supplierCode);
+  const followUps = useLoaded(purchaseFollowUpsAtom({ openOnly: true })) ?? [];
+  const [first] = useState<CreditLine>(() => start ?? newCost());
   const [creditNo, setCreditNo] = useState("");
   const [creditDate, setCreditDate] = useState(todayIso());
   const [internalRef, setInternalRef] = useState("");
   const [lines, setLines] = useState<ReadonlyArray<CreditLine>>(() => [first]);
-  /** Null until changed: the supplier's own tax code until then. */
-  const { buying } = useCadRates();
-  const [typedTaxes, setTypedTaxes] = useState<ReadonlyArray<TaxRow> | null>(null);
-  const starting = taxRowsFor(supplier?.taxCode, taxCodes);
-  const taxes = typedTaxes ?? starting.rows;
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const tax = useSupplierTax(supplier?.taxCode);
 
-  const used = lines.filter((l) => l.description.trim() || l.value.trim());
+  const used = lines.filter(isFilledIn);
   useDirtyDialog(
     creditNo.trim() !== "" || internalRef.trim() !== "" || used.some((l) => l !== first),
   );
   const net = round2(lines.reduce((sum, l) => sum + (typedNumber(l.value) || 0), 0));
-  const tax = taxTotal(taxes, net, taxCodes);
-  const currency = buying(invoice ?? supplier);
+  const currency = useCadRates().buying(invoice ?? supplier);
   const setLine = (key: number, patch: Partial<CreditLine>) =>
     setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   /** The follow-up's line, in place of the empty one the form starts with. */
   const addFollowUp = (f: PurchaseFollowUp) =>
     setLines((prev) => [
-      ...prev.filter((l) => l.description.trim() || l.value.trim()),
+      ...prev.filter(isFilledIn),
       {
-        ...newLine(),
+        ...newCost(),
         ...forPo(f.poNo),
         description: followUpText(f),
         followUpId: f.id,
@@ -219,90 +185,78 @@ function CreditForm({
       },
     ]);
 
-  const save = async () => {
-    if (!supplierCode) return setError("Choose the supplier.");
-    if (!creditNo.trim()) return setError("Enter the supplier's credit note number.");
-    if (!creditDate) return setError("Enter the credit note's date.");
-    if (used.length === 0) return setError("Say what the supplier credited, and how much.");
+  const submit = async () => {
+    if (!supplierCode) return save.refuse("Choose the supplier.");
+    if (!creditNo.trim()) return save.refuse("Enter the supplier's credit note number.");
+    if (!creditDate) return save.refuse("Enter the credit note's date.");
+    if (used.length === 0) return save.refuse("Say what the supplier credited, and how much.");
     const toSave = [];
     for (const l of used) {
       const value = typedNumber(l.value);
       if (!l.description.trim() || value === null || !(value > 0)) {
-        return setError("Give each line a description and an amount above 0.");
+        return save.refuse("Give each line a description and an amount above 0.");
       }
-      const place = chargeForToSave(l);
-      if (typeof place === "string") return setError(place);
+      const isFor = costForToSave(l);
+      if (typeof isFor === "string") return save.refuse(isFor);
       toSave.push({
         description: l.description.trim(),
         value: round2(value),
-        ...(l.nominal.trim() ? { nominal: l.nominal.trim() } : {}),
-        ...place,
-        ...(l.followUpId === undefined ? {} : { followUpId: l.followUpId }),
+        ...given({ nominal: l.nominal.trim() || undefined, followUpId: l.followUpId }),
+        ...isFor,
       });
     }
-    if (typedTaxes === null && starting.old !== null) return setError(TAX_NOT_CHOSEN);
-    const taxesSaved = taxesToSave(taxes, net, taxCodes);
-    if (typeof taxesSaved === "string") return setError(taxesSaved);
-    setBusy(true);
-    setError(null);
-    const exit = await record({
-      payload: {
-        supplierCode,
-        creditNo: creditNo.trim(),
-        creditDate: creditDate as IsoDate,
-        ...(internalRef.trim() ? { internalRef: internalRef.trim() } : {}),
-        ...(invoice ? { creditedInvoiceId: invoice.id } : {}),
-        lines: toSave,
-        taxes: taxesSaved,
-      },
-      reactivityKeys: [purchasingKey],
+    const taxes = tax.toSave(net);
+    if (typeof taxes === "string") return save.refuse(taxes);
+    const saved = await save.run({
+      supplierCode,
+      creditNo: creditNo.trim(),
+      creditDate: creditDate as IsoDate,
+      ...given({
+        internalRef: internalRef.trim() || undefined,
+        creditedInvoiceId: invoice?.id,
+      }),
+      lines: toSave,
+      taxes,
     });
-    setBusy(false);
-    if (Exit.isFailure(exit)) return setError(describeExit(exit));
-    toast.success(`Credit note ${exit.value.invoiceNo} recorded`);
+    if (!saved) return;
+    toast.success(`Credit note ${saved.value.invoiceNo} recorded`);
     onDone();
-    navigate({ to: "/supplier-invoices/$id", params: { id: String(exit.value.id) } });
+    navigate({ to: "/supplier-invoices/$id", params: { id: String(saved.value.id) } });
   };
 
-  const waiting = awaiting.filter((f) => !lines.some((l) => l.followUpId === f.id));
+  const waiting = followUps.filter(
+    (f) =>
+      f.supplierCode === supplierCode &&
+      f.action === "ask_for_credit" &&
+      !lines.some((l) => l.followUpId === f.id),
+  );
   return (
-    <form noValidate className="grid min-w-0 gap-5" onSubmit={submits(save)}>
+    <form noValidate className="grid min-w-0 gap-5" onSubmit={submits(submit)}>
       <div className="grid gap-4 sm:grid-cols-4">
-        <FieldBox id={`${id}-supplier`} label="Supplier">
+        <FieldBox id={id} label="Supplier">
           {invoice ? (
-            <Input id={`${id}-supplier`} readOnly value={invoice.supplierCode} />
+            <Input id={id} readOnly value={invoice.supplierCode} />
           ) : (
             <SupplierPicker
-              id={`${id}-supplier`}
+              id={id}
               value={supplierCode}
               onChange={(code) => {
                 setSupplierCode(code);
-                setTypedTaxes(null);
+                tax.set(null);
                 setLines((prev) => prev.filter((l) => l.followUpId === undefined));
               }}
             />
           )}
         </FieldBox>
         <InputField
-          id={`${id}-no`}
           label="Credit note no."
           autoComplete="off"
           maxLength={40}
           value={creditNo}
           onValue={setCreditNo}
         />
-        <FieldBox id={`${id}-date`} label="Credit note date">
-          <Input
-            id={`${id}-date`}
-            type="date"
-            value={creditDate}
-            onChange={(e) => setCreditDate(e.target.value)}
-          />
-          <ClosedDateNote date={creditDate} supplier />
-          <NoPeriodNote dates={[creditDate]} />
-        </FieldBox>
+        <DocumentDate label="Credit note date" value={creditDate} onValue={setCreditDate} />
         <InputField
-          id={`${id}-ref`}
           label="Internal ref"
           autoComplete="off"
           value={internalRef}
@@ -340,52 +294,21 @@ function CreditForm({
       <div className="grid gap-2">
         <p className="text-sm font-medium">What is credited</p>
         {lines.map((l, i) => (
-          <div key={l.key} className="flex flex-wrap items-center gap-2">
-            <Input
-              aria-label={`Credit description, ${i + 1}`}
-              className="min-w-48 flex-1"
-              maxLength={200}
-              value={l.description}
-              onChange={(e) => setLine(l.key, { description: e.target.value })}
-            />
-            <PriceInput
-              twin={cadTwin(currency)}
-              decimals={2}
-              aria-label={`Credit value, ${i + 1}`}
-              className="w-28 text-right"
-              inputMode="decimal"
-              value={l.value}
-              onChange={(e) => setLine(l.key, { value: e.target.value })}
-            />
-            <Input
-              aria-label={`Expense account, credit ${i + 1}`}
-              className="w-36"
-              autoComplete="off"
-              maxLength={40}
-              placeholder="Expense account"
-              value={l.nominal}
-              onChange={(e) => setLine(l.key, { nominal: e.target.value })}
-            />
-            <ChargeForFields
-              name={`credit ${i + 1}`}
-              value={l}
-              onChange={(value) => setLine(l.key, value)}
-            />
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={`Remove credit ${i + 1}`}
-              onClick={() => setLines((prev) => prev.filter((other) => other.key !== l.key))}
-            >
-              <Trash2Icon />
-            </Button>
-          </div>
+          <CostFields
+            key={l.key}
+            kind="credit"
+            no={i + 1}
+            line={l}
+            currency={currency}
+            onChange={(patch) => setLine(l.key, patch)}
+            onRemove={() => setLines((prev) => prev.filter((other) => other.key !== l.key))}
+          />
         ))}
         <div>
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setLines((prev) => [...prev, newLine()])}
+            onClick={() => setLines((prev) => [...prev, newCost()])}
           >
             <PlusIcon />
             Add line
@@ -395,20 +318,22 @@ function CreditForm({
 
       <div className="grid gap-2">
         <p className="text-sm font-medium">Tax credited</p>
-        {supplierCode && starting.old !== null && (
-          <OldTaxCodeNote supplierCode={supplierCode} code={starting.old} />
-        )}
-        <TaxFields rows={taxes} onChange={setTypedTaxes} base={net} currency={currency} />
+        <SupplierTaxFields tax={tax} supplierCode={supplierCode} base={net} currency={currency} />
       </div>
 
       <p className="text-sm" data-testid="credit-total">
         <span className="text-muted-foreground">Credit note total </span>
         <span className="font-medium tabular-nums">
-          {formatMoneyIn(round2(net + tax), currency)}
+          {formatMoneyIn(round2(net + tax.total(net)), currency)}
         </span>
       </p>
-      <Refusal message={error} />
-      <DialogButtons onCancel={onDone} locked={busy} save="Record credit note" busy={busy} />
+      <Refusal message={save.error} />
+      <DialogButtons
+        onCancel={onDone}
+        locked={save.busy}
+        save="Record credit note"
+        busy={save.busy}
+      />
     </form>
   );
 }

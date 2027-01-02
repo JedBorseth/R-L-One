@@ -167,6 +167,7 @@ const nameOf = (l: StockBoardLine) => `${l.grade} ${sizeText(l)}`;
 
 /** A column of the sizes in the CSV and print, and its cell on screen. */
 interface BoardColumn extends ReportColumn<StockBoardLine> {
+  readonly value: (line: StockBoardLine) => string | number | null | undefined;
   /** Left out, the figure, or a dash for none. */
   readonly show?: (line: StockBoardLine, showMoney: boolean) => ReactNode;
   readonly look?: string | ((line: StockBoardLine) => string | false | null);

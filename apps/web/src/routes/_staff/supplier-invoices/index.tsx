@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CalculatorIcon, FilePlus2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
+import { columnIf } from "@/components/data-table/column-if";
 import { DialogHead } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import {
@@ -21,12 +22,14 @@ import { moneyIn } from "@/components/money-in";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
-import { PeriodFilter } from "@/components/period-filter";
 import { SupplierCell } from "@/components/purchasing/cells";
+import { DateRangeFilter } from "@/components/purchasing/date-range-filter";
 import { RecordSupplierCreditAction } from "@/components/purchasing/supplier-credit";
 import { SupplierInvoiceBatchBar } from "@/components/purchasing/supplier-invoice-batch";
+import { moneyColumn } from "@/components/purchasing/supplier-invoice-parts";
 import { SupplierPicker } from "@/components/purchasing/supplier-picker";
 import { QueryView } from "@/components/query-view";
+import { column, figures } from "@/components/setup/setup-parts";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -56,6 +59,9 @@ export const Route = createFileRoute("/_staff/supplier-invoices/")({
   validateSearch: invoicesSearch,
   component: SupplierInvoicesPage,
 });
+
+/** An invoice's money is in its own currency. */
+const own = (i: PurchaseInvoiceSummary) => i;
 
 const columns: ReadonlyArray<Column<PurchaseInvoiceSummary>> = [
   {
@@ -94,7 +100,7 @@ const columns: ReadonlyArray<Column<PurchaseInvoiceSummary>> = [
       ),
     sort: (i) => i.invoiceDate,
   },
-  { header: "Due", cell: (i) => date(i.dueDate), sort: (i) => i.dueDate },
+  column("Due", (i) => i.dueDate, date),
   {
     header: "Internal ref",
     priority: "phone",
@@ -114,33 +120,10 @@ const columns: ReadonlyArray<Column<PurchaseInvoiceSummary>> = [
       </OneLine>
     ),
   },
-  {
-    header: "Lines",
-    priority: 3,
-    cell: (i) => i.lineCount,
-    numeric: true,
-    sort: (i) => i.lineCount,
-  },
-  {
-    header: "Before tax",
-    priority: 2,
-    cell: (i) => moneyIn(i.total, i),
-    numeric: true,
-    sort: (i) => i.total,
-  },
-  {
-    header: "Tax",
-    priority: 2,
-    cell: (i) => moneyIn(i.tax, i),
-    numeric: true,
-    sort: (i) => i.tax,
-  },
-  {
-    header: "Total",
-    cell: (i) => moneyIn(i.payable, i),
-    numeric: true,
-    sort: (i) => i.payable,
-  },
+  figures("Lines", (i) => i.lineCount, String, { priority: 3 }),
+  moneyColumn("Before tax", (i) => i.total, own, { priority: 2 }),
+  moneyColumn("Tax", (i) => i.tax, own, { priority: 2 }),
+  moneyColumn("Total", (i) => i.payable, own),
   {
     header: "Variance",
     cell: (i) => (Math.abs(i.variance) >= 0.005 ? moneyIn(i.variance, i) : ""),
@@ -162,8 +145,8 @@ const columns: ReadonlyArray<Column<PurchaseInvoiceSummary>> = [
 ];
 
 /**
- * Supplier invoices matched to goods received (OrderlineBOX Allocate PO Invoice, `PCKt017`).
- * Accounting marks them posted once keyed; nothing is sent to accounting from here.
+ * Supplier invoices matched to goods received (OrderlineBOX `PCKt017`). Accounting marks them
+ * posted once keyed; nothing is sent to accounting from here.
  */
 function SupplierInvoicesPage() {
   const search = Route.useSearch();
@@ -172,9 +155,7 @@ function SupplierInvoicesPage() {
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
   const supplierId = useId();
   const { canCall } = useAccess();
-  const canAllocate = canCall("allocatePurchaseInvoice");
   const canPost = canCall("markPurchaseInvoicesPosted");
-  const canCredit = canCall("recordSupplierCredit");
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
   const toggle = (ids: ReadonlyArray<number>, on: boolean) =>
     setSelected((prev) => {
@@ -206,8 +187,10 @@ function SupplierInvoicesPage() {
         <>
           <ControlTotalsButton filter={filter} />
           <ExportSupplierInvoicesButton filter={filter} />
-          {canCredit && <RecordSupplierCreditAction supplierCode={search.supplier} />}
-          {canAllocate && (
+          {canCall("recordSupplierCredit") && (
+            <RecordSupplierCreditAction supplierCode={search.supplier} />
+          )}
+          {canCall("allocatePurchaseInvoice") && (
             <Button asChild>
               <Link
                 to="/supplier-invoices/new"
@@ -256,18 +239,7 @@ function SupplierInvoicesPage() {
               ]}
               onChange={(status) => setSearch({ status })}
             />
-            <DateFilter
-              label="Dated from"
-              value={search.from}
-              onChange={(from) => setSearch({ from })}
-            />
-            <DateFilter label="Dated to" value={search.to} onChange={(to) => setSearch({ to })} />
-            <PeriodFilter
-              from={search.from}
-              to={search.to}
-              onChange={setSearch}
-              onClear={() => setSearch({ from: undefined, to: undefined })}
-            />
+            <DateRangeFilter label="Dated" from={search.from} to={search.to} onChange={setSearch} />
             <DateFilter label="Due by" value={search.due} onChange={(due) => setSearch({ due })} />
             <CheckboxFilter
               label="Changed since export"
@@ -286,41 +258,37 @@ function SupplierInvoicesPage() {
                 <>
                   <DataTable
                     rows={rows}
-                    columns={
-                      canPost
-                        ? [
-                            {
-                              header: (
-                                <Checkbox
-                                  aria-label="Select all supplier invoices not posted"
-                                  disabled={entered.length === 0}
-                                  checked={
-                                    ticked.length > 0 &&
-                                    (ticked.length === entered.length ? true : "indeterminate")
-                                  }
-                                  onCheckedChange={(on) =>
-                                    toggle(
-                                      entered.map((i) => i.id),
-                                      on === true,
-                                    )
-                                  }
-                                />
-                              ),
-                              cell: (i) =>
-                                i.status === "entered" ? (
-                                  <Checkbox
-                                    aria-label={`Select supplier invoice ${i.invoiceNo}`}
-                                    checked={selected.has(i.id)}
-                                    onCheckedChange={(on) => toggle([i.id], on === true)}
-                                  />
-                                ) : null,
-                              className: "w-9 pr-0",
-                              keep: true,
-                            },
-                            ...columns,
-                          ]
-                        : columns
-                    }
+                    columns={[
+                      ...columnIf<PurchaseInvoiceSummary>(canPost, {
+                        header: (
+                          <Checkbox
+                            aria-label="Select all supplier invoices not posted"
+                            disabled={entered.length === 0}
+                            checked={
+                              ticked.length > 0 &&
+                              (ticked.length === entered.length || "indeterminate")
+                            }
+                            onCheckedChange={(on) =>
+                              toggle(
+                                entered.map((i) => i.id),
+                                on === true,
+                              )
+                            }
+                          />
+                        ),
+                        cell: (i) =>
+                          i.status === "entered" ? (
+                            <Checkbox
+                              aria-label={`Select supplier invoice ${i.invoiceNo}`}
+                              checked={selected.has(i.id)}
+                              onCheckedChange={(on) => toggle([i.id], on === true)}
+                            />
+                          ) : null,
+                        className: "w-9 pr-0",
+                        keep: true,
+                      }),
+                      ...columns,
+                    ]}
                     rowKey={(i) => i.id}
                     linkRows
                     empty="No supplier invoices match."

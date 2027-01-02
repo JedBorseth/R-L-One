@@ -1,4 +1,3 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   COLLECTION_STATUS_LABELS,
   CollectionStatus,
@@ -8,8 +7,6 @@ import {
 } from "@rl-one/domain";
 import { purchaseOrderTypes } from "@rl-one/domain/literals";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { DownloadIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -17,18 +14,18 @@ import { customerColumn } from "@/components/account-column";
 import { SupplierFilter } from "@/components/account-filter";
 import { Choice } from "@/components/choice";
 import { type Column, DataTable } from "@/components/data-table";
-import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
-import { OrderLink, PurchaseOrderLink } from "@/components/links";
+import { FilterBar, SelectFilter } from "@/components/filters";
 import { fillColumn, OneLine, oneLineRoom } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
-import { PeriodFilter } from "@/components/period-filter";
 import { SupplierCell } from "@/components/purchasing/cells";
+import { DateRangeFilter } from "@/components/purchasing/date-range-filter";
+import { poLineColumn, salesOrderColumn } from "@/components/purchasing/po-line-columns";
 import { QueryView } from "@/components/query-view";
+import { column, figures } from "@/components/setup/setup-parts";
 import { StatusBadge } from "@/components/status-badge";
 import { SheetPartLink } from "@/components/stock/sheet-part-link";
+import { TickBox } from "@/components/tick-box";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -39,13 +36,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
-import { downloadCsv, toCsv } from "@/lib/csv";
-import { describeExit } from "@/lib/errors";
+import { type CsvColumn, csvOf, downloadCsv } from "@/lib/csv";
 import { date, formatNumber, qty } from "@/lib/format";
+import { given } from "@/lib/given";
 import { wholeListAtom } from "@/lib/paged-list";
 import { postCodeRowProps } from "@/lib/post-code-colours";
 import { day, literal, searchParams, string } from "@/lib/search-params";
+import { useToldSave } from "@/lib/toast-refusal";
 import { purchaseLineText, purchaseUnit } from "@/lib/units";
+import { useLoaded } from "@/lib/use-loaded";
 import {
   collectionKeys,
   collectionTripListAtom,
@@ -56,13 +55,13 @@ import { purchasingKey } from "@/rpc/purchasing";
 import { tripListAtom, tripsKey } from "@/rpc/trips";
 
 /**
- * The collection schedule (OrderlineBOX `PCKe019`, "Purchase Delivery Schedule"): purchase
- * order lines still to come in a due-date range, with the sales order line each is bought for,
- * its customer, due date and PO, and the pallets and area still to come. Each line has a
- * collection status (On order / Ready / Collected / Late) the schedule filters on and records
+ * The collection schedule (OrderlineBOX `PCKe019`, "Purchase Delivery Schedule"): purchase order
+ * lines still to come in a due-date range, what each is bought for, its collection status
  * (`UpdateStatus`), and the collection trip it is planned on (PCKm031), or the delivery trip
- * collecting it at a collection stop among its drops (docs/transport.md, "Collection stops").
+ * collecting it at a stop among its drops (docs/transport.md, "Collection stops").
  */
+
+type Line = PurchaseOrderBookLine;
 
 const scheduleSearch = searchParams({
   from: day,
@@ -82,51 +81,30 @@ export const Route = createFileRoute("/_staff/collection-schedule")({
   component: CollectionSchedulePage,
 });
 
-const area = (ft2: number | null) => (ft2 === null ? "—" : `${formatNumber(Math.round(ft2))} ft²`);
+const area = (ft2: number) => `${formatNumber(Math.round(ft2))} ft²`;
 
 /** Why a line's pallets are a dash: the figures they are worked out from are not on file. */
 const NO_PALLETS =
   "No pallet quantity on the item, and no sheets per stack on the board's flute, to work it out from";
 
-const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
-  { header: "Due", sort: (l) => l.dueOn, cell: (l) => date(l.dueOn) },
-  {
-    header: "PO line",
-    sort: (l) => l.poNo + l.lineNo / 1000,
-    cell: (l) => (
-      <PurchaseOrderLink poNo={l.poNo}>
-        {l.poNo}/{l.lineNo}
-      </PurchaseOrderLink>
-    ),
-  },
+const baseColumns: ReadonlyArray<Column<Line>> = [
+  column("Due", (l) => l.dueOn, date),
+  { ...poLineColumn, header: "PO line", sort: (l) => l.poNo + l.lineNo / 1000 },
   {
     header: "Supplier",
     sort: (l) => l.supplierName,
     cell: (l) => <SupplierCell code={l.supplierCode} name={l.supplierName} />,
   },
-  { header: "Zone", priority: 3, sort: (l) => l.zoneCode, cell: (l) => l.zoneCode ?? "—" },
+  column(
+    "Zone",
+    (l) => l.zoneCode,
+    (zone) => zone ?? "—",
+    { priority: 3 },
+  ),
   // The sales order the line is bought for: its customer, number, due date and PO.
   { ...customerColumn, priority: 0 },
-  {
-    header: "Sales order",
-    priority: 1,
-    sort: (l) => l.linkedOrderNo,
-    cell: (l) =>
-      l.linkedOrderNo === null ? (
-        "—"
-      ) : (
-        <OrderLink orderNo={l.linkedOrderNo}>
-          {l.linkedOrderNo}
-          {l.linkedOrderLineNo === null ? "" : `/${l.linkedOrderLineNo}`}
-        </OrderLink>
-      ),
-  },
-  {
-    header: "Order due",
-    priority: 3,
-    sort: (l) => l.linkedDueOn,
-    cell: (l) => date(l.linkedDueOn),
-  },
+  { ...salesOrderColumn, priority: 1 },
+  column("Order due", (l) => l.linkedDueOn, date, { priority: 3 }),
   {
     header: "Customer PO",
     priority: 2,
@@ -157,13 +135,7 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
     cell: (l) => `${qty(l.outstandingQty)} ${purchaseUnit(l)}`,
     numeric: true,
   },
-  {
-    header: "Area",
-    priority: 2,
-    sort: (l) => l.areaFt2,
-    cell: (l) => area(l.areaFt2),
-    numeric: true,
-  },
+  figures("Area", (l) => l.areaFt2, area, { priority: 2 }),
   {
     header: "Pallets",
     sort: (l) => l.pallets,
@@ -173,7 +145,7 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
 ];
 
 /** The trip a line is on: a collection trip's page, or the day of a delivery trip stopping for it. */
-function TripOfLine({ line: l }: { readonly line: PurchaseOrderBookLine }) {
+function TripOfLine({ line: l }: { readonly line: Line }) {
   if (l.collectionTripNo === null) return "—";
   return l.collectionTripKind === "delivery" ? (
     <Link
@@ -196,10 +168,10 @@ function TripOfLine({ line: l }: { readonly line: PurchaseOrderBookLine }) {
 }
 
 /** A trip collected part of the line and left the rest, to plan on another. */
-const partCollected = (l: PurchaseOrderBookLine) => l.collectionTripCollected && l.toCollectQty > 0;
+const partCollected = (l: Line) => l.collectionTripCollected && l.toCollectQty > 0;
 
 /** There only while a line is part collected (`partCollected`). */
-const partCollectedColumn: Column<PurchaseOrderBookLine> = {
+const partCollectedColumn: Column<Line> = {
   header: "Part collected",
   cell: (l) =>
     partCollected(l) ? (
@@ -211,114 +183,93 @@ const partCollectedColumn: Column<PurchaseOrderBookLine> = {
     ),
 };
 
-const csvOf = (rows: ReadonlyArray<PurchaseOrderBookLine>) =>
-  toCsv(
-    [
-      "Due",
-      "PO",
-      "Line",
-      "Supplier",
-      "Zone",
-      "Sales order",
-      "SO line",
-      "Customer",
-      "Customer name",
-      "SO due",
-      "Status",
-      "Customer PO",
-      "Part",
-      "Description",
-      "To come",
-      "Unit",
-      "Pallets",
-      "Area ft2",
-      "Collection status",
-      "Trip",
-      "Trip date",
-      "Trip kind",
-    ],
-    rows.map((l) => [
-      l.dueOn,
-      l.poNo,
-      l.lineNo,
-      l.supplierCode,
-      l.zoneCode,
-      l.linkedOrderNo,
-      l.linkedOrderLineNo,
-      l.customerCode,
-      l.customerName,
-      l.linkedDueOn,
-      l.status,
-      l.customerPo,
-      l.partNo,
-      l.description,
-      l.outstandingQty,
-      purchaseUnit(l),
-      l.pallets,
-      l.areaFt2,
-      COLLECTION_STATUS_LABELS[l.collectionStatus],
-      l.collectionTripNo === null ? "" : tripLabel(l.collectionTripNo),
-      l.collectionTripDate,
-      l.collectionTripKind === "delivery"
-        ? "Delivery trip"
-        : l.collectionTripKind === "collection"
-          ? "Collection trip"
-          : "",
-    ]),
-  );
+const TRIP_KINDS = { delivery: "Delivery trip", collection: "Collection trip" };
 
-const byTrip = (rows: ReadonlyArray<PurchaseOrderBookLine>) =>
-  [...rows].sort(
-    (a, b) =>
-      (a.collectionTripDate ?? "9999").localeCompare(b.collectionTripDate ?? "9999") ||
-      (a.collectionTripNo ?? Number.MAX_SAFE_INTEGER) -
-        (b.collectionTripNo ?? Number.MAX_SAFE_INTEGER) ||
-      (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999") ||
-      a.poNo - b.poNo ||
-      a.lineNo - b.lineNo,
-  );
+const csvColumns: ReadonlyArray<CsvColumn<Line>> = [
+  { header: "Due", value: (l) => l.dueOn },
+  { header: "PO", value: (l) => l.poNo },
+  { header: "Line", value: (l) => l.lineNo },
+  { header: "Supplier", value: (l) => l.supplierCode },
+  { header: "Zone", value: (l) => l.zoneCode },
+  { header: "Sales order", value: (l) => l.linkedOrderNo },
+  { header: "SO line", value: (l) => l.linkedOrderLineNo },
+  { header: "Customer", value: (l) => l.customerCode },
+  { header: "Customer name", value: (l) => l.customerName },
+  { header: "SO due", value: (l) => l.linkedDueOn },
+  { header: "Status", value: (l) => l.status },
+  { header: "Customer PO", value: (l) => l.customerPo },
+  { header: "Part", value: (l) => l.partNo },
+  { header: "Description", value: (l) => l.description },
+  { header: "To come", value: (l) => l.outstandingQty },
+  { header: "Unit", value: purchaseUnit },
+  { header: "Pallets", value: (l) => l.pallets },
+  { header: "Area ft2", value: (l) => l.areaFt2 },
+  { header: "Collection status", value: (l) => COLLECTION_STATUS_LABELS[l.collectionStatus] },
+  {
+    header: "Trip",
+    value: (l) => (l.collectionTripNo === null ? "" : tripLabel(l.collectionTripNo)),
+  },
+  { header: "Trip date", value: (l) => l.collectionTripDate },
+  { header: "Trip kind", value: (l) => l.collectionTripKind && TRIP_KINDS[l.collectionTripKind] },
+];
 
-const NO_ZONE = "￿";
+type Order = (a: Line, b: Line) => number;
+const NO_DAY = "9999";
+const NO_NAME = "\uffff";
 
-/** By zone (lines with no zone last), then due date: the order trips are planned in. */
-const byZone = (rows: ReadonlyArray<PurchaseOrderBookLine>) =>
-  [...rows].sort(
-    (a, b) =>
-      (a.zoneCode ?? NO_ZONE).localeCompare(b.zoneCode ?? NO_ZONE) ||
-      (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999") ||
-      a.poNo - b.poNo ||
-      a.lineNo - b.lineNo,
-  );
+const byDue: Order = (a, b) =>
+  (a.dueOn ?? NO_DAY).localeCompare(b.dueOn ?? NO_DAY) || a.poNo - b.poNo || a.lineNo - b.lineNo;
 
-/** A zone's heading: its lines, pallets and area. */
-const zoneHeading = (rows: ReadonlyArray<PurchaseOrderBookLine>) => {
+/** What each choice of order goes by before the due date, lines without one last. */
+const orders: Readonly<Record<"customer" | "zone" | "trip", Order>> = {
+  customer: (a, b) => (a.customerName ?? NO_NAME).localeCompare(b.customerName ?? NO_NAME),
+  zone: (a, b) => (a.zoneCode ?? NO_NAME).localeCompare(b.zoneCode ?? NO_NAME),
+  trip: (a, b) =>
+    (a.collectionTripDate ?? NO_DAY).localeCompare(b.collectionTripDate ?? NO_DAY) ||
+    (a.collectionTripNo ?? Number.MAX_SAFE_INTEGER) -
+      (b.collectionTripNo ?? Number.MAX_SAFE_INTEGER),
+};
+
+/** "3 lines · 12 pallets · 4,500 ft²". */
+const totalsOf = (rows: ReadonlyArray<Line>) => {
   const pallets = rows.reduce((n, l) => n + (l.pallets ?? 0), 0);
   const ft2 = rows.reduce((n, l) => n + (l.areaFt2 ?? 0), 0);
-  return (
-    <span>
-      {rows[0]?.zoneCode ? `Zone ${rows[0].zoneCode}` : "No zone"}
-      <span className="text-muted-foreground font-normal">
-        {" "}
-        · {rows.length} {rows.length === 1 ? "line" : "lines"} · {formatNumber(pallets)}{" "}
-        {pallets === 1 ? "pallet" : "pallets"} · {area(ft2)}
-      </span>
-    </span>
-  );
+  return `${rows.length} ${rows.length === 1 ? "line" : "lines"} · ${formatNumber(pallets)} ${pallets === 1 ? "pallet" : "pallets"} · ${area(ft2)}`;
 };
 
 const byZoneGroup = {
-  key: (l: PurchaseOrderBookLine) => l.zoneCode ?? "",
-  label: zoneHeading,
+  key: (l: Line) => l.zoneCode ?? "",
+  label: (rows: ReadonlyArray<Line>) => (
+    <span>
+      {rows[0]?.zoneCode ? `Zone ${rows[0].zoneCode}` : "No zone"}
+      <span className="text-muted-foreground font-normal"> · {totalsOf(rows)}</span>
+    </span>
+  ),
 };
 
-const byCustomer = (rows: ReadonlyArray<PurchaseOrderBookLine>) =>
-  [...rows].sort(
-    (a, b) =>
-      (a.customerName ?? "￿").localeCompare(b.customerName ?? "￿") ||
-      (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999") ||
-      a.poNo - b.poNo ||
-      a.lineNo - b.lineNo,
+/** Planned trips to choose from, under what kind they are. */
+function TripGroup<T extends { readonly tripNo: number; readonly tripDate: string }>({
+  label,
+  trips,
+  more,
+}: {
+  readonly label: string;
+  readonly trips: ReadonlyArray<T>;
+  readonly more: (trip: T) => string;
+}) {
+  if (trips.length === 0) return null;
+  return (
+    <SelectGroup>
+      <SelectLabel>{label}</SelectLabel>
+      {trips.map((t) => (
+        <SelectItem key={t.tripNo} value={String(t.tripNo)}>
+          {tripLabel(t.tripNo)} · {date(t.tripDate)}
+          {more(t)}
+        </SelectItem>
+      ))}
+    </SelectGroup>
   );
+}
 
 function CollectionSchedulePage() {
   const search = Route.useSearch();
@@ -344,23 +295,14 @@ function CollectionSchedulePage() {
     });
   };
   const [pending, setPending] = useState<Readonly<Record<number, CollectionStatus>>>({});
-  const setStatuses = useAtomSet(setCollectionStatusesMutation, { mode: "promiseExit" });
-  const plan = useAtomSet(planCollectionsMutation, { mode: "promiseExit" });
-  const plannedTrips = AsyncResult.getOrElse(
-    useAtomValue(collectionTripListAtom({ status: "planned" })),
-    () => [],
-  );
+  const setStatuses = useToldSave(setCollectionStatusesMutation, collectionKeys);
+  const plan = useToldSave(planCollectionsMutation, [...collectionKeys, tripsKey]);
+  const plannedTrips = useLoaded(collectionTripListAtom({ status: "planned" })) ?? [];
   // Planned delivery trips take lines too, at a collection stop among their drops.
-  const plannedDeliveries = AsyncResult.getOrElse(
-    useAtomValue(tripListAtom({ status: "planned" })),
-    () => [],
-  );
-  const plannedNos = new Set([
-    ...plannedTrips.map((t) => t.tripNo),
-    ...plannedDeliveries.map((t) => t.tripNo),
-  ]);
+  const plannedDeliveries = useLoaded(tripListAtom({ status: "planned" })) ?? [];
+  const plannedNos = new Set([...plannedTrips, ...plannedDeliveries].map((t) => t.tripNo));
 
-  const columns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
+  const columns: ReadonlyArray<Column<Line>> = [
     ...baseColumns,
     {
       header: "Collection",
@@ -399,17 +341,9 @@ function CollectionSchedulePage() {
         return (
           <Select
             value={free ? NO_TRIP : String(l.collectionTripNo)}
-            onValueChange={async (next) => {
-              const exit = await plan({
-                payload: {
-                  tripNo: next === NO_TRIP ? null : Number(next),
-                  poLineIds: [l.id],
-                },
-                reactivityKeys: [...collectionKeys, tripsKey],
-              });
-              if (Exit.isFailure(exit))
-                toast.error(describeExit(exit) ?? "Could not plan the line");
-            }}
+            onValueChange={(next) =>
+              void plan({ tripNo: next === NO_TRIP ? null : Number(next), poLineIds: [l.id] })
+            }
           >
             <SelectTrigger
               size="sm"
@@ -422,37 +356,18 @@ function CollectionSchedulePage() {
               <SelectItem value={NO_TRIP}>
                 {rest ? "Rest not on a trip" : "Not on a trip"}
               </SelectItem>
-              {plannedTrips.length > 0 && (
-                <SelectGroup>
-                  <SelectLabel>Collection trips</SelectLabel>
-                  {plannedTrips.map((t) => (
-                    <SelectItem key={t.tripNo} value={String(t.tripNo)}>
-                      {tripLabel(t.tripNo)} · {date(t.tripDate)}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              )}
-              {plannedDeliveries.length > 0 && (
-                <SelectGroup>
-                  <SelectLabel>Delivery trips (collection stop)</SelectLabel>
-                  {plannedDeliveries.map((t) => (
-                    <SelectItem key={t.tripNo} value={String(t.tripNo)}>
-                      {tripLabel(t.tripNo)} · {date(t.tripDate)} · {t.truckName}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              )}
+              <TripGroup label="Collection trips" trips={plannedTrips} more={() => ""} />
+              <TripGroup
+                label="Delivery trips (collection stop)"
+                trips={plannedDeliveries}
+                more={(t) => ` · ${t.truckName}`}
+              />
             </SelectContent>
           </Select>
         );
       },
     },
-    {
-      header: "Trip date",
-      priority: 2,
-      sort: (l) => l.collectionTripDate,
-      cell: (l) => date(l.collectionTripDate),
-    },
+    column("Trip date", (l) => l.collectionTripDate, date, { priority: 2 }),
   ];
 
   const updateStatuses = async () => {
@@ -462,22 +377,22 @@ function CollectionSchedulePage() {
     }));
     if (changes.length === 0) return;
     if (!window.confirm("Update amended statuses?")) return;
-    const exit = await setStatuses({ payload: { changes }, reactivityKeys: collectionKeys });
-    if (Exit.isSuccess(exit)) {
-      setPending({});
-      toast.success(`${changes.length} ${changes.length === 1 ? "status" : "statuses"} updated`);
-    } else toast.error(describeExit(exit) ?? "Could not update the statuses");
+    if (!(await setStatuses({ changes }))) return;
+    setPending({});
+    toast.success(`${changes.length} ${changes.length === 1 ? "status" : "statuses"} updated`);
   };
 
   const atom = wholeListAtom(
     "pagePurchaseOrderLines",
     {
       outstandingOnly: true,
-      ...(shown.length > 0 ? { collectionStatuses: shown } : {}),
-      ...(search.from ? { dueFrom: search.from as IsoDate } : {}),
-      ...(search.to ? { dueTo: search.to as IsoDate } : {}),
-      ...(search.supplier ? { supplierCode: search.supplier } : {}),
-      ...(search.type ? { type: search.type } : {}),
+      ...given({
+        collectionStatuses: shown.length > 0 ? shown : undefined,
+        dueFrom: (search.from as IsoDate | undefined) || undefined,
+        dueTo: (search.to as IsoDate | undefined) || undefined,
+        supplierCode: search.supplier || undefined,
+        type: search.type,
+      }),
     },
     { reactivityKeys: [purchasingKey], rowKey: (line) => line.id },
   );
@@ -490,18 +405,7 @@ function CollectionSchedulePage() {
       <Section title="Lines due">
         <div className="space-y-4">
           <FilterBar>
-            <DateFilter
-              label="Due from"
-              value={search.from}
-              onChange={(from) => setSearch({ from })}
-            />
-            <DateFilter label="Due to" value={search.to} onChange={(to) => setSearch({ to })} />
-            <PeriodFilter
-              from={search.from}
-              to={search.to}
-              onChange={setSearch}
-              onClear={() => setSearch({ from: undefined, to: undefined })}
-            />
+            <DateRangeFilter label="Due" from={search.from} to={search.to} onChange={setSearch} />
             <SupplierFilter
               value={search.supplier}
               onChange={(supplier) => setSearch({ supplier })}
@@ -528,38 +432,26 @@ function CollectionSchedulePage() {
             <legend className="sr-only">Show lines with collection status</legend>
             <span className="text-muted-foreground text-sm">Show</span>
             {CollectionStatus.literals.map((status) => (
-              <div key={status} className="flex items-center gap-1.5">
-                <Checkbox
-                  id={`show-${status}`}
-                  checked={showing(status)}
-                  onCheckedChange={(checked) => toggleShown(status, checked === true)}
-                />
-                <Label htmlFor={`show-${status}`} className="font-normal">
-                  {COLLECTION_STATUS_LABELS[status]}
-                </Label>
-              </div>
+              <TickBox
+                key={status}
+                className="gap-1.5"
+                label={COLLECTION_STATUS_LABELS[status]}
+                checked={showing(status)}
+                onChange={(on) => toggleShown(status, on)}
+              />
             ))}
           </fieldset>
           <QueryView atom={atom}>
             {(rows, loadingMore) => {
-              const sorted =
-                search.sort === "customer"
-                  ? byCustomer(rows)
-                  : search.sort === "zone"
-                    ? byZone(rows)
-                    : search.sort === "trip"
-                      ? byTrip(rows)
-                      : rows;
+              const first = search.sort && orders[search.sort];
+              const sorted = first ? [...rows].sort((a, b) => first(a, b) || byDue(a, b)) : rows;
               const amended = Object.keys(pending).length;
-              const pallets = rows.reduce((n, l) => n + (l.pallets ?? 0), 0);
-              const ft2 = rows.reduce((n, l) => n + (l.areaFt2 ?? 0), 0);
               const unknown = rows.filter((l) => l.pallets === null).length;
               return (
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-muted-foreground text-sm" data-testid="collection-totals">
-                      {rows.length} {rows.length === 1 ? "line" : "lines"} · {formatNumber(pallets)}{" "}
-                      {pallets === 1 ? "pallet" : "pallets"} · {area(ft2)}
+                      {totalsOf(rows)}
                       {loadingMore && " so far, loading more…"}
                       {unknown > 0 && (
                         <span className="block text-xs">
@@ -583,7 +475,9 @@ function CollectionSchedulePage() {
                         variant="outline"
                         size="sm"
                         disabled={rows.length === 0 || loadingMore}
-                        onClick={() => downloadCsv("collection-schedule.csv", csvOf(sorted))}
+                        onClick={() =>
+                          downloadCsv("collection-schedule.csv", csvOf(csvColumns, sorted))
+                        }
                       >
                         <DownloadIcon />
                         Download CSV

@@ -2,16 +2,15 @@ import { useAtomSet } from "@effect/atom-react";
 import type { PurchaseInvoiceSummary } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { BookCheckIcon, XIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { InputField } from "@/components/field-box";
 import { downloadSupplierInvoiceLines } from "@/components/finance/supplier-invoice-export";
 import { Refusal } from "@/components/refusal";
+import { TickBox } from "@/components/tick-box";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { describeExit } from "@/lib/errors";
 import { formatInteger, formatMoneyIn, formatTotals } from "@/lib/format";
@@ -91,7 +90,6 @@ function PostBatchForm({
   readonly onClose: () => void;
   readonly onPosted: () => void;
 }) {
-  const id = useId();
   const mark = useAtomSet(markPurchaseInvoicesPostedAtom, { mode: "promiseExit" });
   const exportLines = useAtomSet(exportPurchaseInvoiceLinesLookup, { mode: "promiseExit" });
   const [postingRef, setPostingRef] = useState("");
@@ -153,23 +151,18 @@ function PostBatchForm({
         </div>
       </div>
       <InputField
-        id={`${id}-ref`}
         label="Accounting reference"
         autoComplete="off"
         placeholder="Optional, kept on every one of them"
         value={postingRef}
         onValue={setPostingRef}
       />
-      <div className="flex items-center gap-2 text-sm">
-        <Checkbox
-          id={`${id}-file`}
-          checked={withFile}
-          onCheckedChange={(next) => setWithFile(next === true)}
-        />
-        <Label htmlFor={`${id}-file`} className="font-normal">
-          Download the export file (CSV of the invoice lines)
-        </Label>
-      </div>
+      <TickBox
+        className="text-sm"
+        label="Download the export file (CSV of the invoice lines)"
+        checked={withFile}
+        onChange={setWithFile}
+      />
       <Refusal message={error} />
       <DialogButtons
         onCancel={onClose}

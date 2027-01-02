@@ -1,19 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { GoodsReceiptTag, GoodsReceiptTags } from "@rl-one/domain";
-import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ArrowLeftIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { DownloadPdf, PdfFrame, usePdf, usePdfFrame } from "@/components/pdf/pdf-view";
-import {
-  DocumentSkeleton,
-  PrintButton,
-  PrintNotice,
-  PrintShell,
-} from "@/components/print/print-page";
+import { BackLink } from "@/components/print/back-link";
+import { NoDocument } from "@/components/print/no-document";
+import { PrintButton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import type { LabelPallet, LabelSheet } from "@/components/production/pallet-label-run";
 import { makeReceiptTagsPdf } from "@/components/production/production-pdf";
-import { Checkbox } from "@/components/ui/checkbox";
+import { TickLabel } from "@/components/tick-box";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatNumber } from "@/lib/format";
@@ -22,17 +17,12 @@ import { goodsReceiptTagsAtom } from "@/rpc/purchasing";
 
 /** Load tags are for a goods received note; back to it, or to the list. */
 export function BackToReceipt({ grnNo }: { readonly grnNo: number | null }) {
-  const look = "text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm";
   return grnNo === null ? (
-    <Link to="/goods-in" className={look}>
-      <ArrowLeftIcon className="size-3.5" />
-      Goods in
-    </Link>
+    <BackLink to="/goods-in">Goods in</BackLink>
   ) : (
-    <Link to="/goods-in/$grnNo" params={{ grnNo: String(grnNo) }} className={look}>
-      <ArrowLeftIcon className="size-3.5" />
+    <BackLink to="/goods-in/$grnNo" params={{ grnNo: String(grnNo) }}>
       Goods received note {grnNo}
-    </Link>
+    </BackLink>
   );
 }
 
@@ -77,10 +67,8 @@ export const stacksOf = (sheets: number, each: number | null): ReadonlyArray<num
 };
 
 /**
- * The load tags of what a goods receipt put into stock: one a letter page, as a finished
- * pallet's label looks, with the supplier and our PO, and the day the goods came in. Every
- * pallet still in stock is ticked. Board gets one for each stack: the job it is for, its grade
- * and size, and the sheets in the stack.
+ * The load tags of what a goods receipt put into stock, one a letter page: for each pallet still in
+ * stock, and for each stack of board.
  */
 export function ReceiptTagsPrint({ grnNo }: { readonly grnNo: number }) {
   const result = useAtomValue(goodsReceiptTagsAtom(grnNo));
@@ -89,18 +77,23 @@ export function ReceiptTagsPrint({ grnNo }: { readonly grnNo: number }) {
   if (AsyncResult.isSuccess(result)) {
     return <LoadedTags receipt={result.value} title={title} back={back} />;
   }
-  return (
-    <PrintShell title={title} back={back}>
-      {AsyncResult.isFailure(result) ? (
-        <PrintNotice
-          title="Can't print"
-          reasons={[`Goods received note ${grnNo} was not found.`]}
-        />
-      ) : (
-        <DocumentSkeleton />
-      )}
-    </PrintShell>
-  );
+  const why = AsyncResult.isFailure(result)
+    ? `Goods received note ${grnNo} was not found.`
+    : undefined;
+  return <NoDocument title={title} back={back} why={why} />;
+}
+
+/** The ids left out, and how to leave one out or put it back. */
+function useLeftOut() {
+  const [ids, setIds] = useState<ReadonlySet<number>>(new Set());
+  const include = (id: number, on: boolean) =>
+    setIds((prev) => {
+      const next = new Set(prev);
+      if (on) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  return [ids, include] as const;
 }
 
 function LoadedTags({
@@ -112,48 +105,33 @@ function LoadedTags({
   readonly title: string;
   readonly back: ReactNode;
 }) {
-  const [skipped, setSkipped] = useState<ReadonlySet<number>>(new Set());
+  const [skipped, tagPallet] = useLeftOut();
   /** Sheets in a stack by receipt line, as typed; a line not in it came in one stack. */
   const [stacked, setStacked] = useState<Readonly<Record<number, string>>>({});
-  const [leftOut, setLeftOut] = useState<ReadonlySet<number>>(new Set());
-  const toggle = (id: number, on: boolean) =>
-    setSkipped((prev) => {
-      const next = new Set(prev);
-      if (on) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const [leftOut, tagLine] = useLeftOut();
 
+  const createdAt = new Date(`${receipt.receivedOn}T12:00:00Z`);
   const lines = receipt.lines.map((line) => {
+    const sheet = sheetOf(line);
     if (line.sheets != null) {
       const each = Number(stacked[line.grnLineId] ?? "");
-      const stacks = stacksOf(line.sheets, Number.isInteger(each) && each > 0 ? each : null).map(
+      const all = stacksOf(line.sheets, Number.isInteger(each) && each > 0 ? each : null).map(
         (quantity): LabelPallet => ({
           palletId: null,
           partNo: line.forPartNo ?? "Stock board",
           quantity,
-          createdAt: new Date(`${receipt.receivedOn}T12:00:00Z`),
+          createdAt,
         }),
       );
-      return {
-        sheet: sheetOf(line),
-        all: stacks,
-        pallets: leftOut.has(line.grnLineId) ? [] : stacks,
-      };
+      return { sheet, all, pallets: leftOut.has(line.grnLineId) ? [] : all };
     }
-    const all = line.pallets.map(
-      ({ palletId, quantity }): LabelPallet => ({
-        palletId,
-        partNo: line.partNo,
-        quantity,
-        createdAt: new Date(`${receipt.receivedOn}T12:00:00Z`),
-      }),
-    );
-    return {
-      sheet: sheetOf(line),
-      all,
-      pallets: all.filter((p) => p.palletId !== null && !skipped.has(p.palletId)),
-    };
+    const all = line.pallets.map(({ palletId, quantity }) => ({
+      palletId,
+      partNo: line.partNo,
+      quantity,
+      createdAt,
+    }));
+    return { sheet, all, pallets: all.filter((p) => !skipped.has(p.palletId)) };
   });
   const count = lines.reduce((sum, line) => sum + line.pallets.length, 0);
   const printKey = JSON.stringify(lines);
@@ -171,14 +149,12 @@ function LoadedTags({
   const view = usePdfFrame(pdf);
   if (receipt.lines.length === 0) {
     return (
-      <PrintShell title={title} back={back}>
-        <PrintNotice
-          title="Nothing to print"
-          reasons={[
-            "Nothing from this receipt is in stock. Rolls and goods that aren't stocked get no load tag.",
-          ]}
-        />
-      </PrintShell>
+      <NoDocument
+        title={title}
+        back={back}
+        heading="Nothing to print"
+        why="Nothing from this receipt is in stock. Rolls and goods that aren't stocked get no load tag."
+      />
     );
   }
   return (
@@ -204,21 +180,14 @@ function LoadedTags({
             <span className="font-medium">{goodsOf(line)}</span>
             {line.sheets != null && (
               <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-                <Label className="font-normal">
-                  <Checkbox
-                    checked={!leftOut.has(line.grnLineId)}
-                    onCheckedChange={(v) =>
-                      setLeftOut((prev) => {
-                        const next = new Set(prev);
-                        if (v === true) next.delete(line.grnLineId);
-                        else next.add(line.grnLineId);
-                        return next;
-                      })
-                    }
-                  />
+                <TickLabel
+                  className=""
+                  checked={!leftOut.has(line.grnLineId)}
+                  onChange={(on) => tagLine(line.grnLineId, on)}
+                >
                   {formatNumber(line.sheets)} sheets
                   {line.woNo !== null && ` for job ${line.woNo}`}
-                </Label>
+                </TickLabel>
                 <Label className="font-normal">
                   Sheets in a stack
                   <Input
@@ -243,16 +212,16 @@ function LoadedTags({
               <ul className="flex flex-wrap gap-x-6 gap-y-2">
                 {line.pallets.map((p) => (
                   <li key={p.palletId}>
-                    <Label className="font-normal">
-                      <Checkbox
-                        checked={!skipped.has(p.palletId)}
-                        onCheckedChange={(v) => toggle(p.palletId, v === true)}
-                      />
+                    <TickLabel
+                      className=""
+                      checked={!skipped.has(p.palletId)}
+                      onChange={(on) => tagPallet(p.palletId, on)}
+                    >
                       Pallet {p.palletId}
                       <span className="text-muted-foreground tabular">
                         {formatNumber(p.quantity)}
                       </span>
-                    </Label>
+                    </TickLabel>
                   </li>
                 ))}
               </ul>

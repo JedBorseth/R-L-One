@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   dueDate as dueDateFor,
   type IsoDate,
@@ -9,53 +9,51 @@ import {
   type UnbilledPurchaseCharge,
 } from "@rl-one/domain";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { Loader2Icon, PlusIcon } from "lucide-react";
+import { type ComponentProps, Fragment, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
 import { Choice } from "@/components/choice";
 import { type Column, DataTable } from "@/components/data-table";
 import { FieldBox, InputField } from "@/components/field-box";
 import { FilterBar, SearchFilter } from "@/components/filters";
-import { ClosedDateNote, NoPeriodNote } from "@/components/finance/closed-date";
-import { GoodsReceiptLink, PartLink, PurchaseOrderLink } from "@/components/links";
+import { isDay } from "@/components/finance/closed-date";
+import { GoodsReceiptLink, PurchaseOrderLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PriceInput } from "@/components/price-input";
+import { poLineColumn } from "@/components/purchasing/po-line-columns";
 import {
-  type ChargeFor,
-  ChargeForFields,
-  chargeForToSave,
-  forNothing,
+  CostFields,
+  type CostLine,
+  costForToSave,
+  DocumentDate,
   forPo,
-  OldTaxCodeNote,
+  headProblem,
+  isFilledIn,
+  moneyColumn,
+  newCost,
+  partColumn,
   round2,
-  rowKey,
-  TAX_NOT_CHOSEN,
-  TaxFields,
-  type TaxRow,
-  taxesToSave,
-  taxRowsFor,
-  taxTotal,
+  SupplierTaxFields,
   typedNumber,
-  useTaxCodes,
+  useSupplierTax,
 } from "@/components/purchasing/supplier-invoice-parts";
 import { SupplierPicker } from "@/components/purchasing/supplier-picker";
 import { QueryView } from "@/components/query-view";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { Refusal } from "@/components/refusal";
+import { column } from "@/components/setup/setup-parts";
 import { boardSize } from "@/components/stock/part-no";
+import { TickBox } from "@/components/tick-box";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useCadRates } from "@/lib/cad-rates";
-import { describeExit } from "@/lib/errors";
 import { date, formatMoneyIn, price, qty, todayIso } from "@/lib/format";
+import { given } from "@/lib/given";
 import { useLongForm } from "@/lib/long-form";
 import { cadTwin } from "@/lib/price-twin";
 import { searchParams, string } from "@/lib/search-params";
@@ -66,6 +64,9 @@ import {
   purchaseLineText,
   purchaseUnit,
 } from "@/lib/units";
+import { useLoaded } from "@/lib/use-loaded";
+import { useSave } from "@/lib/use-save";
+import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { purchasingKey, supplierLinesToComeAtom } from "@/rpc/purchasing";
 import {
@@ -85,21 +86,21 @@ export const Route = createFileRoute("/_staff/supplier-invoices/new")({
   component: AllocateInvoicePage,
 });
 
-/** A ticked receipt: the quantity and invoiced value as typed ("" = all / the PO value). */
-interface Pick {
+/** What a ticked line bills, as typed: "" for the usual quantity, and for its value at the PO price. */
+interface Typed {
   readonly quantity: string;
   readonly value: string;
-  /** The expense account as typed; left out until changed from the receipt's own. */
+  /** A receipt's expense account, once changed from its own. */
   readonly nominal?: string;
 }
+const NOTHING_TYPED: Typed = { quantity: "", value: "" };
 
-interface Charge extends ChargeFor {
-  readonly key: number;
+/** A PO line billed before its goods came, as it was when last typed in. */
+type Ahead = Typed & { readonly line: PurchaseOrderBookLine };
+
+interface Charge extends CostLine {
   /** The `supplier_charge` code it was picked as; "" when typed. */
   readonly type: string;
-  readonly description: string;
-  readonly value: string;
-  readonly nominal: string;
   /** The purchase order's own charge it bills. */
   readonly poCharge?: UnbilledPurchaseCharge;
 }
@@ -110,38 +111,58 @@ const nominalOf = (code: ReferenceCode | undefined) =>
   typeof code?.attributes.nominal === "string" ? code.attributes.nominal : "";
 
 const what = (r: UnallocatedReceipt) => `GRN ${r.grnNo} line ${r.lineNo}`;
+const sum = (amounts: ReadonlyArray<number>) => amounts.reduce((total, n) => total + n, 0);
 
-/**
- * The quantity a pick allocates: everything unmatched when left blank, else what was typed.
- * Something typed that is not a quantity above 0 counts as 0 (submit refuses it), never as
- * "all of it".
- */
-const quantityOf = (r: UnallocatedReceipt, pick: Pick) => {
-  const typed = typedNumber(pick.quantity);
-  if (typed === null) return r.unallocatedQty;
-  return Number.isFinite(typed) && typed > 0 ? typed : 0;
+/** What a line bills. Typed and not a number (or no quantity above 0) is 0, and never saved. */
+const billing = (typed: Typed, usual: number, poValueOf: (quantity: number) => number) => {
+  const number = typedNumber(typed.quantity);
+  const quantity = number === null ? usual : Number.isFinite(number) && number > 0 ? number : 0;
+  const poValue = poValueOf(quantity);
+  const value = typedNumber(typed.value);
+  const invoiced = value === null ? poValue : Number.isFinite(value) ? round2(value) : 0;
+  return { quantity, poValue, invoiced, variance: round2(invoiced - poValue) };
 };
 
-/** Why a pick cannot be allocated as typed, or null. */
-const pickProblem = (r: UnallocatedReceipt, pick: Pick) => {
-  const quantity = typedNumber(pick.quantity);
-  if (quantity !== null && !(Number.isFinite(quantity) && quantity > 0)) {
-    return `Type a quantity above 0 for ${what(r)}, or leave it blank to allocate all of it.`;
-  }
-  const value = typedNumber(pick.value);
-  if (value !== null && !Number.isFinite(value)) {
-    return `Type the invoiced value for ${what(r)} as a number, or leave it blank for the PO value.`;
-  }
-  return null;
-};
-
-/** The quantity's value at the PO price. */
+/** A receipt's value at the PO price. */
 const poValueOf = (r: UnallocatedReceipt, quantity: number) =>
   Math.abs(quantity - r.unallocatedQty) < 1e-9 ? r.unallocatedValue : round2(quantity * r.unitCost);
 
-/** How many more than came the supplier billed: kept as billed and not received. */
-const excessOf = (r: UnallocatedReceipt, pick: Pick) =>
-  Math.max(0, round2(quantityOf(r, pick) - r.unallocatedQty));
+const receiptBilling = (r: UnallocatedReceipt, typed: Typed = NOTHING_TYPED) => {
+  const billed = billing(typed, r.unallocatedQty, (quantity) => poValueOf(r, quantity));
+  /** Billed and not received: kept as that. */
+  const excess = Math.max(0, round2(billed.quantity - r.unallocatedQty));
+  return { ...billed, excess };
+};
+
+/** On order, less what an earlier invoice billed ahead. */
+const stillToBill = (l: PurchaseOrderBookLine) =>
+  Math.max(0, round2(l.outstandingQty - l.billedNotReceivedQty));
+
+const aheadBilling = (l: PurchaseOrderBookLine, typed: Typed = NOTHING_TYPED) =>
+  billing(typed, stillToBill(l), (quantity) =>
+    l.value !== null && l.quantity > 0 ? round2((l.value * quantity) / l.quantity) : 0,
+  );
+
+/** Why a receipt cannot be allocated as typed, or null. */
+const receiptProblem = (r: UnallocatedReceipt, typed: Typed) => {
+  const quantity = typedNumber(typed.quantity);
+  if (quantity !== null && !(Number.isFinite(quantity) && quantity > 0)) {
+    return `Type a quantity above 0 for ${what(r)}, or leave it blank to allocate all of it.`;
+  }
+  return Number.isFinite(typedNumber(typed.value) ?? 0)
+    ? null
+    : `Type the invoiced value for ${what(r)} as a number, or leave it blank for the PO value.`;
+};
+
+const aheadProblem = (ahead: Ahead) => {
+  const { poNo, lineNo } = ahead.line;
+  if (aheadBilling(ahead.line, ahead).quantity <= 0) {
+    return `Type how many of PO ${poNo} line ${lineNo} the supplier billed.`;
+  }
+  return Number.isFinite(typedNumber(ahead.value) ?? 0)
+    ? null
+    : `Type the invoiced value for PO ${poNo} line ${lineNo} as a number, or leave it blank.`;
+};
 
 /** "5 sheets", "95 pcs": a quantity as the goods are counted. */
 const countText = (
@@ -165,63 +186,61 @@ const receiptMatches = (r: UnallocatedReceipt, find: string) => {
   return words.every((word) => text.includes(word));
 };
 
-/** A PO line billed before its goods came: the quantity and value as typed, "" for the usual. */
-interface AheadPick {
-  readonly quantity: string;
-  readonly value: string;
-}
-
-/** On order, less what an earlier invoice billed ahead: what a bill for it is usually for. */
-const stillToBill = (l: PurchaseOrderBookLine) =>
-  Math.max(0, round2(l.outstandingQty - l.billedNotReceivedQty));
-const aheadQuantity = (l: PurchaseOrderBookLine, pick: AheadPick) => {
-  const typed = typedNumber(pick.quantity);
-  return typed === null ? stillToBill(l) : Number.isFinite(typed) && typed > 0 ? typed : 0;
-};
-const aheadPoValue = (l: PurchaseOrderBookLine, quantity: number) =>
-  l.value !== null && l.quantity > 0 ? round2((l.value * quantity) / l.quantity) : 0;
-const aheadInvoiced = (l: PurchaseOrderBookLine, pick: AheadPick) => {
-  const typed = typedNumber(pick.value);
-  if (typed === null) return aheadPoValue(l, aheadQuantity(l, pick));
-  return Number.isFinite(typed) ? round2(typed) : 0;
-};
-/** Why goods billed ahead cannot be saved as typed, or null. */
-const aheadProblem = (l: PurchaseOrderBookLine, pick: AheadPick) => {
-  const value = typedNumber(pick.value);
-  if (aheadQuantity(l, pick) <= 0) {
-    return `Type how many of PO ${l.poNo} line ${l.lineNo} the supplier billed.`;
-  }
-  return value !== null && !Number.isFinite(value)
-    ? `Type the invoiced value for PO ${l.poNo} line ${l.lineNo} as a number, or leave it blank.`
-    : null;
-};
-
-/** What the supplier invoiced for a pick: what was typed, else the PO value. */
-const invoicedOf = (r: UnallocatedReceipt, pick: Pick) => {
-  const poValue = poValueOf(r, quantityOf(r, pick));
-  const typed = typedNumber(pick.value);
-  return typed === null ? poValue : Number.isFinite(typed) ? round2(typed) : 0;
-};
-
 /** What a PO's charge is billed at beside what the PO says; 0 for any other charge. */
 const chargeVariance = (c: Charge) =>
   c.poCharge ? round2((typedNumber(c.value) || 0) - c.poCharge.value) : 0;
 
+/** The lines ticked, by id, with what was typed for each. */
+function useTicked<T extends Typed>() {
+  const [ticked, setTicked] = useState<ReadonlyMap<number, T>>(new Map());
+  const set = (id: number, typed: T | null) =>
+    setTicked((prev) => {
+      const next = new Map(prev);
+      if (typed === null) next.delete(id);
+      else next.set(id, typed);
+      return next;
+    });
+  return [ticked, set] as const;
+}
+
+const tickColumn = <T,>(
+  header: string,
+  label: (row: T) => string,
+  ticked: (row: T) => boolean,
+  onTick: (row: T, typed: Typed | null) => void,
+): Column<T> => ({
+  header: <span className="sr-only">{header}</span>,
+  cell: (row) => (
+    <Checkbox
+      aria-label={label(row)}
+      checked={ticked(row)}
+      onCheckedChange={(on) => onTick(row, on === true ? NOTHING_TYPED : null)}
+    />
+  ),
+});
+
+/** What a ticked line's quantity and value are typed in. */
+const QuantityInput = (props: ComponentProps<typeof Input>) => (
+  <Input className="h-8 w-24 text-right" inputMode="decimal" {...props} />
+);
+const ValueInput = (props: Omit<ComponentProps<typeof PriceInput>, "ref">) => (
+  <PriceInput decimals={2} className="h-8 w-28 text-right" inputMode="decimal" {...props} />
+);
+
 /**
- * OrderlineBOX's Allocate PO Invoice (`PCKt017`): the supplier's invoice number and dates, the
- * supplier's receipts not yet matched to tick (all of each or part of it, a split), what the
- * supplier invoiced where it differs from the PO price, charges such as delivery, and the tax.
+ * OrderlineBOX's Allocate PO Invoice (`PCKt017`): a supplier's invoice, the receipts it bills (all
+ * of each or part of it, a split), what it bills them at, and its charges and tax.
  */
 function AllocateInvoicePage() {
   const { buying } = useCadRates();
   const id = useId();
   const search = Route.useSearch();
   const navigate = useNavigate();
-  const setSupplier = (supplier: string | undefined) =>
+  const setSupplier = (supplier: string | null) =>
     navigate({ to: "/supplier-invoices/new", search: supplier ? { supplier } : {}, replace: true });
   const supplierCode = search.supplier?.trim().toUpperCase() || undefined;
 
-  const allocate = useAtomSet(allocatePurchaseInvoiceAtom, { mode: "promiseExit" });
+  const save = useSave(allocatePurchaseInvoiceAtom, [purchasingKey]);
   const [invoiceNo, setInvoiceNo] = useState("");
   /** The invoice number once typing pauses, looked up among invoices already entered. */
   const [checkedNo, setCheckedNo] = useState("");
@@ -233,39 +252,25 @@ function AllocateInvoicePage() {
   const [invoiceDate, setInvoiceDate] = useState(todayIso());
   /** Null until typed or cleared: the supplier's terms say it until then. */
   const [typedDue, setTypedDue] = useState<string | null>(null);
-  const supplier = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []).find(
-    (s) => s.code === supplierCode,
-  );
-  const chargeTypes = AsyncResult.getOrElse(useAtomValue(supplierChargesAtom), () => []);
+  const supplier = useLoaded(suppliersAtom)?.find((s) => s.code === supplierCode);
+  const chargeTypes = useLoaded(supplierChargesAtom) ?? [];
   const terms = supplier?.paymentTerms ?? "";
-  const termsDue = /^\d{4}-\d{2}-\d{2}$/.test(invoiceDate) ? dueDateFor(terms, invoiceDate) : null;
+  const termsDue = isDay(invoiceDate) ? dueDateFor(terms, invoiceDate) : null;
   const dueDate = typedDue ?? termsDue ?? "";
-  const [picks, setPicks] = useState<ReadonlyMap<number, Pick>>(new Map());
+  const [picks, setPick] = useTicked();
+  const [ahead, setAhead] = useTicked<Ahead>();
   const [charges, setCharges] = useState<ReadonlyArray<Charge>>([]);
-  /** Null until changed: the supplier's own tax code until then. */
-  const [typedTaxes, setTypedTaxes] = useState<ReadonlyArray<TaxRow> | null>(null);
-  const taxCodes = useTaxCodes();
   const existing = useExistingInvoice(supplierCode, checkedNo);
   // An invoice already entered has its tax: lines added to it leave that as it is.
-  const starting = taxRowsFor(existing ? null : supplier?.taxCode, taxCodes);
-  const taxes = typedTaxes ?? starting.rows;
+  const tax = useSupplierTax(existing ? null : supplier?.taxCode);
   const onPos =
-    AsyncResult.getOrElse(
-      useAtomValue(
-        queryIf(supplierCode !== undefined, () => unbilledPurchaseChargesAtom({ supplierCode })),
-      ),
-      () => null,
+    useLoaded(
+      queryIf(supplierCode !== undefined, () => unbilledPurchaseChargesAtom({ supplierCode })),
     ) ?? [];
   const [acceptVariance, setAcceptVariance] = useState(false);
   const [acceptNotReceived, setAcceptNotReceived] = useState(false);
   const [find, setFind] = useState(search.find ?? "");
-  /** PO lines billed before their goods came, by line, with the line as it was when ticked. */
-  const [ahead, setAhead] = useState<
-    ReadonlyMap<number, AheadPick & { readonly line: PurchaseOrderBookLine }>
-  >(new Map());
-  const [busy, setBusy] = useState(false);
-  const longForm = useLongForm<HTMLDivElement>(busy, { starts: true });
-  const [error, setError] = useState<string | null>(null);
+  const longForm = useLongForm<HTMLDivElement>(save.busy, { starts: true });
 
   /** Set once it is saved, so opening the invoice doesn't ask. */
   const leaving = useRef(false);
@@ -273,18 +278,24 @@ function AllocateInvoicePage() {
     invoiceNo.trim() !== "" ||
     internalRef.trim() !== "" ||
     typedDue !== null ||
-    typedTaxes !== null ||
+    tax.typed ||
     picks.size > 0 ||
     ahead.size > 0 ||
     charges.length > 0;
 
-  const setPick = (grnLineId: number, pick: Pick | null) =>
-    setPicks((prev) => {
-      const next = new Map(prev);
-      if (pick === null) next.delete(grnLineId);
-      else next.set(grnLineId, pick);
-      return next;
-    });
+  const aheadLines = [...ahead.values()].map((typed) => ({
+    ...typed,
+    ...aheadBilling(typed.line, typed),
+    place: `PO ${typed.line.poNo} line ${typed.line.lineNo}`,
+  }));
+  const billedOn = (r: UnallocatedReceipt) => receiptBilling(r, picks.get(r.grnLineId));
+  const pickedOf = (rows: ReadonlyArray<UnallocatedReceipt>) =>
+    rows
+      .filter((r) => picks.has(r.grnLineId))
+      .map((r) => ({ r, typed: picks.get(r.grnLineId)!, ...billedOn(r) }));
+
+  const addCharge = (start: Partial<Charge>) =>
+    setCharges((prev) => [...prev, { ...newCost(), type: "", ...start }]);
   const setCharge = (key: number, patch: Partial<Charge>) =>
     setCharges((prev) => prev.map((c) => (c.key === key ? { ...c, ...patch } : c)));
   /** Fills the description and account from the type, keeping what was typed over the last one. */
@@ -301,30 +312,25 @@ function AllocateInvoicePage() {
   };
 
   const submit = async (rows: ReadonlyArray<UnallocatedReceipt>) => {
-    if (!supplierCode) return setError("Choose the supplier.");
-    if (!invoiceNo.trim()) return setError("Enter the supplier's invoice number.");
-    if (!invoiceDate) return setError("Enter the invoice date.");
-    if (dueDate && dueDate < invoiceDate) {
-      return setError("The due date is before the invoice date: check them both.");
-    }
-    const picked = rows.filter((r) => picks.has(r.grnLineId));
-    const aheadLines = [...ahead.values()];
-    const chargeLines = charges.filter((c) => c.description.trim() || c.value.trim());
+    if (!supplierCode) return save.refuse("Choose the supplier.");
+    const wrong = headProblem(invoiceNo, invoiceDate, dueDate);
+    if (wrong) return save.refuse(wrong);
+    const picked = pickedOf(rows);
+    const chargeLines = charges.filter(isFilledIn);
     if (picked.length === 0 && chargeLines.length === 0 && aheadLines.length === 0) {
-      return setError("Tick at least one receipt, or add a charge.");
+      return save.refuse("Tick at least one receipt, or add a charge.");
     }
-    for (const r of picked) {
-      const problem = pickProblem(r, picks.get(r.grnLineId)!);
-      if (problem) return setError(problem);
+    for (const { r, typed } of picked) {
+      const problem = receiptProblem(r, typed);
+      if (problem) return save.refuse(problem);
     }
-    for (const pick of aheadLines) {
-      const problem = aheadProblem(pick.line, pick);
-      if (problem) return setError(problem);
+    for (const line of aheadLines) {
+      const problem = aheadProblem(line);
+      if (problem) return save.refuse(problem);
     }
-    const notReceived =
-      aheadLines.length > 0 || picked.some((r) => excessOf(r, picks.get(r.grnLineId)!) > 0);
+    const notReceived = aheadLines.length > 0 || picked.some((p) => p.excess > 0);
     if (notReceived && !acceptNotReceived) {
-      return setError(
+      return save.refuse(
         "The supplier billed goods that have not come. Tick that it is right, or lower the quantity.",
       );
     }
@@ -332,124 +338,86 @@ function AllocateInvoicePage() {
     for (const c of chargeLines) {
       const value = typedNumber(c.value);
       if (!c.description.trim() || value === null || !Number.isFinite(value)) {
-        return setError("Give each charge a description and a value.");
+        return save.refuse("Give each charge a description and a value.");
       }
-      const place = c.poCharge ? { poChargeId: c.poCharge.id } : chargeForToSave(c);
-      if (typeof place === "string") return setError(place);
+      const isFor = c.poCharge ? { poChargeId: c.poCharge.id } : costForToSave(c);
+      if (typeof isFor === "string") return save.refuse(isFor);
+      const nominal = c.nominal.trim();
       chargesToSave.push({
         description: c.description.trim(),
         value: round2(value),
-        ...(c.nominal.trim() || c.poCharge ? { nominal: c.nominal.trim() } : {}),
-        ...place,
+        ...(nominal || c.poCharge ? { nominal } : {}),
+        ...isFor,
       });
     }
     const net = round2(
-      picked.reduce((total, r) => total + invoicedOf(r, picks.get(r.grnLineId)!), 0) +
-        aheadLines.reduce((total, pick) => total + aheadInvoiced(pick.line, pick), 0) +
-        chargesToSave.reduce((total, c) => total + c.value, 0),
+      sum(picked.map((p) => p.invoiced)) +
+        sum(aheadLines.map((l) => l.invoiced)) +
+        sum(chargesToSave.map((c) => c.value)),
     );
-    if (typedTaxes === null && starting.old !== null) return setError(TAX_NOT_CHOSEN);
-    const taxesSaved = taxesToSave(taxes, net, taxCodes);
-    if (typeof taxesSaved === "string") return setError(taxesSaved);
-    setBusy(true);
-    setError(null);
-    const exit = await allocate({
-      payload: {
-        supplierCode,
-        invoiceNo: invoiceNo.trim(),
-        invoiceDate: invoiceDate as IsoDate,
-        ...(internalRef.trim() ? { internalRef: internalRef.trim() } : {}),
+    const taxes = tax.toSave(net);
+    if (typeof taxes === "string") return save.refuse(taxes);
+    const saved = await save.run({
+      supplierCode,
+      invoiceNo: invoiceNo.trim(),
+      invoiceDate: invoiceDate as IsoDate,
+      receipts: picked.map(({ r, typed, quantity, poValue, invoiced }) => {
+        const nominal = typed.nominal?.trim();
+        return {
+          grnLineId: r.grnLineId,
+          ...given({
+            quantity: Math.abs(quantity - r.unallocatedQty) > 1e-9 ? quantity : undefined,
+            value: Math.abs(invoiced - poValue) >= 0.005 ? invoiced : undefined,
+            nominal: nominal === r.nominal ? undefined : nominal,
+          }),
+        };
+      }),
+      charges: chargesToSave,
+      ...given({
+        internalRef: internalRef.trim() || undefined,
         // Untouched, the server reads the terms; cleared, it has none.
-        ...(typedDue === null ? {} : { dueDate: typedDue ? (typedDue as IsoDate) : null }),
-        receipts: picked.map((r) => {
-          const pick = picks.get(r.grnLineId)!;
-          const quantity = quantityOf(r, pick);
-          const invoiced = invoicedOf(r, pick);
-          const poValue = poValueOf(r, quantity);
-          return {
-            grnLineId: r.grnLineId,
-            ...(Math.abs(quantity - r.unallocatedQty) > 1e-9 ? { quantity } : {}),
-            ...(Math.abs(invoiced - poValue) >= 0.005 ? { value: invoiced } : {}),
-            ...(pick.nominal === undefined || pick.nominal.trim() === r.nominal
-              ? {}
-              : { nominal: pick.nominal.trim() }),
-          };
-        }),
-        charges: chargesToSave,
-        ...(aheadLines.length > 0
-          ? {
-              orderLines: aheadLines.map((pick) => ({
-                poLineId: pick.line.id,
-                quantity: aheadQuantity(pick.line, pick),
-                ...(typedNumber(pick.value) === null
-                  ? {}
-                  : { value: aheadInvoiced(pick.line, pick) }),
+        dueDate: typedDue === null ? undefined : (typedDue as IsoDate) || null,
+        orderLines:
+          aheadLines.length === 0
+            ? undefined
+            : aheadLines.map(({ line, value, quantity, invoiced }) => ({
+                poLineId: line.id,
+                quantity,
+                ...(typedNumber(value) === null ? {} : { value: invoiced }),
               })),
-            }
-          : {}),
-        ...(taxesSaved.length > 0 ? { taxes: taxesSaved } : {}),
-        ...(acceptVariance ? { acceptVariance: true } : {}),
-        ...(notReceived ? { acceptNotReceived: true } : {}),
-      },
-      reactivityKeys: [purchasingKey],
+        taxes: taxes.length > 0 ? taxes : undefined,
+        acceptVariance: acceptVariance || undefined,
+        acceptNotReceived: notReceived || undefined,
+      }),
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      leaving.current = true;
-      toast.success(`Invoice ${exit.value.invoiceNo} allocated`);
-      navigate({ to: "/supplier-invoices/$id", params: { id: String(exit.value.id) } });
-      return;
-    }
-    setError(describeExit(exit));
+    if (!saved) return;
+    leaving.current = true;
+    toast.success(`Invoice ${saved.value.invoiceNo} allocated`);
+    navigate({ to: "/supplier-invoices/$id", params: { id: String(saved.value.id) } });
   };
 
-  const receiptColumns = (): ReadonlyArray<Column<UnallocatedReceipt>> => [
-    {
-      header: <span className="sr-only">Allocate</span>,
-      cell: (r) => (
-        <Checkbox
-          aria-label={`Allocate ${what(r)}`}
-          checked={picks.has(r.grnLineId)}
-          onCheckedChange={(checked) =>
-            setPick(r.grnLineId, checked === true ? { quantity: "", value: "" } : null)
-          }
-        />
-      ),
-    },
-    {
-      header: "Received",
-      priority: 2,
-      cell: (r) => date(r.receivedOn),
-      sort: (r) => r.receivedOn,
-    },
-    { header: "GRN", cell: (r) => <GoodsReceiptLink grnNo={r.grnNo} />, sort: (r) => r.grnNo },
-    {
-      header: "PO / line",
-      cell: (r) => (
-        <PurchaseOrderLink poNo={r.poNo}>
-          {r.poNo}/{r.lineNo}
-        </PurchaseOrderLink>
-      ),
-      sort: (r) => `${r.poNo}/${r.lineNo}`,
-    },
+  const receiptColumns: ReadonlyArray<Column<UnallocatedReceipt>> = [
+    tickColumn(
+      "Allocate",
+      (r) => `Allocate ${what(r)}`,
+      (r) => picks.has(r.grnLineId),
+      (r, typed) => setPick(r.grnLineId, typed),
+    ),
+    column("Received", (r) => r.receivedOn, date, { priority: 2 }),
+    column(
+      "GRN",
+      (r) => r.grnNo,
+      (grnNo) => <GoodsReceiptLink grnNo={grnNo} />,
+    ),
+    poLineColumn,
     {
       header: "Advice no.",
       priority: 3,
       cell: (r) => <OneLine text={r.supplierAdviceNo} className="max-w-36" />,
       sort: (r) => r.supplierAdviceNo,
     },
-    {
-      // With the description, what the bill is matched by: never left out.
-      header: "Part",
-      cell: (r) => (
-        <OneLine text={r.partNo ?? (r.partId === null ? null : String(r.partId))}>
-          {r.partId !== null && (
-            <PartLink partId={r.partId}>{boardSize(r.partNo) ?? r.partNo ?? r.partId}</PartLink>
-          )}
-        </OneLine>
-      ),
-      sort: (r) => r.partNo,
-    },
+    // With the description, what the bill is matched by: never left out.
+    partColumn,
     {
       header: "Description",
       className: fillColumn,
@@ -472,8 +440,7 @@ function AllocateInvoicePage() {
       sort: (r) => r.unallocatedQty,
     },
     {
-      // Board is billed per MSF, so that is what the supplier's paper has beside it. Goods priced
-      // per 1,000, or as a lot, show what one comes to.
+      // As the supplier's paper has it: board per MSF, goods priced per 1,000 or as a lot each.
       header: "PO price",
       priority: 1,
       cell: (r) => (
@@ -484,36 +451,29 @@ function AllocateInvoicePage() {
             price,
           )}{" "}
           <span className="text-muted-foreground">
-            {r.sheetFt2
-              ? "/ MSF"
-              : `/ ${perWord(pricedByTheCount(r.unitCode) ? "EAC" : r.unitCode)}`}
+            / {r.sheetFt2 ? "MSF" : perWord(pricedByTheCount(r.unitCode) ? "EAC" : r.unitCode)}
           </span>
         </>
       ),
       numeric: true,
       sort: (r) => r.unitCost,
     },
-    {
-      header: "PO value",
-      cell: (r) => moneyIn(r.unallocatedValue, buying(r)),
-      numeric: true,
-      sort: (r) => r.unallocatedValue,
-    },
+    moneyColumn("PO value", (r) => r.unallocatedValue, buying),
     {
       header: "Quantity",
       cell: (r) => {
-        const pick = picks.get(r.grnLineId);
-        const excess = pick ? excessOf(r, pick) : 0;
+        const typed = picks.get(r.grnLineId);
+        const { excess } = billedOn(r);
         return (
           <span className="inline-flex flex-col">
-            <Input
+            <QuantityInput
               aria-label={`Quantity to allocate, ${what(r)}`}
-              className="h-8 w-24 text-right"
-              inputMode="decimal"
-              disabled={!pick}
+              disabled={!typed}
               placeholder={qty(r.unallocatedQty)}
-              value={pick?.quantity ?? ""}
-              onChange={(e) => pick && setPick(r.grnLineId, { ...pick, quantity: e.target.value })}
+              value={typed?.quantity ?? ""}
+              onChange={(e) =>
+                typed && setPick(r.grnLineId, { ...typed, quantity: e.target.value })
+              }
             />
             {excess > 0 && (
               <span className="text-warning-ink text-right text-xs">
@@ -527,19 +487,15 @@ function AllocateInvoicePage() {
     {
       header: "Invoiced value",
       cell: (r) => {
-        const pick = picks.get(r.grnLineId);
-        const poValue = pick ? poValueOf(r, quantityOf(r, pick)) : r.unallocatedValue;
+        const typed = picks.get(r.grnLineId);
         return (
-          <PriceInput
+          <ValueInput
             twin={cadTwin(buying(r))}
-            decimals={2}
             aria-label={`Invoiced value, ${what(r)}`}
-            className="h-8 w-28 text-right"
-            inputMode="decimal"
-            disabled={!pick}
-            placeholder={poValue.toFixed(2)}
-            value={pick?.value ?? ""}
-            onChange={(e) => pick && setPick(r.grnLineId, { ...pick, value: e.target.value })}
+            disabled={!typed}
+            placeholder={billedOn(r).poValue.toFixed(2)}
+            value={typed?.value ?? ""}
+            onChange={(e) => typed && setPick(r.grnLineId, { ...typed, value: e.target.value })}
           />
         );
       },
@@ -547,9 +503,7 @@ function AllocateInvoicePage() {
     {
       header: "Variance",
       cell: (r) => {
-        const pick = picks.get(r.grnLineId);
-        if (!pick) return "";
-        const variance = round2(invoicedOf(r, pick) - poValueOf(r, quantityOf(r, pick)));
+        const { variance } = billedOn(r);
         return Math.abs(variance) >= 0.005 ? moneyIn(variance, buying(r)) : "";
       },
       numeric: true,
@@ -557,16 +511,16 @@ function AllocateInvoicePage() {
     {
       header: "Expense account",
       cell: (r) => {
-        const pick = picks.get(r.grnLineId);
+        const typed = picks.get(r.grnLineId);
         return (
           <Input
             aria-label={`Expense account, ${what(r)}`}
             className="h-8 w-28"
             autoComplete="off"
             maxLength={40}
-            disabled={!pick}
-            value={pick?.nominal ?? r.nominal}
-            onChange={(e) => pick && setPick(r.grnLineId, { ...pick, nominal: e.target.value })}
+            disabled={!typed}
+            value={typed?.nominal ?? r.nominal}
+            onChange={(e) => typed && setPick(r.grnLineId, { ...typed, nominal: e.target.value })}
           />
         );
       },
@@ -586,108 +540,73 @@ function AllocateInvoicePage() {
       <div {...longForm} className="contents">
         <Section title="Invoice">
           <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
-            <FieldBox id={`${id}-supplier`} label="Supplier">
-              <SupplierPicker
-                id={`${id}-supplier`}
-                value={supplierCode ?? null}
-                onChange={(code) => setSupplier(code ?? undefined)}
-              />
+            <FieldBox id={id} label="Supplier">
+              <SupplierPicker id={id} value={supplierCode ?? null} onChange={setSupplier} />
             </FieldBox>
             <InputField
-              id={`${id}-no`}
               label="Supplier invoice no."
               autoComplete="off"
               value={invoiceNo}
               onValue={setInvoiceNo}
             />
             <InputField
-              id={`${id}-ref`}
               label="Internal ref"
               autoComplete="off"
               value={internalRef}
               onValue={setInternalRef}
             />
-            <FieldBox id={`${id}-date`} label="Invoice date">
-              <Input
-                id={`${id}-date`}
-                type="date"
-                value={invoiceDate}
-                onChange={(e) => setInvoiceDate(e.target.value)}
-              />
-              <ClosedDateNote date={invoiceDate} supplier />
-              <NoPeriodNote dates={[invoiceDate]} />
-            </FieldBox>
-            <FieldBox id={`${id}-due`} label="Due date">
-              <Input
-                id={`${id}-due`}
-                type="date"
-                value={dueDate}
-                onChange={(e) => setTypedDue(e.target.value)}
-              />
-              {typedDue === null && termsDue !== null && (
-                <FieldDescription>From the supplier's terms, {terms}</FieldDescription>
-              )}
-            </FieldBox>
+            <DocumentDate label="Invoice date" value={invoiceDate} onValue={setInvoiceDate} />
+            <InputField
+              label="Due date"
+              type="date"
+              value={dueDate}
+              onValue={setTypedDue}
+              hint={
+                typedDue === null && termsDue !== null
+                  ? `From the supplier's terms, ${terms}`
+                  : undefined
+              }
+            />
           </div>
           {existing && <ExistingInvoiceNote invoice={existing} />}
         </Section>
         {supplierCode ? (
           <QueryView atom={unallocatedReceiptsAtom({ supplierCode })}>
             {(rows) => {
-              const picked = rows.filter((r) => picks.has(r.grnLineId));
-              const aheadLines = [...ahead.values()];
-              const goods = round2(
-                picked.reduce((total, r) => total + invoicedOf(r, picks.get(r.grnLineId)!), 0) +
-                  aheadLines.reduce((total, pick) => total + aheadInvoiced(pick.line, pick), 0),
-              );
+              const picked = pickedOf(rows);
               // What the supplier billed and did not send, as it will be kept.
               const notReceived = [
-                ...picked.flatMap((r) => {
-                  const excess = excessOf(r, picks.get(r.grnLineId)!);
-                  return excess === 0
-                    ? []
-                    : [
-                        {
-                          key: `r${r.grnLineId}`,
-                          text: `${countText(r, excess)} on PO ${r.poNo} line ${r.lineNo}`,
-                          value: poValueOf(r, excess),
-                        },
-                      ];
-                }),
-                ...aheadLines.map((pick) => ({
-                  key: `l${pick.line.id}`,
-                  text: `${countText(pick.line, aheadQuantity(pick.line, pick))} on PO ${pick.line.poNo} line ${pick.line.lineNo}`,
-                  value: aheadInvoiced(pick.line, pick),
+                ...picked
+                  .filter((p) => p.excess > 0)
+                  .map(({ r, excess }) => ({
+                    text: `${countText(r, excess)} on PO ${r.poNo} line ${r.lineNo}`,
+                    key: `r${r.grnLineId}`,
+                    value: poValueOf(r, excess),
+                  })),
+                ...aheadLines.map(({ line, quantity, place, invoiced }) => ({
+                  text: `${countText(line, quantity)} on ${place}`,
+                  key: `l${line.id}`,
+                  value: invoiced,
                 })),
               ];
-              const extra = round2(
-                charges.reduce((total, c) => total + (typedNumber(c.value) || 0), 0),
+              const goods = round2(
+                sum(picked.map((p) => p.invoiced)) + sum(aheadLines.map((l) => l.invoiced)),
               );
+              const extra = round2(sum(charges.map((c) => typedNumber(c.value) || 0)));
+              const net = round2(goods + extra);
+              const taxed = tax.total(net);
               const variances = [
-                ...picked.map((r) => {
-                  const pick = picks.get(r.grnLineId)!;
-                  return round2(invoicedOf(r, pick) - poValueOf(r, quantityOf(r, pick)));
-                }),
-                ...aheadLines.map((pick) =>
-                  round2(
-                    aheadInvoiced(pick.line, pick) -
-                      aheadPoValue(pick.line, aheadQuantity(pick.line, pick)),
-                  ),
-                ),
+                ...picked.map((p) => p.variance),
+                ...aheadLines.map((l) => l.variance),
                 ...charges.map(chargeVariance),
               ];
-              const listed =
-                find.trim() === ""
-                  ? rows
-                  : rows.filter((r) => picks.has(r.grnLineId) || receiptMatches(r, find));
-              const variance = round2(variances.reduce((total, v) => total + v, 0));
-              const varied = variances.some((v) => Math.abs(v) >= 0.005);
-              const tax = taxTotal(taxes, round2(goods + extra), taxCodes);
+              const words = find.trim();
+              const listed = rows.filter((r) => picks.has(r.grnLineId) || receiptMatches(r, find));
               // One PO's goods are ticked: a charge added is most likely on that PO.
-              const pickedPos = new Set(picked.map((r) => r.poNo));
-              const usualFor = pickedPos.size === 1 ? forPo([...pickedPos][0]!) : forNothing;
+              const pickedPos = new Set(picked.map((p) => p.r.poNo));
+              const usualFor = pickedPos.size === 1 ? forPo([...pickedPos][0]!) : {};
               const waiting = onPos.filter((c) => !charges.some((o) => o.poCharge?.id === c.id));
-              const currency = buying(picked[0] ?? supplier);
+              const currency = buying(picked[0]?.r ?? supplier);
               return (
                 <>
                   <Section
@@ -706,42 +625,26 @@ function AllocateInvoicePage() {
                     )}
                     <DataTable
                       rows={listed}
-                      columns={receiptColumns()}
+                      columns={receiptColumns}
                       rowKey={(r) => r.grnLineId}
                       empty={
-                        find.trim() === ""
+                        words === ""
                           ? `Nothing received from ${supplierCode} is waiting for an invoice.`
-                          : `No receipt waiting for an invoice matches "${find.trim()}".`
+                          : `No receipt waiting for an invoice matches "${words}".`
                       }
                     />
                   </Section>
                   <BilledAhead
                     key={supplierCode}
                     supplierCode={supplierCode}
-                    picks={ahead}
+                    ticked={ahead}
                     onChange={setAhead}
                   />
                   <Section
                     title="Charges"
                     description="Delivery, duty and other charges with no receipt behind them. One for a PO or a job is added to what that job cost."
                     actions={
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() =>
-                          setCharges((prev) => [
-                            ...prev,
-                            {
-                              key: rowKey(),
-                              type: "",
-                              description: "",
-                              value: "",
-                              nominal: "",
-                              ...usualFor,
-                            },
-                          ])
-                        }
-                      >
+                      <Button variant="outline" size="sm" onClick={() => addCharge(usualFor)}>
                         <PlusIcon />
                         Add charge
                       </Button>
@@ -754,11 +657,11 @@ function AllocateInvoicePage() {
                           rowKey={(c) => c.id}
                           label="Charges on its purchase orders"
                           columns={[
-                            {
-                              header: "PO",
-                              cell: (c) => <PurchaseOrderLink poNo={c.poNo} />,
-                              sort: (c) => c.poNo,
-                            },
+                            column(
+                              "PO",
+                              (c) => c.poNo,
+                              (poNo) => <PurchaseOrderLink poNo={poNo} />,
+                            ),
                             {
                               header: "Charge",
                               className: fillColumn,
@@ -770,12 +673,7 @@ function AllocateInvoicePage() {
                               cell: (c) => (c.received ? "Received" : "Nothing received yet"),
                               sort: (c) => (c.received ? 1 : 0),
                             },
-                            {
-                              header: "Value",
-                              numeric: true,
-                              cell: (c) => moneyIn(c.value, buying(c)),
-                              sort: (c) => c.value,
-                            },
+                            moneyColumn("Value", (c) => c.value, buying),
                             {
                               header: "",
                               cell: (c) => (
@@ -784,18 +682,13 @@ function AllocateInvoicePage() {
                                   size="sm"
                                   aria-label={`Bill ${c.description} on PO ${c.poNo}`}
                                   onClick={() =>
-                                    setCharges((prev) => [
-                                      ...prev,
-                                      {
-                                        key: rowKey(),
-                                        type: "",
-                                        description: c.description,
-                                        value: c.value.toFixed(2),
-                                        nominal: c.nominal,
-                                        ...forPo(c.poNo),
-                                        poCharge: c,
-                                      },
-                                    ])
+                                    addCharge({
+                                      ...forPo(c.poNo),
+                                      description: c.description,
+                                      value: c.value.toFixed(2),
+                                      nominal: c.nominal,
+                                      poCharge: c,
+                                    })
                                   }
                                 >
                                   <PlusIcon />
@@ -812,62 +705,38 @@ function AllocateInvoicePage() {
                     ) : (
                       <div className="space-y-2">
                         {charges.map((c, i) => (
-                          <div key={c.key} className="flex flex-wrap items-center gap-2">
-                            {chargeTypes.length > 0 && !c.poCharge && (
-                              <Choice
-                                value={c.type}
-                                onChange={(code) => setChargeType(c, code)}
-                                options={chargeTypes.map((t) => [t.code, t.description || t.code])}
-                                placeholder="Type of charge"
-                                className="w-44"
-                                aria-label={`Charge type, ${i + 1}`}
-                              />
-                            )}
-                            <Input
-                              aria-label={`Charge description, ${i + 1}`}
-                              className="min-w-48 flex-1"
-                              placeholder="e.g. Delivery, advice note 1234"
-                              value={c.description}
-                              onChange={(e) => setCharge(c.key, { description: e.target.value })}
-                            />
-                            <PriceInput
-                              twin={cadTwin(currency)}
-                              decimals={2}
-                              aria-label={`Charge value, ${i + 1}`}
-                              className="w-32 text-right"
-                              inputMode="decimal"
-                              value={c.value}
-                              onChange={(e) => setCharge(c.key, { value: e.target.value })}
-                            />
-                            <Input
-                              aria-label={`Expense account, charge ${i + 1}`}
-                              className="w-40"
-                              autoComplete="off"
-                              maxLength={40}
-                              placeholder="Expense account"
-                              value={c.nominal}
-                              onChange={(e) => setCharge(c.key, { nominal: e.target.value })}
-                            />
-                            {c.poCharge ? (
-                              <span className="w-36 text-sm">On PO {c.poCharge.poNo}</span>
-                            ) : (
-                              <ChargeForFields
-                                name={`charge ${i + 1}`}
-                                value={c}
-                                onChange={(value) => setCharge(c.key, value)}
-                              />
-                            )}
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label={`Remove charge ${i + 1}`}
-                              onClick={() =>
-                                setCharges((prev) => prev.filter((other) => other.key !== c.key))
-                              }
-                            >
-                              <Trash2Icon />
-                            </Button>
-                          </div>
+                          <CostFields
+                            key={c.key}
+                            kind="charge"
+                            no={i + 1}
+                            line={c}
+                            currency={currency}
+                            before={
+                              chargeTypes.length > 0 &&
+                              !c.poCharge && (
+                                <Choice
+                                  value={c.type}
+                                  onChange={(code) => setChargeType(c, code)}
+                                  options={chargeTypes.map((t) => [
+                                    t.code,
+                                    t.description || t.code,
+                                  ])}
+                                  placeholder="Type of charge"
+                                  className="w-44"
+                                  aria-label={`Charge type, ${i + 1}`}
+                                />
+                              )
+                            }
+                            isFor={
+                              c.poCharge && (
+                                <span className="w-36 text-sm">On PO {c.poCharge.poNo}</span>
+                              )
+                            }
+                            onChange={(patch) => setCharge(c.key, patch)}
+                            onRemove={() =>
+                              setCharges((prev) => prev.filter((other) => other.key !== c.key))
+                            }
+                          />
                         ))}
                       </div>
                     )}
@@ -880,13 +749,10 @@ function AllocateInvoicePage() {
                         : "GST, PST or HST as the supplier printed it. Left blank, it is the code's rate on the goods and charges."
                     }
                   >
-                    {starting.old !== null && (
-                      <OldTaxCodeNote supplierCode={supplierCode} code={starting.old} />
-                    )}
-                    <TaxFields
-                      rows={taxes}
-                      onChange={setTypedTaxes}
-                      base={round2(goods + extra)}
+                    <SupplierTaxFields
+                      tax={tax}
+                      supplierCode={supplierCode}
+                      base={net}
                       currency={currency}
                     />
                   </Section>
@@ -896,22 +762,23 @@ function AllocateInvoicePage() {
                         className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-4"
                         data-testid="allocation-totals"
                       >
-                        <dt className="text-muted-foreground">Goods</dt>
-                        <dd className="tabular-nums">{formatMoneyIn(goods, currency)}</dd>
-                        <dt className="text-muted-foreground">Charges</dt>
-                        <dd className="tabular-nums">{formatMoneyIn(extra, currency)}</dd>
-                        <dt className="text-muted-foreground">Before tax</dt>
-                        <dd className="tabular-nums">
-                          {formatMoneyIn(round2(goods + extra), currency)}
-                        </dd>
-                        <dt className="text-muted-foreground">Tax</dt>
-                        <dd className="tabular-nums">{formatMoneyIn(tax, currency)}</dd>
-                        <dt className="text-muted-foreground">Invoice total</dt>
-                        <dd className="font-medium tabular-nums">
-                          {formatMoneyIn(round2(goods + extra + tax), currency)}
-                        </dd>
-                        <dt className="text-muted-foreground">Variance from PO prices</dt>
-                        <dd className="tabular-nums">{formatMoneyIn(variance, currency)}</dd>
+                        {(
+                          [
+                            ["Goods", goods],
+                            ["Charges", extra],
+                            ["Before tax", net],
+                            ["Tax", taxed],
+                            ["Invoice total", round2(goods + extra + taxed), "font-medium"],
+                            ["Variance from PO prices", round2(sum(variances))],
+                          ] as const
+                        ).map(([label, amount, look]) => (
+                          <Fragment key={label}>
+                            <dt className="text-muted-foreground">{label}</dt>
+                            <dd className={cn("tabular-nums", look)}>
+                              {formatMoneyIn(amount, currency)}
+                            </dd>
+                          </Fragment>
+                        ))}
                       </dl>
                       {notReceived.length > 0 && (
                         <div
@@ -921,10 +788,7 @@ function AllocateInvoicePage() {
                         >
                           <p className="font-medium">
                             Billed and not received:{" "}
-                            {formatMoneyIn(
-                              round2(notReceived.reduce((total, n) => total + n.value, 0)),
-                              currency,
-                            )}
+                            {formatMoneyIn(round2(sum(notReceived.map((n) => n.value))), currency)}
                           </p>
                           <ul className="list-disc pl-5">
                             {notReceived.map((n) => (
@@ -937,33 +801,24 @@ function AllocateInvoicePage() {
                             It is kept apart from the goods that came. If they come later they are
                             not billed again; until then a follow-up asks the supplier for a credit.
                           </p>
-                          <div className="flex items-center gap-2">
-                            <Checkbox
-                              id={`${id}-not-received`}
-                              checked={acceptNotReceived}
-                              onCheckedChange={(checked) => setAcceptNotReceived(checked === true)}
-                            />
-                            <Label htmlFor={`${id}-not-received`} className="font-normal">
-                              Yes, the supplier billed goods that have not come
-                            </Label>
-                          </div>
+                          <TickBox
+                            label="Yes, the supplier billed goods that have not come"
+                            checked={acceptNotReceived}
+                            onChange={setAcceptNotReceived}
+                          />
                         </div>
                       )}
-                      {varied ? (
-                        <div className="flex items-center gap-2 text-sm">
-                          <Checkbox
-                            id={`${id}-variance`}
-                            checked={acceptVariance}
-                            onCheckedChange={(checked) => setAcceptVariance(checked === true)}
-                          />
-                          <Label htmlFor={`${id}-variance`} className="font-normal">
-                            Accept the difference from the PO prices
-                          </Label>
-                        </div>
-                      ) : null}
-                      <Refusal message={error} />
-                      <Button data-save disabled={busy} onClick={() => submit(rows)}>
-                        {busy && <Loader2Icon className="animate-spin" />}
+                      {variances.some((v) => Math.abs(v) >= 0.005) && (
+                        <TickBox
+                          className="text-sm"
+                          label="Accept the difference from the PO prices"
+                          checked={acceptVariance}
+                          onChange={setAcceptVariance}
+                        />
+                      )}
+                      <Refusal message={save.error} />
+                      <Button data-save disabled={save.busy} onClick={() => submit(rows)}>
+                        {save.busy && <Loader2Icon className="animate-spin" />}
                         Allocate invoice
                       </Button>
                     </div>
@@ -984,29 +839,23 @@ function AllocateInvoicePage() {
   );
 }
 
-type AheadPicks = ReadonlyMap<number, AheadPick & { readonly line: PurchaseOrderBookLine }>;
-
 /**
  * Goods on order the supplier billed before any of them came (paid with the order, or an invoice
  * ahead of the truck): their PO lines to tick, shown when asked for.
  */
 function BilledAhead({
   supplierCode,
-  picks,
+  ticked,
   onChange,
 }: {
   readonly supplierCode: string;
-  readonly picks: AheadPicks;
-  readonly onChange: (picks: AheadPicks) => void;
+  readonly ticked: ReadonlyMap<number, Ahead>;
+  readonly onChange: (lineId: number, ahead: Ahead | null) => void;
 }) {
   const { buying } = useCadRates();
   const [open, setOpen] = useState(false);
-  const set = (line: PurchaseOrderBookLine, pick: AheadPick | null) => {
-    const next = new Map(picks);
-    if (pick === null) next.delete(line.id);
-    else next.set(line.id, { ...pick, line });
-    onChange(next);
-  };
+  const set = (line: PurchaseOrderBookLine, typed: Typed | null) =>
+    onChange(line.id, typed && { ...typed, line });
   const name = (l: PurchaseOrderBookLine) => `PO ${l.poNo} line ${l.lineNo}`;
   return (
     <Section
@@ -1025,39 +874,25 @@ function BilledAhead({
         <QueryView atom={supplierLinesToComeAtom(supplierCode)}>
           {(lines) => (
             <DataTable
-              rows={lines.filter((l) => picks.has(l.id) || stillToBill(l) > 0)}
+              rows={lines.filter((l) => ticked.has(l.id) || stillToBill(l) > 0)}
               rowKey={(l) => l.id}
               label="Goods still to come"
               empty={`Nothing on order from ${supplierCode} is still to come and unbilled.`}
               columns={[
-                {
-                  header: <span className="sr-only">Billed</span>,
-                  cell: (l) => (
-                    <Checkbox
-                      aria-label={`Billed, ${name(l)}`}
-                      checked={picks.has(l.id)}
-                      onCheckedChange={(checked) =>
-                        set(l, checked === true ? { quantity: "", value: "" } : null)
-                      }
-                    />
-                  ),
-                },
-                {
-                  header: "PO / line",
-                  cell: (l) => (
-                    <PurchaseOrderLink poNo={l.poNo}>
-                      {l.poNo}/{l.lineNo}
-                    </PurchaseOrderLink>
-                  ),
-                  sort: (l) => `${l.poNo}/${l.lineNo}`,
-                },
+                tickColumn(
+                  "Billed",
+                  (l) => `Billed, ${name(l)}`,
+                  (l) => ticked.has(l.id),
+                  set,
+                ),
+                poLineColumn,
                 {
                   header: "Description",
                   className: fillColumn,
                   cell: (l) => <OneLine fill text={purchaseLineText(l)} />,
                   sort: purchaseLineText,
                 },
-                { header: "Due", priority: 1, cell: (l) => date(l.dueOn), sort: (l) => l.dueOn },
+                column("Due", (l) => l.dueOn, date, { priority: 1 }),
                 {
                   header: "Still to come",
                   numeric: true,
@@ -1067,18 +902,14 @@ function BilledAhead({
                 {
                   header: "Quantity",
                   cell: (l) => {
-                    const pick = picks.get(l.id);
+                    const typed = ticked.get(l.id);
                     return (
-                      <Input
+                      <QuantityInput
                         aria-label={`Quantity billed, ${name(l)}`}
-                        className="h-8 w-24 text-right"
-                        inputMode="decimal"
-                        disabled={!pick}
+                        disabled={!typed}
                         placeholder={qty(stillToBill(l))}
-                        value={pick?.quantity ?? ""}
-                        onChange={(e) =>
-                          pick && set(l, { value: pick.value, quantity: e.target.value })
-                        }
+                        value={typed?.quantity ?? ""}
+                        onChange={(e) => typed && set(l, { ...typed, quantity: e.target.value })}
                       />
                     );
                   },
@@ -1086,21 +917,15 @@ function BilledAhead({
                 {
                   header: "Invoiced value",
                   cell: (l) => {
-                    const pick = picks.get(l.id);
-                    const quantity = pick ? aheadQuantity(l, pick) : stillToBill(l);
+                    const typed = ticked.get(l.id);
                     return (
-                      <PriceInput
+                      <ValueInput
                         twin={cadTwin(buying(l))}
-                        decimals={2}
                         aria-label={`Value billed, ${name(l)}`}
-                        className="h-8 w-28 text-right"
-                        inputMode="decimal"
-                        disabled={!pick}
-                        placeholder={aheadPoValue(l, quantity).toFixed(2)}
-                        value={pick?.value ?? ""}
-                        onChange={(e) =>
-                          pick && set(l, { quantity: pick.quantity, value: e.target.value })
-                        }
+                        disabled={!typed}
+                        placeholder={aheadBilling(l, typed).poValue.toFixed(2)}
+                        value={typed?.value ?? ""}
+                        onChange={(e) => typed && set(l, { ...typed, value: e.target.value })}
                       />
                     );
                   },
