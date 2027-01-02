@@ -205,6 +205,7 @@ const workJob = (
     used,
     rolls: plans.map((p) => ({ widthIn: p.widthIn, availableLinFt: free(p), linFt: p.linFt })),
   });
+
   return {
     worked: plans.map((plan, i): Worked => ({ plan, figures: result.rolls[i] ?? null })),
     shortSheets: result.shortSheets,
@@ -272,6 +273,7 @@ export const loadJobRolls = Effect.fn("jobRolls.load")(function* (
     sql,
     all.filter((p) => p.woNo !== woNo && p.usedOn === null && OPEN.includes(p.jobStatus)),
   );
+
   const heldElsewhere = (palletId: number) =>
     others.filter((o) => o.plan.palletId === palletId).reduce((sum, o) => sum + o.linFt, 0);
   const freeTo = (p: { palletId: number; lbs: number; widthIn: number; lbPerMsf: number }) =>

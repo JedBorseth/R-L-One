@@ -139,6 +139,7 @@ export class SupplierRequests extends Context.Service<SupplierRequests>()(
           LIMIT ${input.limit ?? 500} OFFSET ${input.offset ?? 0}
         `.pipe(readRequests);
       });
+
       const get = Effect.fn("SupplierRequests.get")(function* (requestNo: number) {
         const [request] = yield* sql`${select} WHERE r.request_no = ${requestNo}`.pipe(
           readRequests,
@@ -158,6 +159,7 @@ export class SupplierRequests extends Context.Service<SupplierRequests>()(
         `.pipe(readState);
         return row ?? (yield* notFound("SupplierRequest", requestNo));
       });
+
       const refuse = (requestNo: number, message: string) =>
         invalidState("SupplierRequest", requestNo, message);
 

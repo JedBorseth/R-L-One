@@ -63,6 +63,7 @@ const readLineRows = rowsOf({
   movedBefore: Schema.NullOr(Schema.Number),
   movedAt: Schema.NullOr(Schema.Date),
 });
+
 /** `lineSelect`'s rows, with what moved since the count put together. */
 const readLines = <E, R>(query: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
   query.pipe(
@@ -146,6 +147,7 @@ const readCountState = rowsOf({
   kind: StockPartKind,
   partNo: Schema.String,
 });
+
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 const scopeLabels = {

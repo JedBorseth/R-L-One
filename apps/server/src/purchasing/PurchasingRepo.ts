@@ -288,6 +288,7 @@ const readGrnPallets = rowsOf({
   issuedTo: Schema.NullOr(Schema.Int),
   despatched: Schema.Boolean,
 });
+
 /** JSON, so the drawing's approval date is text, while the row's own dates are dates. */
 const jsonTooling = { tooling: Schema.toCodecJson(PurchaseOrderLine.fields.tooling) };
 const readLineRows = rowsOf({ ...PurchaseOrderLine.fields, ...jsonTooling });
@@ -307,6 +308,7 @@ const readOrders = rowsOf({
   followUps: Schema.toCodecJson(orderFields.followUps),
   sends: Schema.toCodecJson(orderFields.sends),
 });
+
 const sum = (values: ReadonlyArray<number>) => values.reduce((a, b) => a + b, 0);
 /** A quantity to 2 decimals, as stored. */
 const qty = (value: number) => Math.round(value * 100) / 100;
@@ -514,6 +516,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           ON CONFLICT DO NOTHING
         `.pipe(Effect.orDie);
       });
+
       const flagIfShort = (line: {
         readonly id: number;
         readonly quantity: number;
@@ -644,6 +647,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         `.pipe(readOrders);
         return rows.map((row) => new PurchaseOrder(row));
       });
+
       const getPurchaseOrder = Effect.fn("PurchasingRepo.getPurchaseOrder")(function* (
         poNo: number,
       ) {
@@ -1043,6 +1047,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         yield* requireRecord(sql, "DeliveryAddress", ["delivery_addresses", "id"], address);
         yield* requireRecord(sql, "SalesOrder", ["sales_orders", "order_no"], salesOrderNo);
       });
+
       /**
        * The delivery address a PO delivered to the customer keeps: null for a back-to-back PO with a
        * sales order, which goes wherever that order goes.
@@ -1113,6 +1118,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           }),
         );
       });
+
       /**
        * The supplier's price per MSF for `ft2` of a board part, in the order's currency: from its own
        * bands for the grade, else its linked price book; 0 when it has none.
@@ -2093,6 +2099,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         `.pipe(readReceiptLines);
         return new GoodsReceipt({ ...summary, lines });
       });
+
       const replay = Effect.fn("PurchasingRepo.replay")(function* (
         key: string | undefined,
         poNo: number,

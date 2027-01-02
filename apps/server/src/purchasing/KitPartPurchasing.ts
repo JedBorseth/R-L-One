@@ -3,7 +3,6 @@ import {
   convertPrice,
   HOME_CURRENCY,
   HOME_PRICE_CURRENCY,
-  type IsoDate,
   KitPartProposal,
   kitPartBuyQty,
   kitPartPriceEach,
@@ -16,11 +15,12 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import { componentsFor } from "../production/kitCosting.ts";
 import { HELD_QTY, ON_ORDER_QTY, USED_QTY } from "../production/kitRows.ts";
 import { invalid, invalidState } from "../shared/refusals.ts";
-import { atomic, rowsAs } from "../shared/rows.ts";
+import { atomic, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { buyingRates, supplierCurrency } from "./buyingRate.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
@@ -30,18 +30,15 @@ export interface RaiseKitPartsInput {
   readonly notes?: string;
 }
 
-const { exchangeRate: _rate, ...ProposalFields } = KitPartProposal.fields;
-const NeedRow = Schema.Struct({
-  ...ProposalFields,
+const readNeeds = rowsOf({
+  ...Struct.omit(KitPartProposal.fields, ["exchangeRate", "requiredQty", "quantity"]),
   /** The unit cost is a cost on the kit, in Canadian dollars: not the supplier's own price. */
   costed: Schema.Boolean,
-  requiredBy: Schema.String,
   kind: Schema.String,
   used: Schema.Number,
   held: Schema.Number,
   onOrder: Schema.Number,
 });
-const readNeeds = rowsAs(NeedRow);
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
@@ -71,7 +68,6 @@ export class KitPartPurchasing extends Context.Service<KitPartPurchasing>()(
                  p.id AS "partId", p.part_no AS "partNo", p.kind,
                  coalesce(nullif(p.description, ''), v.description, '') AS description,
                  w.quantity::float8 AS "kitQuantity", k.qty_per_kit::float8 AS "qtyPerKit",
-                 0::float8 AS "requiredQty", 0::float8 AS quantity,
                  coalesce((SELECT min(o.planned_on) FROM job_operations o
                            WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL), w.due_on)::text
                    AS "requiredBy",
@@ -119,7 +115,6 @@ export class KitPartPurchasing extends Context.Service<KitPartPurchasing>()(
             ...need,
             ...currency,
             unitCost: unitCost === null ? null : roundPrice(unitCost),
-            requiredBy: need.requiredBy as IsoDate,
             requiredQty,
             quantity,
           });
@@ -148,15 +143,16 @@ export class KitPartPurchasing extends Context.Service<KitPartPurchasing>()(
           (yield* build(kitWoNos)).map((need) => [keyOf(need.proposal), need]),
         );
 
-        interface Group {
-          readonly supplierCode: string;
-          readonly type: "stocked_product" | "sundry";
-          readonly lines: Array<NewPurchaseOrderLine>;
-          readonly kits: Set<number>;
-          readonly orders: Set<number | null>;
-          readonly setups: Array<string>;
-        }
-        const groups = new Map<string, Group>();
+        const groups = new Map<
+          string,
+          {
+            readonly supplierCode: string;
+            readonly type: "stocked_product" | "sundry";
+            readonly lines: Array<NewPurchaseOrderLine>;
+            readonly salesOrders: Set<number | null>;
+            readonly setups: Array<string>;
+          }
+        >();
         for (const line of input.lines) {
           const need = current.get(keyOf(line));
           if (!need) {
@@ -170,20 +166,18 @@ export class KitPartPurchasing extends Context.Service<KitPartPurchasing>()(
           const currency = yield* supplierCurrency(sql, line.supplierCode);
           const proposed = kitPartPriceEach(proposal, currency, line.quantity);
           const price = line.price ?? proposed;
-          if (price === null) {
-            return yield* invalid(`enter a price for ${proposal.partNo}`);
-          }
+          if (price === null) return yield* invalid(`enter a price for ${proposal.partNo}`);
           // A bought-in spec is a finished part; anything else bought in is an `other` part.
           const type = kind === "finished" ? "stocked_product" : "sundry";
           const key = `${line.supplierCode}/${type}`;
-          const group: Group = groups.get(key) ?? {
+          const group = groups.get(key) ?? {
             supplierCode: line.supplierCode,
             type,
             lines: [],
-            kits: new Set(),
-            orders: new Set(),
+            salesOrders: new Set(),
             setups: [],
           };
+          groups.set(key, group);
           group.lines.push({
             partId: proposal.partId,
             description: proposal.description,
@@ -201,30 +195,28 @@ export class KitPartPurchasing extends Context.Service<KitPartPurchasing>()(
               `${proposal.partNo}'s price includes its one-time set-up of ${moneyText(setup, currency)}.`,
             );
           }
-          group.kits.add(line.kitWoNo);
-          group.orders.add(proposal.salesOrderNo);
-          groups.set(key, group);
+          group.salesOrders.add(proposal.salesOrderNo);
         }
 
         const orders: Array<PurchaseOrder> = [];
-        for (const group of groups.values()) {
-          const [salesOrderNo] = group.orders;
-          const kits = [...group.kits];
+        for (const { supplierCode, type, lines, salesOrders, setups } of groups.values()) {
+          const [salesOrderNo] = salesOrders;
+          const kits = [...new Set(lines.map((line) => line.worksOrderNo))];
           orders.push(
             yield* purchasing
               .createPurchaseOrder({
-                type: group.type,
+                type,
                 category: "bought_in",
-                supplierCode: group.supplierCode,
+                supplierCode,
                 notes: [
                   `Parts for kit ${kits.length === 1 ? "job" : "jobs"} ${kits.join(", ")}.`,
-                  ...group.setups,
-                  ...(input.notes?.trim() ? [input.notes.trim()] : []),
-                ].join("\n"),
-                ...(group.orders.size === 1 && typeof salesOrderNo === "number"
-                  ? { salesOrderNo }
-                  : {}),
-                lines: group.lines,
+                  ...setups,
+                  input.notes?.trim(),
+                ]
+                  .filter(Boolean)
+                  .join("\n"),
+                ...(salesOrders.size === 1 && salesOrderNo ? { salesOrderNo } : {}),
+                lines,
               })
               // Every stocked-product line above accepts the kit's own version.
               .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die)),

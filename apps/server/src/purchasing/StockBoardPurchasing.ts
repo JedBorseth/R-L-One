@@ -204,6 +204,7 @@ export class StockBoardPurchasing extends Context.Service<StockBoardPurchasing>(
           sql,
           parts.filter((p) => stockBoardForStock(p) < 0).map((p) => p.partId),
         );
+
         const shortFor = (partId: number) =>
           promises.filter((n) => n.partId === partId).map(({ woNo, sheets }) => ({ woNo, sheets }));
 

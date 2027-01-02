@@ -100,6 +100,7 @@ const readSheets = rowsOf({
   deckle16ths: Schema.Int,
   chop16ths: Schema.Int,
 });
+
 /** A sheet, width × length in inches, as staff read it: "37.625 × 46 in". */
 const sizeText = (width16ths: number | null, length16ths: number | null) =>
   width16ths && length16ths
@@ -300,6 +301,7 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
           })}
         `.pipe(Effect.orDie);
       });
+
       /**
        * Tells who sent decision `id` for a decision (`sender`), or who last sent it back
        * (`returner`), what just happened to it, on the bell and their devices (a `change`

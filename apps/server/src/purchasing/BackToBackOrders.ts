@@ -7,15 +7,14 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import { OrderEntry } from "../sales/OrderEntry.ts";
-import { atomic, rowsAs } from "../shared/rows.ts";
+import { atomic, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 
-const JobRow = Schema.Struct({ lineId: Schema.Int, woNo: Schema.Int });
-const readJobs = rowsAs(JobRow);
-
+const readJobs = rowsOf({ lineId: Schema.Int, woNo: Schema.Int });
 /**
  * Back-to-back orders (OrderlineBOX `PCKt018`): the customer's sales order and the supplier's
  * back-to-back PO (40xxx) for the same items, entered together. Sales line n is bought on PO
@@ -33,66 +32,59 @@ export class BackToBackOrders extends Context.Service<BackToBackOrders>()(
       const enter = Effect.fn("BackToBackOrders.enter")(function* (
         input: EnterBackToBackOrderInput,
       ) {
-        return yield* Effect.gen(function* () {
-          yield* holdNumbers(sql, "sales_order", "job", "purchase");
-          const deliverTo = input.deliverTo ?? "company";
-          const deliveryAddressId = input.deliveryAddressId ?? null;
-          const salesLines = input.lines.map((l) => ({
-            specNo: l.specNo,
-            ...(l.versionNo === undefined ? {} : { versionNo: l.versionNo }),
-            quantity: l.quantity,
-            ...(l.sellPrice === undefined ? {} : { price: l.sellPrice }),
-            dueOn: l.dueOn,
-            ...(l.customerPo === undefined ? {} : { customerPo: l.customerPo }),
-            ...(l.description === undefined ? {} : { description: l.description }),
-          }));
-          const order = yield* entry
-            .enter({
-              customerCode: input.customerCode,
-              ...(input.customerPo === undefined ? {} : { customerPo: input.customerPo }),
-              ...(input.orderDate === undefined ? {} : { orderDate: input.orderDate }),
-              deliveryAddressId,
-              lines: [salesLines[0]!, ...salesLines.slice(1)],
-            })
-            .pipe(
-              Effect.catchTag("OrderLineRefused", (e) =>
-                Effect.fail(new BackToBackLineRefused({ line: e.line, message: e.message })),
-              ),
-            );
-          const lines = [...order.lines].sort((a, b) => a.lineNo - b.lineNo);
-          const jobs = yield* sql`
+        yield* holdNumbers(sql, "sales_order", "job", "purchase");
+        const salesLine = ({ sellPrice, ...line }: (typeof input.lines)[number]) => ({
+          ...Struct.pick(line, [
+            "specNo",
+            "versionNo",
+            "quantity",
+            "dueOn",
+            "customerPo",
+            "description",
+          ]),
+          ...(sellPrice === undefined ? {} : { price: sellPrice }),
+        });
+        const [first, ...rest] = input.lines;
+        const order = yield* entry
+          .enter({
+            ...Struct.pick(input, ["customerCode", "customerPo", "orderDate"]),
+            deliveryAddressId: input.deliveryAddressId ?? null,
+            lines: [salesLine(first), ...rest.map(salesLine)],
+          })
+          .pipe(
+            Effect.catchTag("OrderLineRefused", (e) =>
+              Effect.fail(new BackToBackLineRefused({ line: e.line, message: e.message })),
+            ),
+          );
+        const lines = [...order.lines].sort((a, b) => a.lineNo - b.lineNo);
+        const jobs = yield* sql`
             SELECT sales_order_line_id AS "lineId", wo_no AS "woNo" FROM works_orders
             WHERE sales_order_line_id IN ${sql.in(lines.map((l) => l.id))}
               AND status <> 'cancelled'
           `.pipe(readJobs);
-          const jobOf = new Map(jobs.map((j) => [j.lineId, j.woNo]));
-          const purchaseOrder = yield* purchasing
-            .createPurchaseOrder({
-              type: "back_to_back",
-              supplierCode: input.supplierCode,
-              salesOrderNo: order.orderNo,
-              // Delivered to the customer, the PO goes wherever the order goes.
-              deliverTo,
-              ...(input.notes === undefined ? {} : { notes: input.notes }),
-              ...(input.orderDate === undefined ? {} : { orderDate: input.orderDate }),
-              lines: input.lines.map((l, index) => {
-                const soLine = lines[index]!;
-                const woNo = jobOf.get(soLine.id);
-                return {
-                  salesOrderLineId: soLine.id,
-                  quantity: l.quantity,
-                  dueOn: l.requiredBy ?? l.dueOn,
-                  ...(l.supplierPrice === undefined ? {} : { price: l.supplierPrice }),
-                  ...(l.unitCode === undefined ? {} : { unitCode: l.unitCode }),
-                  ...(l.supplierRef === undefined ? {} : { supplierRef: l.supplierRef }),
-                  ...(woNo === undefined ? {} : { worksOrderNo: woNo }),
-                };
-              }),
-            })
-            .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
-          return new BackToBackOrder({ salesOrderNo: order.orderNo, purchaseOrder });
-        }).pipe(atomic(sql));
-      });
+        const jobOf = new Map(jobs.map((j) => [j.lineId, j.woNo]));
+        const purchaseOrder = yield* purchasing
+          .createPurchaseOrder({
+            type: "back_to_back",
+            ...Struct.pick(input, ["supplierCode", "notes", "orderDate"]),
+            salesOrderNo: order.orderNo,
+            // Delivered to the customer, the PO goes wherever the order goes.
+            deliverTo: input.deliverTo ?? "company",
+            lines: input.lines.map((l, index) => {
+              const soLine = lines[index]!;
+              const woNo = jobOf.get(soLine.id);
+              return {
+                salesOrderLineId: soLine.id,
+                ...Struct.pick(l, ["quantity", "unitCode", "supplierRef"]),
+                dueOn: l.requiredBy ?? l.dueOn,
+                ...(l.supplierPrice === undefined ? {} : { price: l.supplierPrice }),
+                ...(woNo === undefined ? {} : { worksOrderNo: woNo }),
+              };
+            }),
+          })
+          .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
+        return new BackToBackOrder({ salesOrderNo: order.orderNo, purchaseOrder });
+      }, atomic(sql));
 
       return { enter };
     }),

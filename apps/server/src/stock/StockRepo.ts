@@ -75,6 +75,7 @@ const readValuation = rowsOf({
   wipJobs: Schema.Int,
   lines: Schema.Array(StockValuationLine),
 });
+
 /** Sixteenths as decimal inches for a part number: 768 → "48", 628 → "39.25". */
 const partNoInches = (sixteenths: number) => inchesText(sixteenths / 16);
 
@@ -197,6 +198,7 @@ export class StockRepo extends Context.Service<StockRepo>()("rl-one/stock/StockR
         return yield* invalidState("WorksOrder", worksOrderNo, `The job is ${job.status}`);
       }
     });
+
     const findPart = (id: number) =>
       sql`${partSelect} WHERE p.id = ${id}`.pipe(
         readParts,
@@ -229,6 +231,7 @@ export class StockRepo extends Context.Service<StockRepo>()("rl-one/stock/StockR
         (yield* specCostEach(sql, part.specVersionId, quantity, { orSmallestBreak: true }));
       return cost && cost > 0 ? cost : (part.sheetCost ?? 0);
     });
+
     const listParts = Effect.fn("StockRepo.listParts")(function* (input: Sent["listParts"]) {
       const { limit, offset } = pageOf(input);
       const where = given(
@@ -550,6 +553,7 @@ export class StockRepo extends Context.Service<StockRepo>()("rl-one/stock/StockR
       }
       return yield* getPart(part.id);
     }, atomic(sql));
+
     /**
      * Used in warehouse: stock taken for RL's own warehouse team, as `warehouse_use`
      * movements (their own type, with who and when), from one pallet or from free pallets
@@ -719,6 +723,7 @@ export class StockRepo extends Context.Service<StockRepo>()("rl-one/stock/StockR
       );
       return going.map(({ to, pallet }) => new StockPallet({ ...pallet, locationCode: to }));
     }, atomic(sql));
+
     const splitPallet = Effect.fn("StockRepo.splitPallet")(function* (input: Sent["splitPallet"]) {
       const locked = yield* ledger.lockPallet(input.palletId);
       const pallet = yield* findPallet(locked.id);

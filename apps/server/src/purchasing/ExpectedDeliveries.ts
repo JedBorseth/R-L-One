@@ -21,18 +21,11 @@ import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { boardLineItemNo } from "./boardLineItem.ts";
 import { EXPECTED_ON } from "./expectedOn.ts";
 import { palletEstimateSql } from "./palletEstimate.ts";
+import { given } from "./sqlParts.ts";
 
 const readRows = rowsAs(ExpectedDelivery);
 const readChanges = rowsAs(ExpectedDeliveryChange);
-const LateGoods = Schema.Struct({ id: Schema.Int, orderNo: Schema.Int, poNo: Schema.Int });
-const readLate = rowsAs(LateGoods);
-const readStates = rowsOf({ id: Schema.Int, status: Schema.String });
-const readDetails = rowsOf({
-  status: Schema.String,
-  unloadSpot: Schema.NullOr(Schema.String),
-  unloadMachineCode: Schema.NullOr(Schema.String),
-});
-
+const readLate = rowsOf({ id: Schema.Int, orderNo: Schema.Int, poNo: Schema.Int });
 export interface ListInput {
   readonly kinds?: ReadonlyArray<DeliveryKind>;
   readonly supplierCode?: string;
@@ -84,16 +77,13 @@ export class ExpectedDeliveries extends Context.Service<ExpectedDeliveries>()(
 
       const list = Effect.fn("ExpectedDeliveries.list")(function* (input: ListInput) {
         const today = businessDate();
-        const where = [
-          ...(input.kinds !== undefined
-            ? input.kinds.length === 0
-              ? [sql`false`]
-              : [sql`x.kind IN ${sql.in([...input.kinds])}`]
-            : []),
-          ...(input.supplierCode ? [sql`x."supplierCode" = ${input.supplierCode}`] : []),
-          ...(input.to ? [sql`(x."etaOn" IS NULL OR x."etaOn"::date <= ${input.to}::date)`] : []),
-          ...(input.ids ? [sql`x."poLineId" IN ${sql.in([...input.ids])}`] : []),
-        ];
+        const { kinds, supplierCode, to, ids } = input;
+        const where = given(
+          kinds && (kinds.length === 0 ? sql`false` : sql`x.kind IN ${sql.in(kinds)}`),
+          supplierCode && sql`x."supplierCode" = ${supplierCode}`,
+          to && sql`(x."etaOn" IS NULL OR x."etaOn"::date <= ${to}::date)`,
+          ids && sql`x."poLineId" IN ${sql.in(ids)}`,
+        );
         // The customer and job a line is for, as the order book finds them: its sales order
         // line, else its job; the customer is that order's, else the PO's sales order's, else
         // the finished part's.
@@ -194,7 +184,7 @@ export class ExpectedDeliveries extends Context.Service<ExpectedDeliveries>()(
             WHERE ${sql.literal(STILL_TO_COME)}
               -- Lines asked for by name come either way: a supplier's new date for goods going
               -- straight to the customer is set from the PO chase list.
-              AND ${input.ids ? sql`true` : sql.literal(COMES_HERE)}
+              AND ${ids ? sql`true` : sql.literal(COMES_HERE)}
           ) x
           WHERE ${sql.and(where)}
           ORDER BY x."etaOn" NULLS LAST,
@@ -205,30 +195,27 @@ export class ExpectedDeliveries extends Context.Service<ExpectedDeliveries>()(
       });
 
       /** Lines `ids` with their status, locked for the change; fails for one not still to come. */
-      const lockStillToCome = (ids: ReadonlyArray<number>) =>
-        Effect.gen(function* () {
-          const rows = yield* sql`
-            SELECT l.id,
-                   CASE WHEN ${sql.literal(STILL_TO_COME)} THEN 'to_come' ELSE l.status END AS status
+      const lockStillToCome = Effect.fn("ExpectedDeliveries.lockStillToCome")(function* (
+        ids: ReadonlyArray<number>,
+      ) {
+        const rows = yield* sql<{ id: number; toCome: boolean }>`
+            SELECT l.id, (${sql.literal(STILL_TO_COME)}) AS "toCome"
             FROM purchase_order_lines l
-            WHERE l.id IN ${sql.in([...ids])}
+            WHERE l.id IN ${sql.in(ids)}
             ORDER BY l.id
             FOR UPDATE OF l
-          `.pipe(readStates);
-          const found = new Set(rows.map((r) => r.id));
-          const missing = ids.find((id) => !found.has(id));
-          if (missing !== undefined) {
-            return yield* notFound("PurchaseOrderLine", missing);
-          }
-          const done = rows.find((r) => r.status !== "to_come");
-          if (done) {
-            return yield* invalidState(
-              "PurchaseOrderLine",
-              done.id,
-              "that line is no longer expected: it has been received in full or closed",
-            );
-          }
-        });
+          `;
+        const missing = ids.find((id) => !rows.some((row) => row.id === id));
+        if (missing !== undefined) return yield* notFound("PurchaseOrderLine", missing);
+        const done = rows.find((row) => !row.toCome);
+        if (done) {
+          return yield* invalidState(
+            "PurchaseOrderLine",
+            done.id,
+            "that line is no longer expected: it has been received in full or closed",
+          );
+        }
+      });
 
       /**
        * Of lines `ids`, those bought for an order that a move to `etaOn` makes later than before
@@ -243,24 +230,13 @@ export class ExpectedDeliveries extends Context.Service<ExpectedDeliveries>()(
           LEFT JOIN sales_order_lines sol ON sol.id = coalesce(
             l.sales_order_line_id, job_line_id(w.sales_order_line_id, w.split_from_wo_no))
           JOIN sales_orders so ON so.order_no = coalesce(sol.order_no, po.sales_order_no)
-          WHERE l.id IN ${sql.in([...ids])} AND so.status = 'open'
+          WHERE l.id IN ${sql.in(ids)} AND so.status = 'open'
             AND ${sql.literal(EXPECTED_ON("l"))} IS DISTINCT FROM ${etaOn}::date
             AND coalesce(${sql.literal(EXPECTED_ON("l"))} < ${etaOn}::date, true)
             AND ${etaOn}::date > coalesce(sol.due_on, (
               SELECT min(ol.due_on) FROM sales_order_lines ol
               WHERE ol.order_no = so.order_no AND ol.status = 'open'))
         `.pipe(readLate);
-
-      /** Tells whoever watches the orders that goods for them come after the orders are due. */
-      const tellOfLateGoods = (late: ReadonlyArray<typeof LateGoods.Type>) =>
-        Effect.forEach(
-          new Map(late.map((l) => [`${l.orderNo} ${l.poNo}`, l])).values(),
-          (l) =>
-            sql`SELECT note_order_change(${l.orderNo}::int, 'goods_late', 'purchaseOrder', ${String(l.poNo)})`.pipe(
-              Effect.orDie,
-            ),
-          { discard: true },
-        );
 
       const setEta = Effect.fn("ExpectedDeliveries.setEta")(function* (input: {
         readonly poLineIds: ReadonlyArray<number>;
@@ -305,8 +281,12 @@ export class ExpectedDeliveries extends Context.Service<ExpectedDeliveries>()(
               eta_on = EXCLUDED.eta_on, eta_part = EXCLUDED.eta_part,
               confirmed = EXCLUDED.confirmed, updated_by = EXCLUDED.updated_by,
               updated_at = now()
-          `.pipe(Effect.orDie, tellingLateArrivals(sql, ids));
-          yield* tellOfLateGoods(late);
+          `.pipe(tellingLateArrivals(sql, ids));
+          // Tells whoever watches the orders that goods for them come after the orders are due.
+          const told = new Map(late.map((l) => [`${l.orderNo} ${l.poNo}`, l]));
+          for (const { orderNo, poNo } of told.values()) {
+            yield* sql`SELECT note_order_change(${orderNo}::int, 'goods_late', 'purchaseOrder', ${String(poNo)})`;
+          }
         }).pipe(atomic(sql));
         return yield* list({ ids });
       });
@@ -320,21 +300,15 @@ export class ExpectedDeliveries extends Context.Service<ExpectedDeliveries>()(
         const by = yield* actorId;
         yield* Effect.gen(function* () {
           yield* lockStillToCome([input.poLineId]);
-          const [current] = yield* sql`
-            SELECT 'to_come' AS status, e.unload_spot AS "unloadSpot",
-                   e.unload_machine_code AS "unloadMachineCode"
-            FROM purchase_order_lines l
-            LEFT JOIN po_line_etas e ON e.po_line_id = l.id
-            WHERE l.id = ${input.poLineId}
-          `.pipe(readDetails);
-          const spot =
-            input.unloadSpot !== undefined ? input.unloadSpot : (current?.unloadSpot ?? null);
-          const machine =
-            spot === "machine"
-              ? input.unloadMachineCode !== undefined
-                ? input.unloadMachineCode
-                : (current?.unloadMachineCode ?? null)
-              : null;
+          const [current] = yield* sql<{
+            unloadSpot: string | null;
+            unloadMachineCode: string | null;
+          }>`
+            SELECT unload_spot AS "unloadSpot", unload_machine_code AS "unloadMachineCode"
+            FROM po_line_etas WHERE po_line_id = ${input.poLineId}
+          `;
+          const { unloadSpot: spot = null, unloadMachineCode = null } = { ...current, ...input };
+          const machine = spot === "machine" ? unloadMachineCode : null;
           if (spot === "machine" && !machine) {
             return yield* invalidState(
               "PurchaseOrderLine",
@@ -343,14 +317,11 @@ export class ExpectedDeliveries extends Context.Service<ExpectedDeliveries>()(
             );
           }
           if (machine) {
-            const known = yield* sql`SELECT 1 FROM machines WHERE code = ${machine}`.pipe(
-              Effect.orDie,
-            );
+            const known = yield* sql`SELECT 1 FROM machines WHERE code = ${machine}`;
             if (known.length === 0) {
               return yield* new UnknownReference({ field: "unloadMachineCode", value: machine });
             }
           }
-          const setPallets = input.pallets !== undefined;
           yield* sql`
             INSERT INTO po_line_etas (po_line_id, unload_spot, unload_machine_code, pallets,
                                       updated_by)
@@ -359,20 +330,17 @@ export class ExpectedDeliveries extends Context.Service<ExpectedDeliveries>()(
             ON CONFLICT (po_line_id) DO UPDATE SET
               unload_spot = EXCLUDED.unload_spot,
               unload_machine_code = EXCLUDED.unload_machine_code,
-              pallets = CASE WHEN ${setPallets}::boolean THEN EXCLUDED.pallets
+              pallets = CASE WHEN ${input.pallets !== undefined}::boolean THEN EXCLUDED.pallets
                              ELSE po_line_etas.pallets END,
               updated_by = EXCLUDED.updated_by, updated_at = now()
-          `.pipe(Effect.orDie);
+          `;
         }).pipe(atomic(sql));
         const [row] = yield* list({ ids: [input.poLineId] });
-        if (!row) {
-          return yield* notFound("PurchaseOrderLine", input.poLineId);
-        }
-        return row;
+        return row ?? (yield* notFound("PurchaseOrderLine", input.poLineId));
       });
 
-      const changes = Effect.fn("ExpectedDeliveries.changes")(function* (poLineId: number) {
-        return yield* sql`
+      const changes = (poLineId: number) =>
+        sql`
           SELECT c.id, c.from_on::text AS "fromOn", c.from_part AS "fromPart",
                  c.to_on::text AS "toOn", c.to_part AS "toPart", c.confirmed, c.note,
                  c.changed_at AS "changedAt",
@@ -382,7 +350,6 @@ export class ExpectedDeliveries extends Context.Service<ExpectedDeliveries>()(
           WHERE c.po_line_id = ${poLineId}
           ORDER BY c.changed_at DESC, c.id DESC
         `.pipe(readChanges);
-      });
 
       return { list, setEta, setDetails, changes };
     }),

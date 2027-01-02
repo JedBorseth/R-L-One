@@ -198,6 +198,7 @@ const readStock = rowsOf({
   unitCost: Schema.Number,
   isTrim: Schema.Boolean,
 });
+
 /** Free sheets of a job board size (not a stock sheet nor trim): what a job left over. */
 const readOwnSize = rowsOf({ partId: Schema.Int, ...Sheet.fields, free: Schema.Number });
 const readFreeLots = rowsOf({

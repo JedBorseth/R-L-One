@@ -82,6 +82,7 @@ const readCountPallets = rowsOf({
   held: Schema.Boolean,
   createdAt: Schema.Date,
 });
+
 /** A pallet quantity: two places, as the ledger keeps it. */
 const round2 = (n: number) => Math.round(n * 100) / 100;
 /** "40", "12.5": an amount for a count's reason. */
@@ -318,6 +319,7 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
         ),
       });
     });
+
     const setPlateInks = Effect.fn("InkRepo.setPlateInks")(function* (input: SetPlateInksInput) {
       const row = yield* plate(input.toolingId);
       const seen = new Set<string>();
@@ -429,6 +431,7 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
         }),
       });
     });
+
     const toOrder = Effect.fn("InkRepo.toOrder")(function* () {
       const rows = yield* sql`
           ${sql.literal(INK_SELECT)}
@@ -473,6 +476,7 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
             : (a.supplierName ?? "").localeCompare(b.supplierName ?? ""),
       );
     });
+
     const raise = Effect.fn("InkRepo.raise")(function* (input: RaiseInkOrderInput) {
       yield* holdNumbers(sql, "purchase");
       const ids = input.lines.map((l) => l.partId);

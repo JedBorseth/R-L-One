@@ -31,10 +31,7 @@ export const RollStockHandlers = RollStockRpcs.toLayer(
       removeJobRoll: ({ planId }) => removeJobRoll(sql, planId),
       setJobRollWaste: ({ woNo, wasteLinFt }) => setJobRollWaste(sql, woNo, wasteLinFt),
       rollStockToOrder: (input) =>
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          return yield* repo.toOrder({ ...input, showCosts: user.can("costs.view") });
-        }),
+        CurrentUser.use((user) => repo.toOrder({ ...input, showCosts: user.can("costs.view") })),
       // The PO's prices are costs: blanked without `costs.view`.
       raiseRollStockOrder: (input) => repo.raise(input).pipe(visibleOrder),
     };

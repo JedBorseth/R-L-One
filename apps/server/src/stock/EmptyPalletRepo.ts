@@ -4,7 +4,6 @@ import {
   type CountEmptyPalletsInput,
   EmptyPalletChange,
   EmptyPalletSize,
-  type IsoDate,
   PalletCountChange,
   PalletOrderJob,
   PalletOrderLine,
@@ -12,15 +11,17 @@ import {
   palletsToOrderQty,
   type RaisePalletOrderInput,
   type TakeOffEmptyPalletsInput,
-  UnknownReference,
   type UpsertPalletSizeInput,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
+import { columnsOf } from "../customers/sqlHelpers.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
+import { requireAccount } from "../purchasing/sqlParts.ts";
 import { actorId } from "../shared/Actor.ts";
 import { takeOldestFirst } from "../shared/EmptyPalletUse.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
@@ -108,96 +109,42 @@ const SIZE_SELECT = `
 
 const SIZE_ORDER = `ORDER BY NOT (p.id IS NOT NULL AND p.active), c.sort_order, c.code`;
 
-const SizeRow = Schema.Struct({
-  code: Schema.String,
-  description: Schema.String,
-  active: Schema.Boolean,
-  weightKg: Schema.NullOr(Schema.Number),
-  stocked: Schema.Boolean,
-  partId: Schema.NullOr(Schema.Int),
-  partNo: Schema.NullOr(Schema.String),
-  supplierCode: Schema.NullOr(Schema.String),
-  supplierName: Schema.NullOr(Schema.String),
-  price: Schema.NullOr(Schema.Number),
-  minStock: Schema.Number,
-  orderQty: Schema.Number,
-  onHand: Schema.Number,
-  onOrder: Schema.Number,
-  jobs: Schema.Int,
-  demand: Schema.Number,
-  items: Schema.Int,
+const readSizeRows = rowsOf({
+  ...Struct.omit(EmptyPalletSize.fields, ["belowMin", "lastCount"]),
   lastCountAt: Schema.NullOr(Schema.Date),
   lastCountBy: Schema.NullOr(Schema.String),
   lastCountBefore: Schema.NullOr(Schema.Number),
   lastCountAfter: Schema.NullOr(Schema.Number),
 });
-type SizeRow = typeof SizeRow.Type;
-const readSizes = rowsAs(SizeRow);
-
-const StockedRow = Schema.Struct({
+const readSizes = <E, R>(query: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
+  Effect.map(readSizeRows(query), (rows) =>
+    rows.map(
+      (row) =>
+        new EmptyPalletSize({
+          ...row,
+          belowMin: row.stocked && row.minStock > 0 && row.onHand + row.onOrder < row.minStock,
+          lastCount:
+            row.lastCountAt === null
+              ? null
+              : new PalletCountChange({
+                  at: row.lastCountAt,
+                  byName: row.lastCountBy ?? "",
+                  before: row.lastCountBefore ?? 0,
+                  after: row.lastCountAfter ?? 0,
+                }),
+        }),
+    ),
+  );
+const readStocked = rowsOf({
   partId: Schema.Int,
   partNo: Schema.String,
   active: Schema.Boolean,
   price: Schema.NullOr(Schema.Number),
 });
-const readStocked = rowsAs(StockedRow);
 const readCodes = rowsOf({ code: Schema.String });
 const readIds = rowsOf({ id: Schema.Int });
-const FiguresRow = Schema.Struct({ onHand: Schema.Number, onOrder: Schema.Number });
-const readFigures = rowsAs(FiguresRow);
-const ChangeRow = Schema.Struct({
-  at: Schema.Date,
-  type: Schema.String,
-  reference: Schema.String,
-  reason: Schema.String,
-  byName: Schema.NullOr(Schema.String),
-  before: Schema.Number,
-  after: Schema.Number,
-});
-const readChanges = rowsAs(ChangeRow);
-const OrderJobRow = Schema.Struct({
-  code: Schema.String,
-  woNo: Schema.Int,
-  customerName: Schema.NullOr(Schema.String),
-  partNo: Schema.String,
-  dueOn: Schema.String,
-  pallets: Schema.Number,
-});
-const readOrderJobs = rowsAs(OrderJobRow);
-const PartRow = Schema.Struct({ partId: Schema.Int, description: Schema.String });
-const readParts = rowsAs(PartRow);
-
-const toSize = (row: SizeRow, showCosts: boolean) =>
-  new EmptyPalletSize({
-    code: row.code,
-    description: row.description,
-    active: row.active,
-    weightKg: row.weightKg,
-    stocked: row.stocked,
-    partId: row.partId,
-    partNo: row.partNo,
-    supplierCode: row.supplierCode,
-    supplierName: row.supplierName,
-    price: showCosts ? row.price : null,
-    minStock: row.minStock,
-    orderQty: row.orderQty,
-    onHand: row.onHand,
-    onOrder: row.onOrder,
-    jobs: row.jobs,
-    demand: row.demand,
-    items: row.items,
-    belowMin: row.stocked && row.minStock > 0 && row.onHand + row.onOrder < row.minStock,
-    lastCount:
-      row.lastCountAt === null
-        ? null
-        : new PalletCountChange({
-            at: row.lastCountAt,
-            byName: row.lastCountBy ?? "",
-            before: row.lastCountBefore ?? 0,
-            after: row.lastCountAfter ?? 0,
-          }),
-  });
-
+const readChanges = rowsAs(EmptyPalletChange);
+const readOrderJobs = rowsOf({ code: Schema.String, ...PalletOrderJob.fields });
 /** "PALLET " and the size, in capitals, as a part number (at most 30 characters). */
 export const palletPartNo = (description: string) =>
   `PALLET ${description
@@ -208,8 +155,6 @@ export const palletPartNo = (description: string) =>
     .slice(0, 30)
     .trim();
 
-type Costs = { readonly showCosts: boolean };
-
 export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
   "rl-one/stock/EmptyPalletRepo",
   {
@@ -218,25 +163,17 @@ export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
       const ledger = yield* StockLedger;
       const purchasing = yield* PurchasingRepo;
 
-      const sizeByCode = (code: string, showCosts: boolean) =>
+      const sizeByCode = (code: string) =>
         sql`${sql.literal(SIZE_SELECT)} AND c.code = ${code}`.pipe(
           readSizes,
-          Effect.flatMap(([row]) =>
-            row
-              ? Effect.succeed(toSize(row, showCosts))
-              : Effect.die(new Error(`pallet size ${code} is gone`)),
-          ),
+          Effect.map(([size]) => size!),
         );
 
-      const list = Effect.fn("EmptyPalletRepo.list")(function* (
-        input: { readonly includeInactive?: boolean } & Costs,
-      ) {
-        const rows = yield* sql`
-          ${sql.literal(SIZE_SELECT)} ${input.includeInactive ? sql`` : sql`AND c.active`}
+      const list = (includeInactive = false) =>
+        sql`
+          ${sql.literal(SIZE_SELECT)} ${includeInactive ? sql`` : sql`AND c.active`}
           ${sql.literal(SIZE_ORDER)}
         `.pipe(readSizes);
-        return rows.map((r) => toSize(r, input.showCosts));
-      });
 
       /** A stocked, active size, locked for the rest of the transaction. */
       const lockStocked = Effect.fn("EmptyPalletRepo.lockStocked")(function* (code: string) {
@@ -258,25 +195,16 @@ export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
       });
 
       const upsert = Effect.fn("EmptyPalletRepo.upsert")(function* (
-        input: UpsertPalletSizeInput & Costs,
+        input: UpsertPalletSizeInput,
+        mayPrice: boolean,
       ) {
         const code = input.code.trim();
         const description = input.description.trim();
         if (code === "") return yield* invalid("Give the size a code");
-        if (input.price !== undefined && input.price !== null && !input.showCosts) {
+        if (input.price != null && !mayPrice) {
           return yield* invalid("Only staff who can see costs can set a pallet's price");
         }
-        if (input.supplierCode) {
-          const found = yield* sql`
-              SELECT code FROM suppliers WHERE code = ${input.supplierCode}
-            `.pipe(readCodes);
-          if (found.length === 0) {
-            return yield* new UnknownReference({
-              field: "supplierCode",
-              value: input.supplierCode,
-            });
-          }
-        }
+        yield* requireAccount(sql, "supplierCode", input.supplierCode);
         // One writer of pallet sizes at a time, so two people can't add the same size twice.
         yield* sql`SELECT pg_advisory_xact_lock(hashtext('pallet_type.sizes'))`;
         const [existing] = yield* sql`
@@ -330,26 +258,22 @@ export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
         let partId = row?.id;
         if (partId !== undefined && !stocked) {
           // No longer stocked (or retired): only once nothing is on hand or on order.
-          const [figures] = yield* sql`
+          const [figures] = yield* sql<{ onHand: number; onOrder: number }>`
               SELECT coalesce((SELECT sum(quantity) FROM pallets
                                WHERE part_id = ${partId} AND quantity > 0), 0)::float8 AS "onHand",
                      coalesce((SELECT sum(greatest(quantity - received_qty, 0))
                                FROM purchase_order_lines
                                WHERE part_id = ${partId}
                                  AND status IN ('open', 'part_received')), 0)::float8 AS "onOrder"
-            `.pipe(readFigures);
-          if (figures && figures.onHand > 0) {
+            `;
+          const { onHand, onOrder } = figures!;
+          if (onHand > 0 || onOrder > 0) {
             return yield* invalidState(
               "PalletSize",
               code,
-              `${figures.onHand} are on hand: count them to 0 first`,
-            );
-          }
-          if (figures && figures.onOrder > 0) {
-            return yield* invalidState(
-              "PalletSize",
-              code,
-              `${figures.onOrder} are on order: receive or cancel the PO first`,
+              onHand > 0
+                ? `${onHand} are on hand: count them to 0 first`
+                : `${onOrder} are on order: receive or cancel the PO first`,
             );
           }
         }
@@ -380,17 +304,16 @@ export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
             `;
         } else if (partId !== undefined) {
           yield* sql`
-              UPDATE parts SET ${sql.update({
-                description: `Empty pallet ${description}`,
-                active: stocked,
-                ...(input.minStock === undefined ? {} : { min_stock: input.minStock }),
-              })}
+              UPDATE parts SET ${sql.update(
+                columnsOf({
+                  description: `Empty pallet ${description}`,
+                  active: stocked,
+                  minStock: input.minStock,
+                }),
+              )}
               WHERE id = ${partId}
             `;
-          const changes = {
-            ...(input.supplierCode === undefined ? {} : { supplier_code: input.supplierCode }),
-            ...(input.orderQty === undefined ? {} : { order_qty: input.orderQty }),
-          };
+          const changes = columnsOf(Struct.pick(input, ["supplierCode", "orderQty"]));
           yield* sql`
               UPDATE empty_pallet_sizes SET ${sql.update(changes)}, updated_at = now()
               WHERE part_id = ${partId}
@@ -427,18 +350,16 @@ export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
               `;
           }
         }
-        return yield* sizeByCode(code, input.showCosts);
+        return yield* sizeByCode(code);
       }, atomic(sql));
 
-      const count = Effect.fn("EmptyPalletRepo.count")(function* (
-        input: CountEmptyPalletsInput & Costs,
-      ) {
+      const count = Effect.fn("EmptyPalletRepo.count")(function* (input: CountEmptyPalletsInput) {
         const size = yield* lockStocked(input.code);
-        const [figures] = yield* sql`
-            SELECT coalesce(sum(quantity), 0)::float8 AS "onHand", 0::float8 AS "onOrder"
+        const [figures] = yield* sql<{ onHand: number }>`
+            SELECT coalesce(sum(quantity), 0)::float8 AS "onHand"
             FROM pallets WHERE part_id = ${size.partId} AND quantity > 0
-          `.pipe(readFigures);
-        const onHand = figures?.onHand ?? 0;
+          `;
+        const { onHand } = figures!;
         if (input.was !== undefined && Math.abs(input.was - onHand) > 0.001) {
           return yield* invalidState(
             "PalletSize",
@@ -447,30 +368,31 @@ export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
           );
         }
         const delta = input.count - onHand;
-        const note = { reference: COUNT_REFERENCE, reasonText: "" };
+        const change = {
+          type: "adjustment",
+          reference: COUNT_REFERENCE,
+          reasonText: "",
+          partId: size.partId,
+        } as const;
         if (delta > 0) {
           yield* ledger.receive({
-            ...note,
-            type: "adjustment",
-            partId: size.partId,
+            ...change,
             quantity: delta,
             unitCost: size.price ?? 0,
           });
         } else if (delta < 0) {
           yield* takeOldestFirst(sql, ledger, {
-            ...note,
-            type: "adjustment",
-            partId: size.partId,
+            ...change,
             partNo: size.partNo,
             quantity: -delta,
             short: "cap",
           }).pipe(Effect.catchTag("InsufficientStock", Effect.die));
         }
-        return yield* sizeByCode(input.code, input.showCosts);
+        return yield* sizeByCode(input.code);
       }, atomic(sql));
 
       const addReused = Effect.fn("EmptyPalletRepo.addReused")(function* (
-        input: AddReusedPalletsInput & Costs,
+        input: AddReusedPalletsInput,
       ) {
         const size = yield* lockStocked(input.code);
         yield* ledger.receive({
@@ -481,11 +403,11 @@ export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
           reference: REUSE_REFERENCE,
           reasonText: input.note?.trim() ?? "",
         });
-        return yield* sizeByCode(input.code, input.showCosts);
+        return yield* sizeByCode(input.code);
       }, atomic(sql));
 
       const takeOff = Effect.fn("EmptyPalletRepo.takeOff")(function* (
-        input: TakeOffEmptyPalletsInput & Costs,
+        input: TakeOffEmptyPalletsInput,
       ) {
         const reason = input.reason.trim();
         if (reason === "") {
@@ -501,7 +423,7 @@ export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
           reference: TAKE_OFF_REFERENCE,
           reasonText: reason,
         });
-        return yield* sizeByCode(input.code, input.showCosts);
+        return yield* sizeByCode(input.code);
       }, atomic(sql));
 
       const history = Effect.fn("EmptyPalletRepo.history")(function* (code: string, limit: number) {
@@ -510,7 +432,7 @@ export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
         `.pipe(readIds);
         if (!size) return yield* notFound("PalletSize", code);
         // One row per change: a change over several lots is one save (one transaction).
-        const rows = yield* sql`
+        return yield* sql`
           SELECT m.occurred_at AS at, m.type, m.reference, max(m.reason_text) AS reason,
                  said_by(u.name, m.via_ai) AS "byName",
                  ((array_agg(m.stock_after ORDER BY m.id DESC))[1]
@@ -523,13 +445,6 @@ export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
           ORDER BY m.occurred_at DESC, max(m.id) DESC
           LIMIT ${limit}
         `.pipe(readChanges);
-        return rows.map(
-          (r) =>
-            new EmptyPalletChange({
-              ...r,
-              type: r.type as EmptyPalletChange["type"],
-            }),
-        );
       });
 
       /** Stocked sizes in use with a suggested order above 0, and the quantity suggested. */
@@ -541,81 +456,50 @@ export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
           readSizes,
           Effect.map((rows) =>
             rows
-              .map((row) => ({ row, quantity: palletsToOrderQty(row) }))
-              .filter((r) => r.quantity > 0),
+              .map((size) => ({ ...size, quantity: palletsToOrderQty(size) }))
+              .filter((size) => size.quantity > 0),
           ),
         );
-
       /** How many sizes Pallets to order suggests ordering: the To order page's Empty pallets tab. */
       const countToOrder = Effect.fn("EmptyPalletRepo.countToOrder")(function* () {
         return (yield* sizesToOrder()).length;
       });
 
-      const toOrder = Effect.fn("EmptyPalletRepo.toOrder")(function* (input: Costs) {
+      const toOrder = Effect.fn("EmptyPalletRepo.toOrder")(function* () {
         const short = yield* sizesToOrder();
         if (short.length === 0) return [];
-        const codes = short.map((r) => r.row.code);
         const jobs = yield* sql`
           SELECT j.pallet_type_code AS code, j.wo_no AS "woNo", jc.name AS "customerName",
                  j.part_no AS "partNo", j.due_on::text AS "dueOn", j.pallets
           FROM (${sql.literal(JOB_PALLETS)}) j
           LEFT JOIN customers jc ON jc.code = j.customer_code
-          WHERE j.pallet_type_code IN ${sql.in(codes)}
+          WHERE j.pallet_type_code IN ${sql.in(short.map((size) => size.code))}
           ORDER BY j.due_on, j.wo_no
         `.pipe(readOrderJobs);
-        const groups = new Map<
-          string,
-          { code: string | null; name: string | null; lines: PalletOrderLine[] }
-        >();
-        for (const { row, quantity } of short) {
-          const key = row.supplierCode ?? "";
-          const group = groups.get(key) ?? {
-            code: row.supplierCode,
-            name: row.supplierName,
-            lines: [],
-          };
-          groups.set(key, group);
-          const size = toSize(row, input.showCosts);
-          group.lines.push(
-            new PalletOrderLine({
-              partId: row.partId!,
-              code: row.code,
-              description: row.description,
-              onHand: row.onHand,
-              onOrder: row.onOrder,
-              minStock: row.minStock,
-              orderQty: row.orderQty,
-              demand: row.demand,
-              belowMin: size.belowMin,
-              shortForJobs: Math.max(row.onHand, 0) + row.onOrder < row.demand,
-              jobs: jobs
-                .filter((j) => j.code === row.code)
-                .map(
-                  (j) =>
-                    new PalletOrderJob({
-                      woNo: j.woNo,
-                      customerName: j.customerName,
-                      partNo: j.partNo,
-                      dueOn: j.dueOn as IsoDate,
-                      pallets: j.pallets,
-                    }),
-                ),
-              quantity,
-              price: size.price,
-            }),
-          );
-        }
+        const suppliers = new Map(short.map((size) => [size.supplierCode, size.supplierName]));
         // Suppliers by name; sizes with no supplier on file last.
-        return [...groups.values()]
-          .sort((a, b) =>
-            a.code === null ? 1 : b.code === null ? -1 : (a.name ?? "").localeCompare(b.name ?? ""),
+        return [...suppliers]
+          .sort(([a, aName], [b, bName]) =>
+            a === null ? 1 : b === null ? -1 : (aName ?? "").localeCompare(bName ?? ""),
           )
           .map(
-            (g) =>
+            ([supplierCode, supplierName]) =>
               new PalletOrderProposal({
-                supplierCode: g.code,
-                supplierName: g.name,
-                lines: g.lines,
+                supplierCode,
+                supplierName,
+                lines: short
+                  .filter((size) => size.supplierCode === supplierCode)
+                  .map(
+                    (size) =>
+                      new PalletOrderLine({
+                        ...size,
+                        partId: size.partId!,
+                        shortForJobs: Math.max(size.onHand, 0) + size.onOrder < size.demand,
+                        jobs: jobs
+                          .filter((job) => job.code === size.code)
+                          .map((job) => new PalletOrderJob(job)),
+                      }),
+                  ),
               }),
           );
       });
@@ -627,36 +511,29 @@ export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
           return yield* invalid("Each pallet size goes on one line");
         }
         const parts = yield* sql`
-            SELECT p.id AS "partId", c.description
+            SELECT p.id
             FROM empty_pallet_sizes e
             JOIN parts p ON p.id = e.part_id
             JOIN reference_codes c ON c.kind = 'pallet_type' AND c.code = e.pallet_type_code
             WHERE p.id IN ${sql.in(ids)} AND p.active
-          `.pipe(readParts);
-        const lines = [];
-        for (const line of input.lines) {
-          const part = parts.find((p) => p.partId === line.partId);
-          if (!part) {
-            return yield* notFound("PalletSize", line.partId);
-          }
-          lines.push({
-            partId: part.partId,
-            quantity: line.quantity,
-            unitCode: "EAC",
-            ...(line.price === undefined ? {} : { price: line.price }),
-            ...(input.dueOn === undefined ? {} : { dueOn: input.dueOn }),
-          });
-        }
-        const notes = [
-          `Pallet order: ${lines.length} ${lines.length === 1 ? "size" : "sizes"}, to stock.`,
-          ...(input.notes?.trim() ? [input.notes.trim()] : []),
-        ].join("\n");
+          `.pipe(readIds);
+        const missing = ids.find((id) => !parts.some((part) => part.id === id));
+        if (missing !== undefined) return yield* notFound("PalletSize", missing);
         return yield* purchasing
           .createPurchaseOrder({
             type: "sundry",
             supplierCode: input.supplierCode,
-            notes,
-            lines,
+            notes: [
+              `Pallet order: ${ids.length} ${ids.length === 1 ? "size" : "sizes"}, to stock.`,
+              input.notes?.trim(),
+            ]
+              .filter(Boolean)
+              .join("\n"),
+            lines: input.lines.map((line) => ({
+              ...line,
+              ...Struct.pick(input, ["dueOn"]),
+              unitCode: "EAC",
+            })),
           })
           .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
       }, atomic(sql));

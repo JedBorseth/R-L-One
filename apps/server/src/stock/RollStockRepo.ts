@@ -39,6 +39,7 @@ import {
   rollHoldsByJob,
   widthText,
 } from "./rollDemand.ts";
+import { addRollPart } from "./rollGrades.ts";
 import { StockRepo } from "./StockRepo.ts";
 
 /**
@@ -489,24 +490,13 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
         const k = keyOf(grade.code, line.widthIn);
         const matching = parts.filter((p) => keyOf(p.grade, p.widthIn) === k);
         const part = matching.find((p) => p.active) ?? matching[0];
-        const { id: partId } =
-          part ??
-          (yield* stockRepo
-            .createPart({
-              kind: "roll",
-              grade: grade.code,
-              rollWidthIn: r3(line.widthIn),
-              lbPerMsf: grade.lbPerMsf,
-            })
-            .pipe(
-              Effect.catchTag("AlreadyExists", (e) =>
-                Effect.fail(
-                  invalid(
-                    `Part ${e.key} already exists as another part: add the roll on the Stock screen`,
-                  ),
-                ),
-              ),
-            ));
+        const partId =
+          part?.id ??
+          (yield* addRollPart(stockRepo, {
+            grade: grade.code,
+            rollWidthIn: r3(line.widthIn),
+            lbPerMsf: grade.lbPerMsf,
+          }));
         totalRolls += line.rolls;
         const f = rollFigures(lbs, line.widthIn, grade.lbPerMsf);
         lines.push({
