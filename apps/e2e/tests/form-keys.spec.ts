@@ -305,7 +305,7 @@ test("a name typed on a closed picker, from its first letter, is what Enter pick
   rpc,
 }) => {
   /** Two names of two words; the second word of the first is the first of the other. */
-  const names = async (tag: string) => {
+  const names = async (tag: "createCustomer" | "createSupplier") => {
     const [first, shared, last] = [testCode(), testCode(), testCode()];
     const wanted = `${first} ${shared}`;
     const other = `${shared} ${last}`;
