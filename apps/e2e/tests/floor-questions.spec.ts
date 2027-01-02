@@ -93,10 +93,20 @@ test("a setup clock left running is asked about before its time is booked", asyn
 
   // Put right on the keypad: the first key starts each number over.
   await dialog.getByRole("button", { name: "0", exact: true }).click();
-  await dialog.getByRole("textbox", { name: "Minutes" }).click();
+  const minutes = dialog.getByRole("textbox", { name: "Minutes" });
+  await minutes.tap();
+  // A real key and then the keypad are one number.
+  await page.keyboard.press("1");
+  await dialog.getByRole("button", { name: "2", exact: true }).tap();
+  await expect(minutes).toHaveValue("12");
+  // What a button put there is there to be replaced, in the number typed in last.
+  await dialog.getByRole("button", { name: "The clock: 6 h 20 min" }).tap();
+  await expect(minutes).toHaveValue("20");
   for (const key of ["4", "5"]) {
-    await dialog.getByRole("button", { name: key, exact: true }).click();
+    await dialog.getByRole("button", { name: key, exact: true }).tap();
   }
+  await dialog.getByRole("textbox", { name: "Hours" }).tap();
+  await dialog.getByRole("button", { name: "0", exact: true }).tap();
   await dialog.getByRole("button", { name: "Book 45 min" }).click();
   await expect(dialog).toBeHidden();
   const panel = page.getByRole("region", { name: "Running timer" });

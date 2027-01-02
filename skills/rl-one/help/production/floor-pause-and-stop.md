@@ -25,7 +25,8 @@ roles: [shopfloor, production, manager, admin]
 1. Press **Stop**. The clock stops now.
 2. "What did the run make?" Type **Good** and **Scrap** on the keypad.
    - **All 2,400 left** fills in the rest of the job.
-   - **Pallet of 300** adds one full pallet.
+   - **Pallet of 300** adds one full pallet. Press it again for another.
+   - Type after either one, and your number replaces the one filled in.
 3. Scrap? Pick **Why was it scrapped?** (you can skip it).
 4. Pick one:
    - **Done, send to ZZM2** (it names the next machine, or outwork): the machine is done with
@@ -53,7 +54,8 @@ stays open.
 
 If the count looks far too big, the tablet asks again. A job sheet or tag scanned while a count is
 open is not typed into it: the tablet says **That was a scan, not a count**. Tap a box that has a
-number in it and type: the new number replaces the old one.
+number in it and type, on the keypad or with keys: the new number replaces the old one. Tap it again
+to put the cursor between the digits.
 
 If the count can't be right, the tablet says why with the figures and asks "Is it right?":
 
