@@ -1066,12 +1066,12 @@ const recentOrderColumns = recentColumns.columns([
   recentColumns.accessor("customerCode", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Code" />,
     cell: (info) => <Code className="text-muted-foreground">{info.getValue()}</Code>,
-    meta: { label: "Code", priority: 3 },
+    meta: { label: "Code", priority: "phone" },
   }),
   recentColumns.accessor("orderDate", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Ordered" />,
     cell: (info) => <span className="text-muted-foreground">{formatDate(info.getValue())}</span>,
-    meta: { label: "Ordered", priority: 2 },
+    meta: { label: "Ordered", priority: "phone" },
   }),
   recentColumns.accessor("nextDueOn", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Next due" />,

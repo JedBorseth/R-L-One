@@ -63,7 +63,7 @@ finish. Press **Save buffer**.
 order gave no board date, [Board to order](../purchasing-stock/board-to-order.md) and
 [Board decisions](../purchasing-stock/decide-where-board-comes-from.md) show its **Board needed
 by** as this many of the plant's working days before the customer's due date, marked
-"(estimate)". Catch-up days and days the plant is closed (the company's calendar or most machines', not one
+"est.". Catch-up days and days the plant is closed (the company's calendar or most machines', not one
 machine's) don't count. 3 to start with. Press **Save board lead**. Needs `production.edit`.
 
 ## Due dates RL One proposes

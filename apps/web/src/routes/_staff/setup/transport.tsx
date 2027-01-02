@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
+import { emailText } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import {
@@ -106,7 +107,11 @@ const driverColumns: ReadonlyArray<Column<Driver>> = [
       ),
     sort: (d) => d.mobile,
   },
-  { header: "Signs in as", cell: (d) => text(d.email), sort: (d) => d.email },
+  {
+    header: "Signs in as",
+    cell: (d) => (d.email ? emailText(d.email) : "—"),
+    sort: (d) => d.email,
+  },
   {
     header: "Status",
     cell: (d) => <StatusBadge status={d.active ? "live" : "inactive"} />,

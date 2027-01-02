@@ -324,7 +324,7 @@ const makeColumns = (
       id: "nextFollowUp",
       header: ({ column }) => <DataTableColumnHeader column={column} title="Next follow-up" />,
       cell: (info) => <DateOrDash on={info.getValue()} due />,
-      meta: { priority: 1, label: "Next follow-up" },
+      meta: { priority: "phone", label: "Next follow-up" },
     }),
     // Hidden to start with, one tick away under View, and all in the CSV.
     columnHelper.accessor((row) => row.taxCode ?? "", {

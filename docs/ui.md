@@ -212,21 +212,30 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
     Several of a thing (a pallet's jobs) are the first and "+2", the rest in the tooltip. Row
     buttons sit side by side in one last column.
   - Say what a list is read for. `priority: 3` is a reference column, left out first; `0` goes
-    last of all. A name (`customerColumn`, `CustomerCell`, `SupplierCell`, `NameAndCode`) is cut
+    last of all. Money, quantities and codes a list is read for have none, or `"phone"`, which
+    leaves them out on a phone only: anywhere else words are cut shorter, and then the list
+    scrolls. `apps/e2e/tests/kept-columns.json` lists the columns each screen always shows on a
+    desktop, and the sweep fails when one is left out. A column left out is only hidden, by the
+    table's own style sheet (`useFitToWidth`), so paper has every column and a sort draws none
+    again: give each cell of a hand-written table its `data-col`, and a cell over several columns
+    the ids of those it is over (`data-over`). A name (`customerColumn`, `CustomerCell`, `SupplierCell`, `NameAndCode`) is cut
     after every other column of text. `data-aside="note"` is for words beside a value that can go
     before a column does ("in 5 days"); `data-aside="last"` for the Canadian figure beside a US$
     one (`moneyIn`, `components/money-in.tsx`), which goes after it. Long text is `<OneLine>`
     (`components/one-line.tsx`), or `<OneLine fill>` in a `fillColumn` for the column that takes
     the room the others leave.
   - `data-many-lines` on a `<table>` lets it off: only a sheet that is filled in or read like a
-    page, such as a price grid. Phones wrap, since nothing there can be pointed at, and paper
-    prints the text in full. So does a touch screen (`useTouchScreen`): the forklift's jobs are
+    page, such as a price grid. `manyLines` on a plain table's column lets its cells off: only
+    Board to order, whose lines are worked through one by one and have more on them than any screen
+    is wide, so the order is under the job and the customer's PO under their name. Phones wrap, since nothing there can be pointed at, but
+    never inside a word (a longer name ends in "…"), and paper prints the text in full. So does a touch screen (`useTouchScreen`): the forklift's jobs are
     big rows of two or three lines, read at arm's length, with no tooltip for what would be cut.
     A date or a number is never cut there either.
 - **Every heading sorts.** Give a plain table's or a report's column a `sort` only where what it
   shows is not what it should sort by; otherwise the table works it out. `sort: null` is for a column
   that has no order (buttons, boxes to type in). A table written by hand uses `useSortedRows`
-  (`data-table/sort-heading.tsx`). Blanks come last either way. `data-own-order` on a `<table>` is
+  (`data-table/sort-heading.tsx`). Blanks come last either way, and capitals don't count;
+  a list the server sorts does the same with `wordKeys` and `blankLast` (`shared/Paging.ts`). `data-own-order` on a `<table>` is
   for one whose order is the point, like a job's steps. `tableFaults` (`apps/e2e/tests/one-line.ts`)
   checks these rules, and runs with every test that measures a page sideways (`sideways.ts`).
 - **Which table.** A main list with a search box, filters or an export uses the TanStack
