@@ -237,7 +237,7 @@ export const rebuiltDesign = (
     altRef: old.altRef || (made.altRef ?? ""),
     description: how.title.trim() || old.description || (made.description ?? ""),
     contactId: made.contactId ?? old.contactId,
-    palletQty: made.palletQty || old.palletQty,
+    palletQty: Math.max(0, made.palletQty ?? 0) || old.palletQty,
     bundled: bundled || old.bundled,
     bundleQty: bundled ? made.bundleQty! : old.bundleQty,
     ...Struct.pick(old, [

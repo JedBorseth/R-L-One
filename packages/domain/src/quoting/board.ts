@@ -735,7 +735,7 @@ const evalGrade = (book: Book, g: PriceGrade, s: FullSpec, tier: number): GradeE
     warnings.push(`${a.label} replaces ${chosen[i]!.label}.`);
     chosen.splice(i, 1);
   }
-  // Nobody picks these.
+  // Flute upcharges: nobody picks these.
   if (!g.quoted)
     chosen.push(...book.adders.filter((a) => a.on === "flute" && a.flutes?.length && fits(a)));
   let unmet = 0;
