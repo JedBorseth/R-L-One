@@ -161,6 +161,10 @@ test("sorting never draws the columns a list leaves out, and paper has them all"
   const every = await box.locator("> table > thead th").count();
   await page.emulateMedia({ media: "print" });
   await expect(box.locator("> table > thead th:visible")).toHaveCount(every);
+  // And none is off the edge of it.
+  const over = () =>
+    box.evaluate((el) => (el.firstElementChild?.getBoundingClientRect().right ?? 0) - innerWidth);
+  await expect.poll(over).toBeLessThanOrEqual(1);
 });
 
 test("the stock list's file has each board's size, and the bookings' has their notes", async ({
