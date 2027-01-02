@@ -73,14 +73,13 @@ export function SpecPartitionPieces({
   );
 }
 
-/** The pieces, then the sheets with what `quantity` partitions take of each. */
-export function PartitionPiecesTable({
-  partition: p,
-  quantity,
-}: {
+interface PartitionOf {
   readonly partition: SpecPartition;
   readonly quantity: number;
-}) {
+}
+
+/** The pieces, then the sheets with what `quantity` partitions take of each. */
+function PartitionPiecesTable({ partition: p, quantity }: PartitionOf) {
   const sheets = partitionSheetsFor(p, quantity);
   return (
     <div className="space-y-3" data-testid="partition-pieces">
@@ -155,13 +154,7 @@ export function PartitionPiecesTable({
 }
 
 /** How the sheets are counted, for whoever cuts them to check: one line a sheet. */
-export function PartitionWorking({
-  partition,
-  quantity,
-}: {
-  readonly partition: SpecPartition;
-  readonly quantity: number;
-}) {
+export function PartitionWorking({ partition, quantity }: PartitionOf) {
   return (
     <ul className="grid gap-0.5 text-sm tabular" data-testid="partition-working">
       {partitionWorking(partition, quantity).map((line) => (

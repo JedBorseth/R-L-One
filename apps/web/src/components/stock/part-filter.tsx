@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { XIcon } from "lucide-react";
 import { useId } from "react";
+import { useListed } from "@/components/customers/code-choices";
 import { Labelled } from "@/components/field-box";
 import { Button } from "@/components/ui/button";
 import { queryIf } from "@/rpc/allowed";
@@ -22,7 +23,7 @@ export function PartFilter({
   readonly label?: string;
 }) {
   const id = useId();
-  const listed = AsyncResult.getOrElse(useAtomValue(stockPartsAtom), () => []);
+  const listed = useListed(stockPartsAtom);
   // A part past the first page of the list is looked up on its own, so its number still shows.
   const missing = value !== undefined && !listed.some((p) => p.id === value);
   const extra = useAtomValue(queryIf(missing, () => partDetailAtom(value ?? 0)));

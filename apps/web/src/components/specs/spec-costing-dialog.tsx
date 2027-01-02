@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { SpecCosting, SpecDetail } from "@rl-one/domain";
 import {
   type BaseInputs,
@@ -8,7 +8,6 @@ import {
   runQuote,
   startingColumns,
 } from "@rl-one/domain/quoting";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
@@ -26,7 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
 import { useCustomerCurrency } from "@/lib/customer-currency";
-import { describeExit } from "@/lib/errors";
+import { useSave } from "@/lib/use-save";
 import { costSpecMutation, specCostingQuery, specsKey } from "@/rpc/specs";
 import { isSpecEditable } from "./spec-readiness";
 
@@ -46,9 +45,7 @@ export function CostingDialog({
   const [fresh, setFresh] = useState(false);
   const freshResult = useAtomValue(specCostingQuery(spec.specNo, spec.versionNo, true));
   const [inputs, setInputs] = useState<BaseInputs>(initial.inputs as BaseInputs);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const cost = useAtomSet(costSpecMutation, { mode: "promiseExit" });
+  const cost = useSave(costSpecMutation, [specsKey]);
   // Starting again from the design costs it as its style's box type, whatever it was before.
   const [quoteType, setQuoteType] = useState(initial.quoteType);
   const setsBlank = costingSetsBlank(quoteType);
@@ -61,7 +58,7 @@ export function CostingDialog({
 
   const form = {
     inputs: run.inputs,
-    onChange: (next: BaseInputs) => setInputs(next),
+    onChange: setInputs,
     ctx,
     result: run.result,
     readOnly: false,
@@ -75,32 +72,26 @@ export function CostingDialog({
   };
 
   const apply = async () => {
-    setBusy(true);
-    setError(null);
-    const exit = await cost({
-      payload: { specNo: spec.specNo, versionNo: spec.versionNo, quoteType, inputs },
-      reactivityKeys: [specsKey],
+    const { specNo, versionNo } = spec;
+    const costed = await cost.run({ specNo, versionNo, quoteType, inputs });
+    if (!costed) return;
+    toast.success(`Costed ${specNo}`, {
+      description: `${costed.value.qtyBreaks.length} quantity breaks priced`,
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Costed ${spec.specNo}`, {
-        description: `${exit.value.qtyBreaks.length} quantity breaks priced`,
-      });
-      onClose();
-    } else {
-      setError(describeExit(exit));
-    }
+    onClose();
   };
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-6xl">
         <DialogHead title={<>Cost {spec.specNo}</>}>
-          {setsBlank && !isSpecEditable(spec)
-            ? `${engine.title}: the item's sizes, style and board as a quote. Pick the board's grade, liner and upgrades, and the print, gluing and margin, then apply: each quantity's cost and price go on the item. Its blank and scores stay as they are. Pinned prices stay.`
-            : setsBlank
-              ? `${engine.title}: the item's sizes, style and board as a quote. Pick the board's grade, liner and upgrades, and the print, gluing and margin, then apply: the blank, scores and each quantity's cost and price go on the item. Pinned prices stay.`
-              : `${engine.title}: what its quote was costed from, at today's prices and rates. Apply puts each quantity's cost and price on the item; its sizes, board and route stay as they are, so change those on the item. Pinned prices stay.`}
+          {setsBlank
+            ? `${engine.title}: the item's sizes, style and board as a quote. Pick the board's grade, liner and upgrades, and the print, gluing and margin, then apply: ${
+                isSpecEditable(spec)
+                  ? "the blank, scores and each quantity's cost and price go on the item."
+                  : "each quantity's cost and price go on the item. Its blank and scores stay as they are."
+              } Pinned prices stay.`
+            : `${engine.title}: what its quote was costed from, at today's prices and rates. Apply puts each quantity's cost and price on the item; its sizes, board and route stay as they are, so change those on the item. Pinned prices stay.`}
         </DialogHead>
         {notes.length > 0 && (
           <ul className="bg-warning-soft text-warning-ink grid gap-1 rounded-lg px-3 py-2.5 text-sm">
@@ -179,11 +170,11 @@ export function CostingDialog({
             </ul>
           )}
         </div>
-        <Refusal message={error} plain />
+        <Refusal message={cost.error} plain />
         <DialogFooter className="sm:justify-between">
           {/* A partition, laminated box, kit or custom job has no box design to start from. */}
           {setsBlank ? (
-            <Button variant="ghost" onClick={startOver} disabled={!initial.saved || busy}>
+            <Button variant="ghost" onClick={startOver} disabled={!initial.saved || cost.busy}>
               <RotateCcwIcon />
               Start again from the design
             </Button>
@@ -191,10 +182,10 @@ export function CostingDialog({
             <span />
           )}
           <div className="flex gap-2">
-            <Button variant="outline" onClick={onClose} disabled={busy}>
+            <Button variant="outline" onClick={onClose} disabled={cost.busy}>
               Cancel
             </Button>
-            <Button onClick={apply} disabled={busy}>
+            <Button onClick={apply} disabled={cost.busy}>
               Apply costing
             </Button>
           </div>

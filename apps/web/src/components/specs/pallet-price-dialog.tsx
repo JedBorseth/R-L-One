@@ -1,74 +1,40 @@
-import { useAtomSet } from "@effect/atom-react";
-import type { SpecDetail } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { PriceInput } from "@/components/price-input";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useCustomerCurrency, useStandardUsdPallet } from "@/lib/customer-currency";
-import { describeExit } from "@/lib/errors";
 import { formatMoney } from "@/lib/format";
 import { readPalletPrice } from "@/lib/pallet-charge";
 import { foreignTwin } from "@/lib/price-twin";
+import { useSave } from "@/lib/use-save";
 import { setSpecPalletPriceMutation, specsKey } from "@/rpc/specs";
+import { type SpecFormProps, specDialog } from "./spec-dialog";
 
 /**
  * What each pallet of the item costs the customer. Set in place at any status, like the minimum
  * order values: orders already entered keep the price they took.
  */
-export function PalletPriceDialog({
-  spec,
-  open,
-  onOpenChange,
-}: {
-  readonly spec: SpecDetail;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHead title="Price per pallet">
-          Charged on its own, not in the item's price. New orders take it; orders already entered
-          keep theirs. Each invoice bills the pallets that really shipped.
-        </DialogHead>
-        {open && <PalletPriceForm spec={spec} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
+export const PalletPriceDialog = specDialog(PalletPriceForm, {
+  className: "sm:max-w-md",
+  title: "Price per pallet",
+  hint: "Charged on its own, not in the item's price. New orders take it; orders already entered keep theirs. Each invoice bills the pallets that really shipped.",
+});
 
-function PalletPriceForm({
-  spec,
-  onDone,
-}: {
-  readonly spec: SpecDetail;
-  readonly onDone: () => void;
-}) {
+function PalletPriceForm({ spec, onDone }: SpecFormProps) {
   const id = useId();
   const currency = useCustomerCurrency(spec.customerCode);
   const standard = useStandardUsdPallet(currency);
-  const save = useAtomSet(setSpecPalletPriceMutation, { mode: "promiseExit" });
+  const { run, busy, error } = useSave(setSpecPalletPriceMutation, [specsKey]);
   const [text, setText] = useState(spec.palletPrice === null ? "" : String(spec.palletPrice));
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const palletPrice = readPalletPrice(text);
 
   const submit = async () => {
     if (palletPrice === undefined) return;
-    setPending(true);
-    setError(null);
-    const exit = await save({
-      payload: { specNo: spec.specNo, versionNo: spec.versionNo, palletPrice },
-      reactivityKeys: [specsKey],
-    });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success("Price per pallet saved");
-      onDone();
-    } else setError(describeExit(exit));
+    const { specNo, versionNo } = spec;
+    if (!(await run({ specNo, versionNo, palletPrice }))) return;
+    toast.success("Price per pallet saved");
+    onDone();
   };
 
   return (
@@ -95,9 +61,9 @@ function PalletPriceForm({
       <DialogButtons
         quiet
         onCancel={onDone}
-        locked={pending}
-        save={pending ? "Saving…" : "Save"}
-        disabled={pending || palletPrice === undefined}
+        locked={busy}
+        save={busy ? "Saving…" : "Save"}
+        disabled={busy || palletPrice === undefined}
       />
     </form>
   );

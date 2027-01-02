@@ -4,7 +4,7 @@ import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { MailCheckIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
-import { useMadePdf, usePdfViewer } from "@/components/pdf/kit/pdf-frame";
+import { useMadePdf, usePdfViewer } from "@/components/pdf/pdf-view";
 import { BackLink } from "@/components/print/back-link";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { EmailPosButton } from "@/components/purchasing/email-po";

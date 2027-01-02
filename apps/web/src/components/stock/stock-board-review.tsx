@@ -15,6 +15,7 @@ import {
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { InfoIcon, TrendingDownIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useListed } from "@/components/customers/code-choices";
 import { PurchaseOrderLink } from "@/components/links";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,7 +32,7 @@ import { stockBoardAtom, stockBoardReviewAtom } from "@/rpc/stock";
  * size's re-order settings.
  */
 
-export type StockBoardReviewPayload = Parameters<typeof stockBoardReviewAtom>[0];
+type StockBoardReviewPayload = Parameters<typeof stockBoardReviewAtom>[0];
 
 /** Waits `ms` after the last change before passing a value on, so typing doesn't refetch. */
 function useDebounced<T>(value: T, ms: number): T {
@@ -47,10 +48,7 @@ function useDebounced<T>(value: T, ms: number): T {
  * The review of `payload`, worked out on the server once typing settles. Keeps showing the last
  * review while the next loads; `stale` says one is on its way.
  */
-export function useStockBoardReview(payload: StockBoardReviewPayload): {
-  readonly review: StockBoardOrderReview | null;
-  readonly stale: boolean;
-} {
+export function useStockBoardReview(payload: StockBoardReviewPayload) {
   const key = JSON.stringify(payload);
   const settledKey = useDebounced(key, 250);
   const settled = useMemo(() => JSON.parse(settledKey) as StockBoardReviewPayload, [settledKey]);
@@ -88,7 +86,6 @@ export function MsfInput({
   readonly sheetFt2: number;
   readonly orderMultiple: number | null;
   readonly onSheets: (sheets: number | undefined) => void;
-  /** Its accessible name, "MSF of …". */
   readonly label: string;
   readonly className?: string;
 }) {
@@ -170,14 +167,7 @@ export function StockSheetPrice({
 }
 
 /** A size's standard order, its MSF and price at its supplier; null when none is set. */
-export function standardOrderOf(line: StockBoardLine): {
-  readonly sheets: number;
-  readonly msf: number;
-  readonly supplierCode: string | null;
-  readonly supplierName: string | null;
-  readonly option: BoardSupplierOption | undefined;
-  readonly pricePerMsf: number | null;
-} | null {
+export function standardOrderOf(line: StockBoardLine) {
   if (line.standardOrderSheets === null) return null;
   const sheets = line.standardOrderSheets;
   const supplierCode = line.standardOrderSupplierCode ?? line.supplierCode;
@@ -328,11 +318,7 @@ export function StockBoardLineReview({
                   warn ? "text-warning-ink" : "text-muted-foreground",
                 )}
               >
-                {warn ? (
-                  <TriangleAlertIcon className="mt-px size-3.5 shrink-0" />
-                ) : (
-                  <InfoIcon className="mt-px size-3.5 shrink-0" />
-                )}
+                <NoteIcon warn={warn} />
                 <span>{note}</span>
               </li>
             );
@@ -341,6 +327,11 @@ export function StockBoardLineReview({
       )}
     </div>
   );
+}
+
+function NoteIcon({ warn }: { readonly warn: boolean }) {
+  const Icon = warn ? TriangleAlertIcon : InfoIcon;
+  return <Icon className="mt-px size-3.5 shrink-0" />;
 }
 
 /** Each supplier's PO: total MSF and value, and where it stands against the minimum. */
@@ -358,24 +349,21 @@ export function StockBoardPoReview({
             {po.lines === 1 ? "line" : "lines"}, {formatNumber(po.msf)} MSF in all
             {po.value === null ? "" : `, ${formatMoneyIn(po.value, po)}`}
           </span>
-          {po.notes.map((note) => (
-            <span
-              key={note}
-              className={cn(
-                "flex items-start gap-1.5 text-xs",
-                po.shortOfMinimumMsf > 0 && note.includes("minimum")
-                  ? "text-warning-ink"
-                  : "text-muted-foreground",
-              )}
-            >
-              {po.shortOfMinimumMsf > 0 && note.includes("minimum") ? (
-                <TriangleAlertIcon className="mt-px size-3.5 shrink-0" />
-              ) : (
-                <InfoIcon className="mt-px size-3.5 shrink-0" />
-              )}
-              {note}
-            </span>
-          ))}
+          {po.notes.map((note) => {
+            const warn = po.shortOfMinimumMsf > 0 && note.includes("minimum");
+            return (
+              <span
+                key={note}
+                className={cn(
+                  "flex items-start gap-1.5 text-xs",
+                  warn ? "text-warning-ink" : "text-muted-foreground",
+                )}
+              >
+                <NoteIcon warn={warn} />
+                {note}
+              </span>
+            );
+          })}
         </li>
       ))}
     </ul>
@@ -408,11 +396,7 @@ export function StockSheetLineReview({
     lines: [{ partId, supplierCode, quantity: sheets }],
     poNo,
   });
-  const sizes = AsyncResult.getOrElse(
-    useAtomValue(stockBoardAtom({})),
-    () => [] as ReadonlyArray<StockBoardLine>,
-  );
-  const size = sizes.find((l) => l.partId === partId);
+  const size = useListed<StockBoardLine>(stockBoardAtom({})).find((l) => l.partId === partId);
   const line = review?.lines.find((l) => l.partId === partId);
   const po = review?.orders.find((o) => o.supplierCode === supplierCode);
   // The review's price, which the line takes unless one is typed: the order's break when the

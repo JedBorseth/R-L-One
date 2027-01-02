@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   type ItemRebuildStart,
   itemNumber,
@@ -7,21 +7,21 @@ import {
   type SpecDetail,
 } from "@rl-one/domain";
 import { Link, useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { HammerIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { Choice } from "@/components/choice";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { FormDialog } from "@/components/customers/record-dialogs";
+import { DialogButtons, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
+import { TickBox } from "@/components/tick-box";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
+import { useSave } from "@/lib/use-save";
 import { itemRebuildQuery, startItemRebuildAtom } from "@/rpc/item-rebuild";
 import { quotesKey } from "@/rpc/quotes";
 import { specsKey } from "@/rpc/specs";
@@ -64,25 +64,16 @@ function RebuildButton({ spec, version }: Props) {
         <HammerIcon />
         Rebuild from quote
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHead
-            title={
-              <>
-                Rebuild item{" "}
-                {start.newer.length === 0
-                  ? itemNumber(start.specNo, start.versionNo)
-                  : start.specNo}
-              </>
-            }
-          >
-            Starts a quote filled in from the item. Check it there, then apply it: the item gets a
-            new version with its board, sheet, machine steps and pieces, and keeps its number,
-            orders and stock.
-          </DialogHead>
-          {open && <StartForm spec={spec} start={start} onClose={() => setOpen(false)} />}
-        </DialogContent>
-      </Dialog>
+      <FormDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={`Rebuild item ${
+          start.newer.length === 0 ? itemNumber(start.specNo, start.versionNo) : start.specNo
+        }`}
+        hint="Starts a quote filled in from the item. Check it there, then apply it: the item gets a new version with its board, sheet, machine steps and pieces, and keeps its number, orders and stock."
+      >
+        {(close) => <StartForm spec={spec} start={start} onClose={close} />}
+      </FormDialog>
     </>
   );
 }
@@ -97,7 +88,11 @@ function StartForm({
   readonly onClose: () => void;
 }) {
   const navigate = useNavigate();
-  const begin = useAtomSet(startItemRebuildAtom, { mode: "promiseExit" });
+  const { run, busy, error } = useSave(
+    startItemRebuildAtom,
+    [quotesKey, specsKey],
+    (exit) => describeExit(exit) ?? "The server did not answer. Try again.",
+  );
   // With a later version waiting, which one is right is for the person to say.
   const [from, setFrom] = useState<number | null>(
     start.newer.length === 0 ? start.versionNo : null,
@@ -106,32 +101,18 @@ function StartForm({
   const [picked, setPicked] = useState<QuoteTypeId>();
   const source = useAtomValue(itemRebuildQuery(start.specNo, from ?? start.versionNo));
   const type = picked ?? (AsyncResult.isSuccess(source) ? source.value.quoteType : start.quoteType);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const id = useId();
   const go = async () => {
     if (from === null) return;
-    setError(null);
-    setPending(true);
-    const exit = await begin({
-      payload: {
-        specNo: start.specNo,
-        versionNo: from,
-        quoteType: type,
-        ...(discard && from === start.versionNo ? { discardNewer: true } : {}),
-      },
-      reactivityKeys: [quotesKey, specsKey],
+    const begun = await run({
+      specNo: start.specNo,
+      versionNo: from,
+      quoteType: type,
+      ...(discard && from === start.versionNo ? { discardNewer: true } : {}),
     });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      onClose();
-      await navigate({
-        to: "/quotes/$quoteNo",
-        params: { quoteNo: String(exit.value.quoteNo) },
-      });
-      return;
-    }
-    setError(describeExit(exit) ?? "The server did not answer. Try again.");
+    if (!begun) return;
+    onClose();
+    await navigate({ to: "/quotes/$quoteNo", params: { quoteNo: String(begun.value.quoteNo) } });
   };
   return (
     <form className="grid gap-4" onSubmit={submits(go)}>
@@ -157,8 +138,8 @@ function StartForm({
       <Refusal message={error} />
       <DialogButtons
         onCancel={onClose}
-        save={pending ? "Starting…" : "Start the quote"}
-        disabled={pending || from === null}
+        save={busy ? "Starting…" : "Start the quote"}
+        disabled={busy || from === null}
       />
     </form>
   );
@@ -215,16 +196,14 @@ function LaterVersions({
         ))}
       </RadioGroup>
       {from === start.versionNo && canCall("setSpecStatus") && (
-        <div className="flex items-center gap-3">
-          <Checkbox
-            id={`${id}-discard`}
-            checked={discard}
-            onCheckedChange={(v) => onDiscard(v === true)}
-          />
-          <Label htmlFor={`${id}-discard`} className="cursor-pointer font-normal">
-            Discard {later}: mark {start.newer.length === 1 ? "it" : "them"} dead
-          </Label>
-        </div>
+        <TickBox
+          id={`${id}-discard`}
+          label={`Discard ${later}: mark ${start.newer.length === 1 ? "it" : "them"} dead`}
+          checked={discard}
+          onChange={onDiscard}
+          className="gap-3"
+          labelClassName="cursor-pointer"
+        />
       )}
     </fieldset>
   );

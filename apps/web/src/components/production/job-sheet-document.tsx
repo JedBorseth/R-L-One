@@ -294,7 +294,7 @@ function DocketHeader({
           {/* The item's flags with their names: the sheet may print in black and white. */}
           <ItemFlags ids={sheet.flagIds} variant="print" className="text-sm" />
         </div>
-        <Barcode value={String(sheet.woNo)} showText={false} className="h-11 w-72 shrink-0" />
+        <Barcode value={String(sheet.woNo)} className="h-11 w-72 shrink-0" />
       </header>
 
       <section className="rounded-md border px-3 py-1.5">

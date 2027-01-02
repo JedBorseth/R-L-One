@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { type EmailStep, EmailSteps } from "@/components/email/email-steps";
-import { useMadePdf } from "@/components/pdf/kit/pdf-frame";
+import { useMadePdf } from "@/components/pdf/pdf-view";
 import { useLetterhead } from "@/components/pdf/use-letterhead";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";

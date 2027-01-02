@@ -1,34 +1,17 @@
-import { useAtomSet } from "@effect/atom-react";
 import { type EmptyPalletSize, kgToLb, lbToKg } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
-import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { useSavingDialog } from "@/components/confirm";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
-import { Labelled } from "@/components/field-box";
+import { DialogButtons, DialogHead, dialogWhen, submits } from "@/components/dialog-parts";
 import { PriceInput } from "@/components/price-input";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { useSupplierCurrency } from "@/lib/cad-rates";
-import { describeExit } from "@/lib/errors";
 import { cadTwin } from "@/lib/price-twin";
+import { useSave } from "@/lib/use-save";
 import { emptyPalletKeys, upsertPalletSizeAtom } from "@/rpc/empty-pallets";
-
-/** A number as typed; undefined when blank, NaN when unreadable. */
-const numberOf = (text: string): number | undefined => {
-  const t = text.replace(/[$,]/g, "").trim();
-  if (t === "") return undefined;
-  const n = Number(t);
-  return Number.isFinite(n) && n >= 0 ? n : Number.NaN;
-};
-
-const shown = (n: number | null | undefined) =>
-  n === null || n === undefined || n === 0 ? "" : String(n);
+import { useBoxes } from "./stock-form";
+import { amountOf, amountText, HintedTick, TightField, TightInput } from "./tight-fields";
 
 /** A code made from a size as typed: "40 x 48" stays "40 x 48". */
 const codeFrom = (description: string) =>
@@ -40,46 +23,11 @@ const codeFrom = (description: string) =>
     .slice(0, 20)
     .trim();
 
-function Field({
-  id,
-  label,
-  hint,
-  children,
-}: {
-  readonly id: string;
-  readonly label: string;
-  readonly hint?: string;
-  readonly children: ReactNode;
-}) {
-  return (
-    <Labelled tight id={id} label={label}>
-      {children}
-      {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
-    </Labelled>
-  );
-}
-
 /**
  * Add a pallet size (`size` null) or change one: its size, whether RL stocks it, the supplier
  * and price on file, the minimum and the usual order quantity. Unticking In use retires it.
  */
-export function PalletSizeDialog({
-  open,
-  size,
-  onOpenChange,
-}: {
-  readonly open: boolean;
-  readonly size: EmptyPalletSize | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[560px]">
-        {open && <PalletSizeForm size={size} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
+export const PalletSizeDialog = dialogWhen("sm:max-w-[560px]", PalletSizeForm);
 
 function PalletSizeForm({
   size,
@@ -88,73 +36,59 @@ function PalletSizeForm({
   readonly size: EmptyPalletSize | null;
   readonly onDone: () => void;
 }) {
-  const id = useId();
   const seesCosts = useAccess().can("costs.view");
-  const upsert = useAtomSet(upsertPalletSizeAtom, { mode: "promiseExit" });
-  const [description, setDescription] = useState(size?.description ?? "");
-  const [code, setCode] = useState(size?.code ?? "");
-  const [codeTyped, setCodeTyped] = useState(false);
-  const [stocked, setStocked] = useState(size?.stocked ?? true);
-  const [supplierCode, setSupplierCode] = useState(size?.supplierCode ?? "");
+  const upsert = useSave(upsertPalletSizeAtom, emptyPalletKeys);
+  useSavingDialog(upsert.busy);
+  const { values, put, box, pick } = useBoxes({
+    description: size?.description ?? "",
+    /** Null until it is typed: it follows the size. */
+    code: null as string | null,
+    stocked: size?.stocked ?? true,
+    supplierCode: size?.supplierCode ?? "",
+    price: size?.price == null ? "" : String(size.price),
+    minStock: amountText(size?.minStock),
+    orderQty: amountText(size?.orderQty),
+    weightLb: amountText(size?.weightKg == null ? null : kgToLb(size.weightKg)),
+    active: size?.active ?? true,
+  });
+  const { stocked, supplierCode } = values;
   const currency = useSupplierCurrency(supplierCode);
-  const [price, setPrice] = useState(size?.price == null ? "" : String(size.price));
-  const [minStock, setMinStock] = useState(shown(size?.minStock));
-  const [orderQty, setOrderQty] = useState(shown(size?.orderQty));
-  const [weightLb, setWeightLb] = useState(
-    shown(size?.weightKg == null ? null : kgToLb(size.weightKg)),
-  );
-  const [active, setActive] = useState(size?.active ?? true);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  useSavingDialog(busy);
-  const shownCode = size ? size.code : codeTyped ? code : codeFrom(description);
+  const code = size?.code ?? values.code ?? codeFrom(values.description);
 
   const save = async () => {
-    setError(null);
-    if (description.trim() === "") return setError("Enter the size, e.g. 40 x 48");
-    if (shownCode === "") return setError("Enter a code for the size");
-    const amounts = {
-      price: numberOf(price),
-      minStock: numberOf(minStock),
-      orderQty: numberOf(orderQty),
-      weightLb: numberOf(weightLb),
-    };
-    if (Object.values(amounts).some((v) => v !== undefined && Number.isNaN(v))) {
-      return setError("Amounts are numbers of 0 or more, or blank");
+    const description = values.description.trim();
+    if (description === "") return upsert.refuse("Enter the size, e.g. 40 x 48");
+    if (code === "") return upsert.refuse("Enter a code for the size");
+    const price = amountOf(values.price);
+    const minStock = amountOf(values.minStock);
+    const orderQty = amountOf(values.orderQty);
+    const weightLb = amountOf(values.weightLb);
+    if ([price, minStock, orderQty, weightLb].some(Number.isNaN)) {
+      return upsert.refuse("Amounts are numbers of 0 or more, or blank");
     }
-    if ([amounts.minStock, amounts.orderQty].some((v) => v !== undefined && !Number.isInteger(v))) {
-      return setError("The minimum and order quantity are whole pallets");
+    if (![minStock ?? 0, orderQty ?? 0].every(Number.isInteger)) {
+      return upsert.refuse("The minimum and order quantity are whole pallets");
     }
-    if (amounts.price !== undefined && supplierCode === "") {
-      return setError("Choose the supplier the price is from");
+    if (price !== undefined && supplierCode === "") {
+      return upsert.refuse("Choose the supplier the price is from");
     }
-    setBusy(true);
-    const exit = await upsert({
-      payload: {
-        code: shownCode,
-        ...(size === null ? { create: true } : {}),
-        description: description.trim(),
-        stocked,
-        active,
-        weightKg: amounts.weightLb === undefined ? null : lbToKg(amounts.weightLb),
-        ...(stocked
-          ? {
-              supplierCode: supplierCode === "" ? null : supplierCode,
-              ...(seesCosts ? { price: amounts.price ?? null } : {}),
-              minStock: amounts.minStock ?? 0,
-              orderQty: amounts.orderQty ?? 0,
-            }
-          : {}),
-      },
-      reactivityKeys: emptyPalletKeys,
+    const saved = await upsert.run({
+      code,
+      ...(size === null && { create: true }),
+      description,
+      stocked,
+      active: values.active,
+      weightKg: weightLb === undefined ? null : lbToKg(weightLb),
+      ...(stocked && {
+        supplierCode: supplierCode || null,
+        ...(seesCosts && { price: price ?? null }),
+        minStock: minStock ?? 0,
+        orderQty: orderQty ?? 0,
+      }),
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(size ? `${exit.value.description} saved` : `${exit.value.description} added`);
-      onDone();
-    } else {
-      setError(describeExit(exit));
-    }
+    if (!saved) return;
+    toast.success(`${saved.value.description} ${size ? "saved" : "added"}`);
+    onDone();
   };
 
   return (
@@ -166,119 +100,88 @@ function PalletSizeForm({
       </DialogHead>
       <div className="grid gap-4">
         <div className="grid gap-4 sm:grid-cols-3">
-          <Field id={`${id}-size`} label="Size" hint="Width x length in inches, e.g. 40 x 48.">
-            <Input
-              id={`${id}-size`}
-              value={description}
-              autoComplete="off"
-              autoFocus={size === null}
-              placeholder="e.g. 40 x 48"
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </Field>
-          <Field
-            id={`${id}-code`}
+          <TightInput
+            label="Size"
+            hint="Width x length in inches, e.g. 40 x 48."
+            autoFocus={size === null}
+            placeholder="e.g. 40 x 48"
+            {...box("description")}
+          />
+          <TightInput
             label="Code"
             hint={size ? "Set when the size was added." : "Items show this code."}
-          >
-            <Input
-              id={`${id}-code`}
-              value={shownCode}
-              disabled={size !== null}
-              autoComplete="off"
-              onChange={(e) => {
-                setCodeTyped(true);
-                setCode(e.target.value);
-              }}
-            />
-          </Field>
-          <Field id={`${id}-weight`} label="Weight (lb)" hint="Of one empty pallet.">
-            <Input
-              id={`${id}-weight`}
-              value={weightLb}
-              inputMode="decimal"
-              autoComplete="off"
-              onChange={(e) => setWeightLb(e.target.value)}
-            />
-          </Field>
-        </div>
-        <div className="flex items-start gap-2">
-          <Checkbox
-            id={`${id}-stocked`}
-            checked={stocked}
-            onCheckedChange={(v) => setStocked(v === true)}
+            disabled={size !== null}
+            {...box("code")}
+            value={code}
           />
-          <div className="grid gap-0.5">
-            <Label htmlFor={`${id}-stocked`}>Stocked</Label>
-            <p className="text-muted-foreground text-xs">
-              RL keeps its own stock of it. Leave unticked for Any, Own, CHEP and custom sizes.
-            </p>
-          </div>
+          <TightInput
+            label="Weight (lb)"
+            hint="Of one empty pallet."
+            inputMode="decimal"
+            {...box("weightLb")}
+          />
         </div>
+        <HintedTick
+          label="Stocked"
+          hint="RL keeps its own stock of it. Leave unticked for Any, Own, CHEP and custom sizes."
+          checked={stocked}
+          onChange={(next) => put({ stocked: next })}
+        />
         {stocked && (
           <>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field id={`${id}-supplier`} label="Supplier">
-                <SupplierSelect
-                  id={`${id}-supplier`}
-                  value={supplierCode}
-                  onChange={setSupplierCode}
-                  anyLabel="No supplier yet"
-                />
-              </Field>
+              <TightField label="Supplier">
+                {(id) => (
+                  <SupplierSelect id={id} {...pick("supplierCode")} anyLabel="No supplier yet" />
+                )}
+              </TightField>
               {seesCosts && (
-                <Field id={`${id}-price`} label="Cost per pallet" hint="On file for the supplier.">
-                  <PriceInput
-                    twin={cadTwin(currency)}
-                    id={`${id}-price`}
-                    value={price}
-                    inputMode="decimal"
-                    autoComplete="off"
-                    onChange={(e) => setPrice(e.target.value)}
-                  />
-                </Field>
+                <TightField label="Cost per pallet" hint="On file for the supplier.">
+                  {(id) => (
+                    <PriceInput
+                      twin={cadTwin(currency)}
+                      id={id}
+                      value={values.price}
+                      inputMode="decimal"
+                      autoComplete="off"
+                      onChange={(e) => put({ price: e.target.value })}
+                    />
+                  )}
+                </TightField>
               )}
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field id={`${id}-min`} label="Minimum" hint="On hand plus on order.">
-                <Input
-                  id={`${id}-min`}
-                  value={minStock}
-                  inputMode="numeric"
-                  autoComplete="off"
-                  onChange={(e) => setMinStock(e.target.value)}
-                />
-              </Field>
-              <Field id={`${id}-order`} label="Usual order" hint="Pallets bought at once.">
-                <Input
-                  id={`${id}-order`}
-                  value={orderQty}
-                  inputMode="numeric"
-                  autoComplete="off"
-                  onChange={(e) => setOrderQty(e.target.value)}
-                />
-              </Field>
+              <TightInput
+                label="Minimum"
+                hint="On hand plus on order."
+                inputMode="numeric"
+                {...box("minStock")}
+              />
+              <TightInput
+                label="Usual order"
+                hint="Pallets bought at once."
+                inputMode="numeric"
+                {...box("orderQty")}
+              />
             </div>
           </>
         )}
         {size && (
-          <div className="flex items-start gap-2">
-            <Checkbox
-              id={`${id}-active`}
-              checked={active}
-              onCheckedChange={(v) => setActive(v === true)}
-            />
-            <div className="grid gap-0.5">
-              <Label htmlFor={`${id}-active`}>In use</Label>
-              <p className="text-muted-foreground text-xs">
-                Untick to retire the size: items can no longer pick it. Items that have it keep it.
-              </p>
-            </div>
-          </div>
+          <HintedTick
+            label="In use"
+            hint="Untick to retire the size: items can no longer pick it. Items that have it keep it."
+            checked={values.active}
+            onChange={(active) => put({ active })}
+          />
         )}
       </div>
-      <Refusal message={error} />
-      <DialogButtons quiet onCancel={onDone} save={size ? "Save" : "Add size"} disabled={busy} />
+      <Refusal message={upsert.error} />
+      <DialogButtons
+        quiet
+        onCancel={onDone}
+        save={size ? "Save" : "Add size"}
+        disabled={upsert.busy}
+      />
     </form>
   );
 }

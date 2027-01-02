@@ -1,24 +1,24 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { isSharedStock, surprising } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { MinusIcon, PlusIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { toast } from "sonner";
 import { useDefaultLocation } from "@/components/app/use-my-defaults";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { useListed } from "@/components/customers/code-choices";
+import { boxesFor, useForm } from "@/components/customers/record-form";
+import { dialogWhen } from "@/components/dialog-parts";
 import { FieldBox } from "@/components/field-box";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { useAppForm } from "@/components/form";
-import { Refusal } from "@/components/refusal";
 import { useSure } from "@/components/sure";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
 import { formatNumber, todayIso } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { palletTypesAtom } from "@/rpc/specs";
 import {
   adjustStockAtom,
@@ -28,14 +28,17 @@ import {
   stockKey,
 } from "@/rpc/stock";
 import {
+  codeOptions,
   NO_PALLET_TYPE,
   newPalletCostPlaceholder,
   palletTypeOptions,
+  placeOptions,
   type StockRow,
 } from "./model";
 import { PartPicker } from "./part-picker";
-import { mutationErrorMessage } from "./rpc-errors";
+import { stockErrors } from "./rpc-errors";
 import { movedOnPayload, STOCK_DATE_HINT, StockDate } from "./stock-date";
+import { StockForm } from "./stock-form";
 
 const NEW_PALLET = "new";
 
@@ -49,10 +52,12 @@ const AdjustStockForm = Schema.Struct({
   ),
   palletId: Schema.String,
   locationCode: Schema.String,
+  /** A new pallet's pallet type; `NO_PALLET_TYPE` for none. */
   palletTypeCode: Schema.String,
   reference: Schema.String,
   job: Schema.String.check(Schema.isPattern(/^\d*$/, { message: "Enter a job number" })),
   movedOn: StockDate,
+  /** A new pallet's cost per unit; blank takes the part's (a finished part's item's) cost. */
   unitCost: Schema.UndefinedOr(
     Schema.Number.check(Schema.isGreaterThanOrEqualTo(0, { message: "Enter a cost of 0 or more" })),
   ),
@@ -63,47 +68,17 @@ const AdjustStockForm = Schema.Struct({
   ),
 });
 
-interface AdjustStockValues {
-  partId: number;
-  direction: "add" | "remove";
-  quantity: number | undefined;
-  palletId: string;
-  locationCode: string;
-  /** A new pallet's pallet type; `NO_PALLET_TYPE` for none. */
-  palletTypeCode: string;
-  reference: string;
-  job: string;
-  movedOn: string;
-  /** A new pallet's cost per unit; blank takes the part's (a finished part's item's) cost. */
-  unitCost: number | undefined;
-  confirmShared: boolean;
-  reasonCode: string;
-  reasonText: string;
+interface AdjustStockValues extends Omit<typeof AdjustStockForm.Type, "quantity"> {
+  readonly quantity: number | undefined;
 }
+
+const { Amount, Area, Select, Text, Tick } = boxesFor<AdjustStockValues>();
 
 /**
  * Add stock (onto a pallet or a new one) or take it off a pallet, with a reason that goes
  * into the stock audit. `part` preselects the part when opened from its sheet.
  */
-export function AdjustStockDialog({
-  open,
-  onOpenChange,
-  rows,
-  part,
-}: {
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  readonly rows: ReadonlyArray<StockRow>;
-  readonly part: StockRow | null;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 p-0 sm:max-w-[480px]">
-        {open && <AdjustStockFormBody rows={rows} part={part} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
+export const AdjustStockDialog = dialogWhen("gap-0 p-0 sm:max-w-[480px]", AdjustStockFormBody);
 
 function AdjustStockFormBody({
   rows,
@@ -116,8 +91,7 @@ function AdjustStockFormBody({
 }) {
   const showCosts = useAccess().can("costs.view");
   const navigate = useNavigate();
-  const adjust = useAtomSet(adjustStockAtom, { mode: "promiseExit" });
-  const [serverError, setServerError] = useState<string | null>(null);
+  const save = useSave(adjustStockAtom, [stockKey], stockErrors);
   const sure = useSure();
 
   const defaultValues: AdjustStockValues = {
@@ -136,70 +110,64 @@ function AdjustStockFormBody({
     reasonText: "",
   };
 
-  const form = useAdjustStockForm(defaultValues, async (value) => {
-    setServerError(null);
-    const target = rows.find((r) => r.id === value.partId);
-    const quantity = value.quantity ?? 0;
-    const newPallet = value.palletId === NEW_PALLET;
-    if (value.direction === "remove" && newPallet) {
-      setServerError("Choose the pallet to take the stock from.");
-      return;
-    }
-    const shared = target ? isSharedStock(target.kind) : false;
-    if (shared && !value.confirmShared) {
-      setServerError("Tick the box to confirm adjusting shared stock.");
-      return;
-    }
-    // Taking off more than a pallet holds is refused; only adding can run away.
-    const doubt =
-      value.direction === "add"
+  const form = useAppForm({
+    defaultValues,
+    validators: { onChange: Schema.toStandardSchemaV1(AdjustStockForm) },
+    onSubmit: async ({ value }) => {
+      const target = rows.find((r) => r.id === value.partId);
+      const quantity = value.quantity ?? 0;
+      const adding = value.direction === "add";
+      const newPallet = value.palletId === NEW_PALLET;
+      if (!adding && newPallet) return save.refuse("Choose the pallet to take the stock from.");
+      const shared = target ? isSharedStock(target.kind) : false;
+      if (shared && !value.confirmShared) {
+        return save.refuse("Tick the box to confirm adjusting shared stock.");
+      }
+      save.refuse(null);
+      // Taking off more than a pallet holds is refused; only adding can run away.
+      const doubt = adding
         ? surprising(quantity, target?.physical ?? 0, (n) => `the ${n} in stock`)
         : null;
-    if (!sure.ask(doubt)) return;
-    const reference = value.reference.trim();
-    const exit = await adjust({
-      payload: {
+      if (!sure.ask(doubt)) return;
+      const reference = value.reference.trim();
+      const saved = await save.run({
         partId: value.partId,
-        quantityDelta: value.direction === "add" ? quantity : -quantity,
+        quantityDelta: adding ? quantity : -quantity,
         reasonText: value.reasonText.trim(),
         ...movedOnPayload(value.movedOn),
-        ...(newPallet ? {} : { palletId: Number(value.palletId) }),
-        ...(newPallet && value.locationCode ? { locationCode: value.locationCode } : {}),
-        ...(newPallet && value.palletTypeCode !== NO_PALLET_TYPE
-          ? { palletTypeCode: value.palletTypeCode }
-          : {}),
-        ...(newPallet && reference ? { reference } : {}),
-        ...(newPallet && value.job ? { worksOrderNo: Number(value.job) } : {}),
-        ...(newPallet && showCosts && value.unitCost !== undefined
-          ? { unitCost: value.unitCost }
-          : {}),
-        ...(shared ? { confirmSharedStock: true } : {}),
-        ...(value.reasonCode ? { reasonCode: value.reasonCode } : {}),
-      },
-      reactivityKeys: [stockKey],
-    });
-    if (Exit.isSuccess(exit)) {
-      const verb = value.direction === "add" ? "Added" : "Removed";
-      toast.success(`${verb} ${formatNumber(quantity)} ${target ? `× ${target.partNo}` : ""}`, {
-        description: `Pallet #${exit.value.id} now holds ${formatNumber(exit.value.quantity)}.`,
-        // Its tag still says the old count, or it has none yet.
-        ...(exit.value.partKind !== "board" && exit.value.quantity > 0
+        ...(newPallet
           ? {
+              ...(value.locationCode && { locationCode: value.locationCode }),
+              ...(value.palletTypeCode !== NO_PALLET_TYPE && {
+                palletTypeCode: value.palletTypeCode,
+              }),
+              ...(reference && { reference }),
+              ...(value.job && { worksOrderNo: Number(value.job) }),
+              ...(showCosts && value.unitCost !== undefined && { unitCost: value.unitCost }),
+            }
+          : { palletId: Number(value.palletId) }),
+        ...(shared && { confirmSharedStock: true }),
+        ...(value.reasonCode && { reasonCode: value.reasonCode }),
+      });
+      if (!saved) return;
+      const pallet = saved.value;
+      toast.success(
+        `${adding ? "Added" : "Removed"} ${formatNumber(quantity)} ${target ? `× ${target.partNo}` : ""}`,
+        {
+          description: `Pallet #${pallet.id} now holds ${formatNumber(pallet.quantity)}.`,
+          // Its tag still says the old count, or it has none yet.
+          ...(pallet.partKind !== "board" &&
+            pallet.quantity > 0 && {
               action: {
                 label: "Load tag",
                 onClick: () =>
-                  void navigate({
-                    to: "/stock/load-tags",
-                    search: { pallets: String(exit.value.id) },
-                  }),
+                  void navigate({ to: "/stock/load-tags", search: { pallets: String(pallet.id) } }),
               },
-            }
-          : {}),
-      });
+            }),
+        },
+      );
       onDone();
-    } else {
-      setServerError(mutationErrorMessage(exit.cause));
-    }
+    },
   });
 
   // A new pallet starts at the user's default location, else the default cost centre's,
@@ -211,13 +179,19 @@ function AdjustStockFormBody({
   }, [defaultLocation]);
 
   return (
-    // Never wider than the dialog, however long the part's description: it is cut, whole on hover.
-    <form className="min-w-0" onSubmit={submits(() => form.handleSubmit())}>
-      <DialogHead framed title="Adjust stock">
-        Corrects the stock on a pallet. The change and its reason go into the stock audit.
-      </DialogHead>
-
-      <div className="grid grid-cols-1 gap-5 px-6 py-5">
+    <form.AppForm>
+      <StockForm
+        title="Adjust stock"
+        hint="Corrects the stock on a pallet. The change and its reason go into the stock audit."
+        // Never wider than the dialog, however long the part's description: it is cut, whole on hover.
+        formClass="min-w-0"
+        className="grid grid-cols-1 gap-5 px-6 py-5"
+        error={save.error}
+        notice={sure.notice}
+        onSave={() => form.handleSubmit()}
+        onCancel={onDone}
+        buttons={<form.SubmitButton>Save adjustment</form.SubmitButton>}
+      >
         <form.Field name="partId">
           {(field) => (
             <FieldBox id="adjust-part" label="Part">
@@ -228,7 +202,6 @@ function AdjustStockFormBody({
                 onChange={(id) => {
                   field.handleChange(id);
                   form.setFieldValue("palletId", NEW_PALLET);
-                  form.setFieldValue("direction", "add");
                 }}
               />
             </FieldBox>
@@ -266,14 +239,8 @@ function AdjustStockFormBody({
         <form.Subscribe selector={(s) => [s.values.partId, s.values.direction] as const}>
           {([partId, direction]) => (
             <div className="grid gap-5 sm:grid-cols-2">
-              <form.AppField name="quantity">
-                {(f) => <f.NumberField label="Quantity" min={0} step="any" placeholder="0" />}
-              </form.AppField>
-              {partId > 0 ? (
-                <PalletField partId={partId} direction={direction} form={form} />
-              ) : (
-                <div />
-              )}
+              <Amount name="quantity" label="Quantity" min={0} step="any" placeholder="0" />
+              {partId > 0 ? <PalletField partId={partId} direction={direction} /> : <div />}
             </div>
           )}
         </form.Subscribe>
@@ -284,38 +251,30 @@ function AdjustStockFormBody({
           {([newPallet, partId]) =>
             newPallet ? (
               <>
-                <LocationField form={form} />
+                <LocationField />
                 <div className="grid gap-5 sm:grid-cols-2">
-                  <form.AppField name="reference">
-                    {(f) => <f.TextField label="Pallet reference" placeholder="Adjustment" />}
-                  </form.AppField>
-                  <form.AppField name="job">
-                    {(f) => (
-                      <f.TextField
-                        reads="text"
-                        label="Allocate to job"
-                        placeholder="Free stock"
-                        inputMode="numeric"
-                      />
-                    )}
-                  </form.AppField>
-                  <PalletTypeField form={form} />
+                  <Text name="reference" label="Pallet reference" placeholder="Adjustment" />
+                  <Text
+                    name="job"
+                    reads="text"
+                    label="Allocate to job"
+                    placeholder="Free stock"
+                    inputMode="numeric"
+                  />
+                  <PalletTypeField />
                   {showCosts && (
-                    <form.AppField name="unitCost">
-                      {(f) => (
-                        <f.NumberField
-                          label="Cost per unit"
-                          min={0}
-                          step="any"
-                          placeholder={newPalletCostPlaceholder(
-                            rows.find((r) => r.id === partId)?.part ?? {
-                              specVersionId: null,
-                              sheetCost: null,
-                            },
-                          )}
-                        />
+                    <Amount
+                      name="unitCost"
+                      label="Cost per unit"
+                      min={0}
+                      step="any"
+                      placeholder={newPalletCostPlaceholder(
+                        rows.find((r) => r.id === partId)?.part ?? {
+                          specVersionId: null,
+                          sheetCost: null,
+                        },
                       )}
-                    </form.AppField>
+                    />
                   )}
                 </div>
               </>
@@ -324,87 +283,58 @@ function AdjustStockFormBody({
         </form.Subscribe>
 
         <div className="grid gap-5 sm:grid-cols-2">
-          <form.AppField name="movedOn">
-            {(f) => (
-              <div className="grid content-start gap-1.5">
-                <f.TextField
-                  label="Date"
-                  type="date"
-                  max={todayIso()}
-                  description={STOCK_DATE_HINT}
-                />
-                <form.Subscribe selector={(s) => s.values.movedOn}>
-                  {(day) => <ClosedDateNote date={day} />}
-                </form.Subscribe>
-              </div>
-            )}
-          </form.AppField>
-          <ReasonCodeField form={form} />
+          <div className="grid content-start gap-1.5">
+            <Text
+              name="movedOn"
+              label="Date"
+              type="date"
+              max={todayIso()}
+              description={STOCK_DATE_HINT}
+            />
+            <form.Subscribe selector={(s) => s.values.movedOn}>
+              {(day) => <ClosedDateNote date={day} />}
+            </form.Subscribe>
+          </div>
+          <ReasonCodeField />
         </div>
 
-        <form.AppField name="reasonText">
-          {(f) => (
-            <f.TextareaField
-              label="Reason"
-              description="Needed before you can save: it goes into the inventory audit."
-              placeholder="e.g. Stock count found 40 more on the pallet"
-              rows={2}
-            />
-          )}
-        </form.AppField>
+        <Area
+          name="reasonText"
+          label="Reason"
+          description="Needed before you can save: it goes into the inventory audit."
+          placeholder="e.g. Stock count found 40 more on the pallet"
+          rows={2}
+        />
 
         <form.Subscribe selector={(s) => s.values.partId}>
           {(partId) => {
             const target = rows.find((r) => r.id === partId);
             return target && isSharedStock(target.kind) ? (
-              <form.AppField name="confirmShared">
-                {(f) => (
-                  <f.CheckboxField
-                    label="Confirm shared stock adjustment"
-                    description="Board and bought-in parts are shared stock: any job may be counting on it."
-                  />
-                )}
-              </form.AppField>
+              <Tick
+                name="confirmShared"
+                label="Confirm shared stock adjustment"
+                description="Board and bought-in parts are shared stock: any job may be counting on it."
+              />
             ) : null;
           }}
         </form.Subscribe>
-
-        <Refusal message={serverError} />
-        {sure.notice}
-      </div>
-
-      <DialogButtons framed onCancel={onDone}>
-        <form.AppForm>
-          <form.SubmitButton>Save adjustment</form.SubmitButton>
-        </form.AppForm>
-      </DialogButtons>
-    </form>
+      </StockForm>
+    </form.AppForm>
   );
 }
-
-function useAdjustStockForm(
-  defaultValues: AdjustStockValues,
-  onSubmit: (value: AdjustStockValues) => Promise<void>,
-) {
-  return useAppForm({
-    defaultValues,
-    validators: { onChange: Schema.toStandardSchemaV1(AdjustStockForm) },
-    onSubmit: ({ value }) => onSubmit(value),
-  });
-}
-
-type AdjustForm = ReturnType<typeof useAdjustStockForm>;
 
 function PalletField({
   partId,
   direction,
-  form,
 }: {
   readonly partId: number;
   readonly direction: "add" | "remove";
-  readonly form: AdjustForm;
 }) {
-  const pallets = AsyncResult.getOrElse(useAtomValue(partPalletsAtom(partId)), () => []);
+  const form = useForm();
+  const result = useAtomValue(partPalletsAtom(partId));
+  const pallets = AsyncResult.getOrElse(result, () => []);
+  // Not while they are still loading.
+  const none = AsyncResult.isSuccess(result) && pallets.length === 0;
   const firstPallet = pallets[0]?.id;
   // Removing stock needs a pallet: preselect the first one instead of "New pallet".
   useEffect(() => {
@@ -421,65 +351,39 @@ function PalletField({
     })),
   ];
   return (
-    <form.AppField name="palletId">
-      {(f) => (
-        <f.SelectField
-          label="Pallet"
-          placeholder={pallets.length === 0 ? "No pallets on hand" : "Choose a pallet"}
-          options={options}
-          description={
-            direction === "remove" && pallets.length === 0
-              ? "This part has no stock to remove."
-              : undefined
-          }
-        />
-      )}
-    </form.AppField>
+    <Select
+      name="palletId"
+      label="Pallet"
+      placeholder={pallets.length === 0 ? "No pallets on hand" : "Choose a pallet"}
+      options={options}
+      description={direction === "remove" && none ? "This part has no stock to remove." : undefined}
+    />
   );
 }
 
-function LocationField({ form }: { readonly form: AdjustForm }) {
-  const locations = AsyncResult.getOrElse(useAtomValue(locationCodesAtom), () => []);
+function LocationField() {
+  const locations = useListed(locationCodesAtom);
   if (locations.length <= 1) return null;
   return (
-    <form.AppField name="locationCode">
-      {(f) => (
-        <f.SelectField
-          label="Location"
-          none="Main warehouse"
-          options={locations.map((l) => ({ value: l.code, label: l.description || l.code }))}
-        />
-      )}
-    </form.AppField>
+    <Select
+      name="locationCode"
+      label="Location"
+      none="Main warehouse"
+      options={placeOptions(locations)}
+    />
   );
 }
 
-/** A new pallet's pallet type, asked for once pallet types are set up. */
-function PalletTypeField({ form }: { readonly form: AdjustForm }) {
-  const types = AsyncResult.getOrElse(useAtomValue(palletTypesAtom), () => []);
+function PalletTypeField() {
+  const types = useListed(palletTypesAtom);
   if (types.length === 0) return null;
-  return (
-    <form.AppField name="palletTypeCode">
-      {(f) => <f.SelectField label="Pallet type" options={palletTypeOptions(types)} />}
-    </form.AppField>
-  );
+  return <Select name="palletTypeCode" label="Pallet type" options={palletTypeOptions(types)} />;
 }
 
-function ReasonCodeField({ form }: { readonly form: AdjustForm }) {
-  const reasons = AsyncResult.getOrElse(useAtomValue(reasonCodesAtom), () => []);
+function ReasonCodeField() {
+  const reasons = useListed(reasonCodesAtom);
   if (reasons.length === 0) return null;
   return (
-    <form.AppField name="reasonCode">
-      {(f) => (
-        <f.SelectField
-          label="Reason code"
-          none="None"
-          options={reasons.map((r) => ({
-            value: r.code,
-            label: r.description ? `${r.code} · ${r.description}` : r.code,
-          }))}
-        />
-      )}
-    </form.AppField>
+    <Select name="reasonCode" label="Reason code" none="None" options={codeOptions(reasons)} />
   );
 }

@@ -1,9 +1,9 @@
 import { attachmentsKey } from "@/rpc/attachments";
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
- * Problems reported from the shop floor tablets (docs/floor-problems.md). The tablets and the
- * office change each other's problems, and a report adds its photo to the job's Documents.
+ * Problems from the shop floor tablets (docs/floor-problems.md). A report adds its photo to the
+ * job's Documents.
  */
 export const floorProblemsKey = "floor-problems";
 export const floorProblemKeys = [floorProblemsKey, attachmentsKey];
@@ -18,13 +18,10 @@ export const machineFloorProblemsQuery = (machineCode: string) =>
 export const floorProblemsQuery = (show: "open" | "fixed") =>
   RlOneClient.query("listFloorProblems", { show }, live);
 
-/** One job's problems, for its page. */
 export const jobFloorProblemsQuery = (woNo: number) =>
   RlOneClient.query("listFloorProblems", { woNo }, live);
 
-export const floorProblemSettingsAtom = RlOneClient.query("floorProblemSettings", undefined, {
-  reactivityKeys: [floorProblemsKey],
-});
+export const floorProblemSettingsAtom = queriesOf(floorProblemsKey)("floorProblemSettings");
 
 export const reportFloorProblemAtom = RlOneClient.mutation("reportFloorProblem");
 export const answerFloorProblemAtom = RlOneClient.mutation("answerFloorProblem");

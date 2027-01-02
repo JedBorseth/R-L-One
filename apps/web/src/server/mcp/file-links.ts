@@ -1,26 +1,18 @@
-import {
-  attachmentUploadUrl,
-  attachmentUrl,
-  CALLER_HEADER,
-  STAFF_USER_HEADER,
-  UploadAttachmentParams,
-} from "@rl-one/domain";
+import { attachmentUploadUrl, attachmentUrl, UploadAttachmentParams } from "@rl-one/domain";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { Pool } from "pg";
-import { lookUpStaffAccess, staffUserHeaderValue } from "../staff-access.ts";
-import type { BackendFetch } from "./backend.ts";
+import { staffById, staffUserHeaderValue } from "../staff-access.ts";
+import { BACKEND, type BackendFetch, claudeRequest } from "./backend.ts";
 
 /*
- * Short-lived addresses for one file (docs/mcp.md, "Files"). A tool call is text, so a file of
- * any size can't travel in one: Claude asks for a link and sends or fetches the bytes itself,
- * outside the conversation. Kept free of `cloudflare:workers` so tests in Node can drive it.
+ * Short-lived addresses for one file (docs/mcp.md, "Files"). A tool call is text, so a file of any
+ * size can't travel in one: Claude sends or fetches the bytes itself. Kept free of
+ * `cloudflare:workers` so tests in Node can drive it.
  */
 
-/** Where the links are served (`routes/files/link.$token.ts`). */
 export const FILE_LINK_PATH = "/files/link";
 
-/** How long a link works. */
 export const FILE_LINK_MINUTES = 15;
 
 /** The one thing a link allows: adding this file to this record, or downloading this file. */
@@ -43,28 +35,36 @@ const SignedJson = Schema.fromJsonString(Signed);
 const encodeSigned = Schema.encodeSync(SignedJson);
 const decodeSigned = Schema.decodeUnknownOption(SignedJson);
 
-const toBase64url = (bytes: Uint8Array): string => {
+export const toBase64 = (bytes: Uint8Array): string => {
   let binary = "";
-  for (const b of bytes) binary += String.fromCharCode(b);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  // In pieces: a call takes only so many arguments.
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
 };
 
-const fromBase64url = (value: string): Uint8Array<ArrayBuffer> | undefined => {
-  if (!/^[A-Za-z0-9_-]+$/.test(value)) return undefined;
+export const fromBase64 = (value: string): Uint8Array<ArrayBuffer> | undefined => {
   try {
-    return Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), (c) =>
-      c.charCodeAt(0),
-    );
+    return Uint8Array.from(atob(value.replace(/\s+/g, "")), (c) => c.charCodeAt(0));
   } catch {
     return undefined;
   }
 };
 
+const toBase64url = (bytes: Uint8Array): string =>
+  toBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+const fromBase64url = (value: string) =>
+  /^[A-Za-z0-9_-]+$/.test(value)
+    ? fromBase64(value.replace(/-/g, "+").replace(/_/g, "/"))
+    : undefined;
+
 const utf8 = new TextEncoder();
 
 /**
- * The key links are signed with: derived from the site's auth secret, for this use only, so a
- * link's signature can never pass for a session's or the other way round.
+ * Derived from the site's auth secret for this use only, so a link's signature can never pass for a
+ * session's or the other way round.
  */
 const linkKey = async (secret: string): Promise<CryptoKey> => {
   const root = await crypto.subtle.importKey("raw", utf8.encode(secret), "HKDF", false, [
@@ -84,7 +84,6 @@ const linkKey = async (secret: string): Promise<CryptoKey> => {
   );
 };
 
-/** A token letting its holder do `claims` as `user` for `FILE_LINK_MINUTES`. */
 export const signFileLink = async (
   secret: string,
   user: string,
@@ -125,9 +124,8 @@ const refuse = (status: number, message: string) =>
 
 /**
  * Answers a file link: `POST` the bytes to an upload link, `GET` a download link. The person's
- * roles are looked up afresh, so a link made before they were disabled or lost a role does
- * nothing, and the backend checks the record's own permissions as for the screens. The file is
- * streamed, never held here.
+ * roles are looked up afresh, so a link made before they were disabled or lost a role does nothing,
+ * and the backend checks the record's own permissions. The file is streamed, never held here.
  */
 export const answerFileLink = async (
   request: Request,
@@ -148,32 +146,19 @@ export const answerFileLink = async (
   if (request.method !== method) {
     return refuse(405, `Use ${method} with this link.`);
   }
-  const { rows } = await options.pool.query<{ id: string; email: string; name: string }>(
-    "SELECT id, email, name FROM auth_user WHERE id = $1",
-    [signed.user],
-  );
-  const user = rows[0];
+  const user = await staffById(options.pool, signed.user, options.admins);
   if (user === undefined) return refuse(404, "This file link is not valid.");
-  const access = await lookUpStaffAccess(options.pool, user, {
-    previewRole: undefined,
-    admins: options.admins,
-  });
   const path =
     "upload" in claims
       ? attachmentUploadUrl(claims.upload)
       : attachmentUrl(claims.download, { download: true });
   // Nothing of the sender's own but the length: this request is the person's, by the token alone.
-  const headers = new Headers({
-    [STAFF_USER_HEADER]: staffUserHeaderValue({ ...user, ...access }),
-    // Only a tool gives these links, so what they add shows in History as made through an AI.
-    [CALLER_HEADER]: "claude",
-  });
   const length = request.headers.get("content-length");
-  if (length !== null) headers.set("content-length", length);
   const response = await options.backend(
-    new Request(`https://backend.internal${path}`, {
+    // Only a tool gives these links, so what they add shows in History as made through an AI.
+    claudeRequest(staffUserHeaderValue(user), `${BACKEND}${path}`, {
       method,
-      headers,
+      headers: length === null ? {} : { "content-length": length },
       ...(method === "POST" ? { body: request.body, duplex: "half" } : {}),
     } as RequestInit),
   );

@@ -8,7 +8,7 @@ export type Weight = 400 | 500 | 600 | 700 | 800;
 /** How wide `text` sets in Inter, in the units of `size`. */
 export const measure = (text: string, size: number, weight: Weight = 400, letterSpacing = 0) =>
   weight === 800
-    ? measureExtraBold(text, size, { letterSpacing })
+    ? measureExtraBold(text, size, letterSpacing)
     : measureText(text, { family: FONT.sans, weight, size, letterSpacing });
 
 /** react-pdf's own ellipsis only cuts at a line break, so one long word runs on past its box. */

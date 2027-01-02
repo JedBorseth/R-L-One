@@ -33,15 +33,14 @@ export interface AuthConfig {
 }
 
 /**
- * The MCP endpoint (docs/mcp.md) on the site at `baseURL`: the one resource OAuth access
- * tokens are issued for. Written the way MCP clients send it in `resource` (no trailing
- * slash), since a token's audience must match it exactly.
+ * The MCP endpoint (docs/mcp.md): the one resource access tokens are issued for. No trailing slash,
+ * as MCP clients send it in `resource`: a token's audience must match it exactly.
  */
 export const mcpResourceUrl = (baseURL: string): string => `${new URL(baseURL).origin}/mcp`;
 
 /**
- * The OAuth scope a Claude connection needs for MCP tools that change records. Staff choose
- * on the consent page whether to grant it; without it a connection only reads.
+ * The scope to change records, which staff grant or not on the consent page; without it a
+ * connection only reads.
  */
 export const WRITE_SCOPE = "rlone:write";
 
@@ -55,10 +54,9 @@ const CLAUDE_CALLBACKS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Redirect URIs an OAuth client may use: Claude's own callback, or a loopback address on
- * the user's own machine (Claude Code and other local MCP clients). Anyone may register a
- * client, so this is what stops a registered client sending a staff member's sign-in
- * anywhere else.
+ * Redirect URIs an OAuth client may use: Claude's own callback, or a loopback address (Claude Code
+ * and other local clients). Anyone may register a client, so this is what stops one sending a staff
+ * member's sign-in anywhere else.
  */
 export const isAllowedOAuthRedirect = (uri: string): boolean => {
   if (CLAUDE_CALLBACKS.has(uri)) return true;
@@ -73,61 +71,52 @@ export const isAllowedOAuthRedirect = (uri: string): boolean => {
   }
 };
 
-/**
- * Refuses a client registration (RFC 7591) with a redirect URI `isAllowedOAuthRedirect`
- * doesn't allow. The OAuth provider only checks redirect URIs when a client asks to authorize
- * (`validateRedirectUri`), which already stops such a client getting a code; refusing it here
- * too tells its developer straight away, and keeps useless clients out of the table.
- */
-const allowedRedirectsOnly = (): BetterAuthPlugin => ({
-  id: "rl-one-oauth-redirects",
+const beforeEndpoint = (
+  id: string,
+  path: string,
+  check: Parameters<typeof createAuthMiddleware>[0],
+): BetterAuthPlugin => ({
+  id,
   hooks: {
-    before: [
-      {
-        matcher: (ctx) => ctx.path === "/oauth2/register",
-        handler: createAuthMiddleware(async (ctx) => {
-          const uris: unknown = (ctx.body as { redirect_uris?: unknown } | undefined)
-            ?.redirect_uris;
-          const refused = Array.isArray(uris)
-            ? uris.filter((uri) => typeof uri !== "string" || !isAllowedOAuthRedirect(uri))
-            : [];
-          if (refused.length > 0) {
-            throw new APIError("BAD_REQUEST", {
-              error: "invalid_redirect_uri",
-              error_description:
-                "RL One only sends sign-ins back to Claude or to this computer (http://localhost).",
-            });
-          }
-        }),
-      },
-    ],
+    before: [{ matcher: (ctx) => ctx.path === path, handler: createAuthMiddleware(check) }],
   },
 });
 
 /**
- * Before any token request, forgets the refresh tokens of connections older than
- * `CLAUDE_CONNECTION_MAX_DAYS`, counted from the sign-in each was approved with (`auth_time`,
- * carried over at every refresh), and of disabled staff. The provider's own limit starts again
- * at every refresh. Claude is then told its token is no good and asks its user to connect again.
+ * Refuses a client registration with a redirect URI `isAllowedOAuthRedirect` doesn't allow. The
+ * provider's own check, when a client asks to authorize, already stops it getting a code; refusing
+ * here tells its developer straight away and keeps useless clients out of the table.
  */
-const connectionLimit = (pool: Pool): BetterAuthPlugin => ({
-  id: "rl-one-oauth-connection-limit",
-  hooks: {
-    before: [
-      {
-        matcher: (ctx) => ctx.path === "/oauth2/token",
-        handler: createAuthMiddleware(async () => {
-          await pool.query(
-            `DELETE FROM auth_oauth_refresh_token
-             WHERE coalesce(auth_time, created_at) < now() - make_interval(days => $1)
-                OR user_id IN (SELECT user_id FROM staff_disabled)`,
-            [CLAUDE_CONNECTION_MAX_DAYS],
-          );
-        }),
-      },
-    ],
-  },
-});
+const allowedRedirectsOnly = (): BetterAuthPlugin =>
+  beforeEndpoint("rl-one-oauth-redirects", "/oauth2/register", async (ctx) => {
+    const uris: unknown = (ctx.body as { redirect_uris?: unknown } | undefined)?.redirect_uris;
+    const refused = Array.isArray(uris)
+      ? uris.filter((uri) => typeof uri !== "string" || !isAllowedOAuthRedirect(uri))
+      : [];
+    if (refused.length > 0) {
+      throw new APIError("BAD_REQUEST", {
+        error: "invalid_redirect_uri",
+        error_description:
+          "RL One only sends sign-ins back to Claude or to this computer (http://localhost).",
+      });
+    }
+  });
+
+/**
+ * Before any token request, forgets the refresh tokens of disabled staff and of connections older
+ * than `CLAUDE_CONNECTION_MAX_DAYS`, counted from the sign-in each was approved with (`auth_time`,
+ * carried over at every refresh: the provider's own limit starts again each time). Claude then asks
+ * its user to connect again.
+ */
+const connectionLimit = (pool: Pool): BetterAuthPlugin =>
+  beforeEndpoint("rl-one-oauth-connection-limit", "/oauth2/token", async () => {
+    await pool.query(
+      `DELETE FROM auth_oauth_refresh_token
+       WHERE coalesce(auth_time, created_at) < now() - make_interval(days => $1)
+          OR user_id IN (SELECT user_id FROM staff_disabled)`,
+      [CLAUDE_CONNECTION_MAX_DAYS],
+    );
+  });
 
 /** `clientId` → `client_id`, `requirePKCE` → `require_pkce`. */
 const snakeCase = (name: string) =>
@@ -158,10 +147,9 @@ const snakeCaseSchema = <S extends Record<string, { readonly fields: object }>>(
   ) as SnakeCaseSchema<S>;
 
 /**
- * Better Auth as an OAuth 2.1 authorization server for the MCP endpoint, so staff can connect
- * RL One to Claude (docs/mcp.md). Claude registers itself (dynamic client registration, PKCE
- * required) and sends the member of staff here to sign in with Microsoft as usual and
- * approve it; it then gets a JWT access token for `/mcp` only, and a refresh token.
+ * Better Auth as the MCP endpoint's OAuth 2.1 server (docs/mcp.md). Claude registers itself (PKCE
+ * required), sends the member of staff here to sign in with Microsoft and approve it, and gets a
+ * JWT for `/mcp` only and a refresh token.
  */
 const mcpOAuthPlugins = (baseURL: string, pool: Pool) => {
   const resource = mcpResourceUrl(baseURL);
@@ -205,10 +193,10 @@ const notStaff = () =>
   });
 
 /**
- * Whether `email` may have an account: a company address, or someone outside the company an
- * admin has added on Setup > Users and roles (docs/auth.md, "People outside the company").
- * Such a person waits in `expected_staff_roles` until their first sign-in and is an
- * `auth_user` from then on; the database lets an outside address wait for outside roles only.
+ * Whether `email` may have an account: a company address, or someone outside an admin has added
+ * (docs/auth.md, "People outside the company"), who waits in `expected_staff_roles` until their
+ * first sign-in and is an `auth_user` from then on. The database lets outside addresses wait for
+ * outside roles only.
  */
 export const maySignIn = async (pool: Pick<Pool, "query">, email: string): Promise<boolean> => {
   if (isStaffEmail(email)) return true;
@@ -221,17 +209,13 @@ export const maySignIn = async (pool: Pick<Pool, "query">, email: string): Promi
 };
 
 /**
- * Better Auth's options. Staff sign in with Microsoft 365 only, locked three ways:
- * the Entra app is single-tenant, `tenantId` makes Better Auth accept tokens from
- * that tenant only, and the user hook refuses any address outside
- * @rlpackaging.ca unless an admin has added it (`maySignIn`: a guest of the tenant from
- * outside the company). There are no passwords and no other providers. A user an admin
- * has disabled can't start a session.
+ * Staff sign in with Microsoft 365 only, locked three ways: the Entra app is single-tenant,
+ * `tenantId` makes Better Auth accept that tenant's tokens only, and the user hook refuses any
+ * address outside @rlpackaging.ca unless an admin has added it (`maySignIn`). There are no
+ * passwords. A user an admin has disabled can't start a session.
  *
- * Tables are `auth_*` with snake_case columns, created by the `*_auth.sql` and
- * `*_mcp_oauth.sql` migrations in `apps/server/migrations`.
- *
- * With a `baseURL` it is also the OAuth server for the MCP endpoint (`mcpOAuthPlugins`).
+ * Tables are `auth_*`, from the `*_auth.sql` and `*_mcp_oauth.sql` migrations. With a `baseURL` it
+ * is also the OAuth server for the MCP endpoint (`mcpOAuthPlugins`).
  */
 export const authOptions = ({
   pool,
@@ -345,16 +329,14 @@ export const authOptions = ({
       },
     },
   },
-  // Off, as it always was in effect: Better Auth counts in the memory of one Worker isolate
-  // (the website keeps one instance per isolate, `auth.ts`), so limits would be uneven, and
-  // staff share one office address. Sign-in is Microsoft's, which limits its own attempts.
+  // Better Auth counts in one Worker isolate's memory, so limits would be uneven, and staff share
+  // one office address. Sign-in is Microsoft's, which limits its own attempts.
   rateLimit: { enabled: false },
   advanced: {
     database: {
       generateId: () => crypto.randomUUID(),
-      // Better Auth otherwise introspects the database the first time each instance is
-      // used, and the website builds one per request, so every request paid for it.
-      // `apps/web/test/auth-schema.test.ts` checks the schema in CI instead.
+      // Better Auth otherwise reads the database's schema the first time each instance is used.
+      // `test/auth-schema.test.ts` checks it in CI instead.
       validateSchema: false,
     },
   },
