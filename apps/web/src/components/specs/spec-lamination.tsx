@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   innerSleeveHasOwnSize,
   innerSleeveOf,
@@ -7,10 +7,9 @@ import {
   type SpecDetail,
   specChanges,
 } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Layers2Icon, PencilIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel } from "@/components/app/page";
 import { Choice } from "@/components/choice";
@@ -18,18 +17,17 @@ import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
+import { TickRow } from "@/components/tick-row";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { describeExit } from "@/lib/errors";
 import { noteLiveChange } from "@/lib/live-queries";
 import { scoresInches, sizeInches } from "@/lib/units";
+import { useSave } from "@/lib/use-save";
 import { supplierMaterialsAtom } from "@/rpc/estimating";
 import { productionKey } from "@/rpc/production";
 import { setSpecRouteMutation, specsKey, updateSpecVersionMutation } from "@/rpc/specs";
 import { partsOfKindAtom } from "@/rpc/stock";
+import { type SpecFormProps, specDialog } from "./spec-dialog";
 import { parseSixteenths, sixteenthsText } from "./spec-format";
 import { changeReaches, useCanEditDesign } from "./spec-in-place";
 import { isSpecEditable } from "./spec-readiness";
@@ -62,47 +60,38 @@ export function SpecLamination({ spec }: { readonly spec: SpecDetail }) {
     >
       {spec.innerSleeve ? (
         <dl className="space-y-2.5 text-sm">
-          <div>
-            <dt className="text-muted-foreground text-xs">Inner sleeve</dt>
-            <dd className="mt-0.5">
-              {sleeve ? (
-                <>
-                  <span className="tabular">
-                    {sizeInches([sleeve.blankWidth16ths, sleeve.blankLength16ths])}
-                  </span>
-                  {spec.innerPieces > 1 && <> · {spec.innerPieces} a box</>}
-                  <div className="text-muted-foreground mt-0.5 text-xs tabular">
-                    {ownSize
-                      ? sleeve.crossScores16ths.length > 0
-                        ? `Its own size, scored at ${scoresInches(sleeve.crossScores16ths)}`
-                        : "Its own size, no scores"
-                      : `Scored at ${scoresInches(sleeve.crossScores16ths)}, the same as the outer`}
-                  </div>
-                </>
-              ) : (
-                <span className="text-warning-ink">
-                  Needs the outer's scores: mill scores with its depth, and cross scores that add up
-                  to the blank length. The sleeve is cut to them.
+          <Fact name="Inner sleeve">
+            {sleeve ? (
+              <>
+                <span className="tabular">
+                  {sizeInches([sleeve.blankWidth16ths, sleeve.blankLength16ths])}
                 </span>
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground text-xs">Sleeve board</dt>
-            <dd className="mt-0.5">
-              <InnerBoardName spec={spec} />
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground text-xs">Steps that make it</dt>
-            <dd className="mt-0.5 flex flex-wrap gap-1.5">
-              {steps.length > 0 ? (
-                steps.map((op) => <Code key={op.seq}>{op.machineCode}</Code>)
-              ) : (
-                <span className="text-muted-foreground">None marked</span>
-              )}
-            </dd>
-          </div>
+                {spec.innerPieces > 1 && <> · {spec.innerPieces} a box</>}
+                <div className="text-muted-foreground mt-0.5 text-xs tabular">
+                  {ownSize
+                    ? sleeve.crossScores16ths.length > 0
+                      ? `Its own size, scored at ${scoresInches(sleeve.crossScores16ths)}`
+                      : "Its own size, no scores"
+                    : `Scored at ${scoresInches(sleeve.crossScores16ths)}, the same as the outer`}
+                </div>
+              </>
+            ) : (
+              <span className="text-warning-ink">
+                Needs the outer's scores: mill scores with its depth, and cross scores that add up
+                to the blank length. The sleeve is cut to them.
+              </span>
+            )}
+          </Fact>
+          <Fact name="Sleeve board">
+            <InnerBoardName spec={spec} />
+          </Fact>
+          <Fact name="Steps that make it" className="mt-0.5 flex flex-wrap gap-1.5">
+            {steps.length > 0 ? (
+              steps.map((op) => <Code key={op.seq}>{op.machineCode}</Code>)
+            ) : (
+              <span className="text-muted-foreground">None marked</span>
+            )}
+          </Fact>
         </dl>
       ) : (
         <p className="text-muted-foreground text-sm">
@@ -110,66 +99,75 @@ export function SpecLamination({ spec }: { readonly spec: SpecDetail }) {
           scores or to a size of its own.
         </p>
       )}
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-lg">
-          {open && <LaminationForm spec={spec} onDone={() => setOpen(false)} />}
-        </DialogContent>
-      </Dialog>
+      <LaminationDialog spec={spec} open={open} onOpenChange={setOpen} />
     </Panel>
+  );
+}
+
+const LaminationDialog = specDialog(LaminationForm, { className: "sm:max-w-lg" });
+
+function Fact({
+  name,
+  className = "mt-0.5",
+  children,
+}: {
+  readonly name: string;
+  readonly className?: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div>
+      <dt className="text-muted-foreground text-xs">{name}</dt>
+      <dd className={className}>{children}</dd>
+    </div>
   );
 }
 
 function InnerBoardName({ spec }: { readonly spec: SpecDetail }) {
   const options = useBoardOptions();
-  if (spec.innerSupplierMaterialId === null && spec.innerStockBoardPartId === null) {
-    return <span className="text-muted-foreground">Not chosen</span>;
-  }
-  const value = boardValue(spec.innerSupplierMaterialId, spec.innerStockBoardPartId);
-  return <span>{options.find((o) => o.value === value)?.label ?? "…"}</span>;
+  const value = boardValue(spec);
+  if (value === "none") return <span className="text-muted-foreground">Not chosen</span>;
+  return <span>{options.find(([board]) => board === value)?.[1] ?? "…"}</span>;
 }
 
-const boardValue = (material: number | null, part: number | null) =>
+const boardValue = ({
+  innerSupplierMaterialId: material,
+  innerStockBoardPartId: part,
+}: SpecDetail) =>
   material !== null ? `material:${material}` : part !== null ? `part:${part}` : "none";
 
 /** Board grades bought from a supplier, then stocked board sheets. */
-function useBoardOptions(): ReadonlyArray<{ readonly value: string; readonly label: string }> {
+function useBoardOptions(): ReadonlyArray<readonly [value: string, label: string]> {
   const materials = useAtomValue(supplierMaterialsAtom({}));
   const parts = useAtomValue(partsOfKindAtom("board"));
   return [
-    ...(AsyncResult.isSuccess(materials) ? materials.value : []).map((m) => ({
-      value: `material:${m.id}`,
-      label: `Ordered: ${m.grade} · ${m.supplierCode}`,
-    })),
-    ...(AsyncResult.isSuccess(parts) ? parts.value : []).map((p) => ({
-      value: `part:${p.id}`,
-      label: `Stock sheet: ${p.partNo}${p.description ? ` · ${p.description}` : ""}`,
-    })),
+    ...(AsyncResult.isSuccess(materials) ? materials.value : []).map(
+      (m) => [`material:${m.id}`, `Ordered: ${m.grade} · ${m.supplierCode}`] as const,
+    ),
+    ...(AsyncResult.isSuccess(parts) ? parts.value : []).map(
+      (p) =>
+        [
+          `part:${p.id}`,
+          `Stock sheet: ${p.partNo}${p.description ? ` · ${p.description}` : ""}`,
+        ] as const,
+    ),
   ];
 }
 
-function LaminationForm({
-  spec,
-  onDone,
-}: {
-  readonly spec: SpecDetail;
-  readonly onDone: () => void;
-}) {
-  const update = useAtomSet(updateSpecVersionMutation, { mode: "promiseExit" });
-  const setRoute = useAtomSet(setSpecRouteMutation, { mode: "promiseExit" });
+function LaminationForm({ spec, onDone }: SpecFormProps) {
+  const keys = [specsKey, productionKey];
+  const update = useSave(updateSpecVersionMutation, keys);
+  const reroute = useSave(setSpecRouteMutation, keys);
   const options = useBoardOptions();
   const [on, setOn] = useState(true);
   const [own, setOwn] = useState(innerSleeveHasOwnSize(spec));
   const [height, setHeight] = useState(sixteenthsText(spec.innerBlankWidth16ths));
   const [length, setLength] = useState(sixteenthsText(spec.innerBlankLength16ths));
   const [two, setTwo] = useState(spec.innerPieces > 1);
-  const [board, setBoard] = useState(
-    boardValue(spec.innerSupplierMaterialId, spec.innerStockBoardPartId),
-  );
+  const [board, setBoard] = useState(boardValue(spec));
   const [inner, setInner] = useState<ReadonlySet<number>>(
     () => new Set(spec.route.filter((op) => op.piece === "inner").map((op) => op.seq)),
   );
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   // The item as it was when this opened: the server refuses to save over a newer one.
   // Once refused, the newer one is what is shown and what saving again goes over.
@@ -179,6 +177,7 @@ function LaminationForm({
   useDirtyDialog(
     !on || own !== picks.own || board !== picks.board || inner !== picks.inner || two !== picks.two,
   );
+  const saving = update.busy || reroute.busy;
   useSavingDialog(saving);
 
   const [kind, id] = board.split(":");
@@ -203,64 +202,37 @@ function LaminationForm({
     isSpecEditable(spec) || spec.outdated.route.length > 0 || changes.route.length > 0;
 
   const save = async () => {
+    reroute.refuse(null);
     if (asks && reason.trim() === "") {
-      setError(`Give a reason for changing its ${listChanges(changes.asks)}.`);
-      return;
+      return update.refuse(`Give a reason for changing its ${listChanges(changes.asks)}.`);
     }
-    setSaving(true);
-    setError(null);
-    const keys = [specsKey, productionKey];
     if (on && own && !(ownHeight > 0 && ownLength > 0)) {
-      setSaving(false);
-      setError("Enter the sleeve's height and length in inches, or make it the outer's size.");
-      return;
+      return update.refuse(
+        "Enter the sleeve's height and length in inches, or make it the outer's size.",
+      );
     }
-    const updated = await update({
-      payload: {
-        specNo: spec.specNo,
-        versionNo: spec.versionNo,
-        seen: opened.revisions.design,
-        ...(asks ? { reason: reason.trim() } : {}),
-        ...design,
-      },
-      reactivityKeys: keys,
-    });
-    if (Exit.isFailure(updated)) {
-      setSaving(false);
+    const { specNo, versionNo } = spec;
+    const { design: seen, route: seenRoute } = opened.revisions;
+    const why = asks ? { reason: reason.trim() } : {};
+    if (!(await update.run({ specNo, versionNo, seen, ...why, ...design }))) {
       noteLiveChange();
-      setOpenedOn(null);
-      setError(describeExit(updated));
-      return;
+      return setOpenedOn(null);
     }
-    const piece = (seq: number) => (on && inner.has(seq) ? "inner" : "outer");
+    const piece = (seq: number): "inner" | "outer" => (on && inner.has(seq) ? "inner" : "outer");
     if (canMark && opened.route.some((op) => op.piece !== piece(op.seq))) {
-      const routed = await setRoute({
-        payload: {
-          specNo: spec.specNo,
-          versionNo: spec.versionNo,
-          seen: opened.revisions.route,
-          route: opened.route.map((op) => ({
-            seq: op.seq,
-            machineCode: op.machineCode,
-            operationCode: op.operationCode,
-            setupMinutes: op.setupMinutes,
-            runSpeed: op.runSpeed,
-            operators: op.operators,
-            outsideProcessCode: op.outsideProcessCode,
-            piece: piece(op.seq),
-          })),
-        },
-        reactivityKeys: keys,
-      });
-      if (Exit.isFailure(routed)) {
-        setSaving(false);
-        setError(describeExit(routed));
-        return;
-      }
+      const route = opened.route.map((op) => ({
+        seq: op.seq,
+        machineCode: op.machineCode,
+        operationCode: op.operationCode,
+        setupMinutes: op.setupMinutes,
+        runSpeed: op.runSpeed,
+        operators: op.operators,
+        outsideProcessCode: op.outsideProcessCode,
+        piece: piece(op.seq),
+      }));
+      if (!(await reroute.run({ specNo, versionNo, seen: seenRoute, route }))) return;
     }
-    toast.success(
-      on ? `Item ${spec.specNo} has an inner sleeve` : `Item ${spec.specNo} is not laminated`,
-    );
+    toast.success(on ? `Item ${specNo} has an inner sleeve` : `Item ${specNo} is not laminated`);
     onDone();
   };
 
@@ -270,52 +242,35 @@ function LaminationForm({
         The inner sleeve is cut to this item's blank length and cross scores and is as tall as its
         depth score, so it lines up with the outer, unless you give it a size of its own.
       </DialogHead>
-      <div className="flex items-start gap-2.5">
-        <Checkbox id="inner-sleeve" checked={on} onCheckedChange={(c) => setOn(c === true)} />
-        <Label htmlFor="inner-sleeve" className="font-normal">
-          Laminated: an inner sleeve glued to the back of the body
-        </Label>
-      </div>
+      <TickRow id="inner-sleeve" checked={on} onChange={setOn} className={TICK}>
+        Laminated: an inner sleeve glued to the back of the body
+      </TickRow>
       {on && (
         <>
-          <div className="flex items-start gap-2.5">
-            <Checkbox id="inner-two" checked={two} onCheckedChange={(c) => setTwo(c === true)} />
-            <Label htmlFor="inner-two" className="font-normal">
-              Two sleeves in one box: it is joined from two sheets
-            </Label>
-          </div>
+          <TickRow id="inner-two" checked={two} onChange={setTwo} className={TICK}>
+            Two sleeves in one box: it is joined from two sheets
+          </TickRow>
           <fieldset className="grid gap-2">
             <legend className="mb-1 text-sm font-medium">Sleeve size</legend>
-            <div className="flex items-start gap-2.5">
-              <Checkbox
-                id="inner-own-size"
-                checked={own}
-                onCheckedChange={(c) => setOwn(c === true)}
-              />
-              <Label htmlFor="inner-own-size" className="font-normal">
-                Its own size, not the outer's
-              </Label>
-            </div>
+            <TickRow id="inner-own-size" checked={own} onChange={setOwn} className={TICK}>
+              Its own size, not the outer's
+            </TickRow>
             {own && (
               <div className="grid grid-cols-2 gap-3">
-                <Labelled tight id="inner-height" label="Height (in)">
-                  <Input
-                    reads="size"
-                    id="inner-height"
-                    inputMode="decimal"
-                    value={height}
-                    onChange={(e) => setHeight(e.target.value)}
-                  />
-                </Labelled>
-                <Labelled tight id="inner-length" label="Length (in)">
-                  <Input
-                    reads="size"
-                    id="inner-length"
-                    inputMode="decimal"
-                    value={length}
-                    onChange={(e) => setLength(e.target.value)}
-                  />
-                </Labelled>
+                {[
+                  { id: "inner-height", label: "Height (in)", value: height, set: setHeight },
+                  { id: "inner-length", label: "Length (in)", value: length, set: setLength },
+                ].map(({ id, label, value, set }) => (
+                  <Labelled key={id} tight id={id} label={label}>
+                    <Input
+                      reads="size"
+                      id={id}
+                      inputMode="decimal"
+                      value={value}
+                      onChange={(e) => set(e.target.value)}
+                    />
+                  </Labelled>
+                ))}
               </div>
             )}
           </fieldset>
@@ -323,10 +278,7 @@ function LaminationForm({
             <Choice
               value={board}
               onChange={setBoard}
-              options={[
-                ["none", "Not chosen yet"],
-                ...options.map((o) => [o.value, o.label] as const),
-              ]}
+              options={[["none", "Not chosen yet"], ...options]}
               placeholder="Choose the board"
               id="inner-board"
               className="w-full"
@@ -338,27 +290,25 @@ function LaminationForm({
               <p className="text-muted-foreground text-sm">This item has no route yet.</p>
             )}
             {spec.route.map((op) => (
-              <div key={op.seq} className="flex items-center gap-2.5">
-                <Checkbox
-                  id={`inner-step-${op.seq}`}
-                  checked={inner.has(op.seq)}
-                  disabled={!canMark}
-                  onCheckedChange={(c) =>
-                    setInner((prev) => {
-                      const next = new Set(prev);
-                      if (c === true) next.add(op.seq);
-                      else next.delete(op.seq);
-                      return next;
-                    })
-                  }
-                />
-                <Label htmlFor={`inner-step-${op.seq}`} className="font-normal">
-                  <Code>{op.machineCode}</Code>
-                  {op.operationCode && (
-                    <span className="text-muted-foreground text-xs">{op.operationCode}</span>
-                  )}
-                </Label>
-              </div>
+              <TickRow
+                key={op.seq}
+                id={`inner-step-${op.seq}`}
+                checked={inner.has(op.seq)}
+                disabled={!canMark}
+                onChange={(ticked) =>
+                  setInner(
+                    (prev) =>
+                      new Set(
+                        ticked ? [...prev, op.seq] : [...prev].filter((seq) => seq !== op.seq),
+                      ),
+                  )
+                }
+              >
+                <Code>{op.machineCode}</Code>
+                {op.operationCode && (
+                  <span className="text-muted-foreground text-xs">{op.operationCode}</span>
+                )}
+              </TickRow>
             ))}
           </fieldset>
         </>
@@ -376,8 +326,10 @@ function LaminationForm({
           </p>
         </Labelled>
       )}
-      <Refusal message={error} plain />
+      <Refusal message={update.error ?? reroute.error} plain />
       <DialogButtons quiet onCancel={onDone} save="Save" disabled={saving} />
     </form>
   );
 }
+
+const TICK = "items-start gap-2.5";

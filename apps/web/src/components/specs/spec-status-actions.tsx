@@ -1,9 +1,8 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomSet } from "@effect/atom-react";
 import type { SpecDetail, SpecStatus, SpecVersionSummary } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -16,13 +15,15 @@ import { toast } from "sonner";
 import { AskStaff } from "@/components/asks/ask-staff";
 import { Choice } from "@/components/choice";
 import { useSavingDialog } from "@/components/confirm";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { useListed } from "@/components/customers/code-choices";
+import { FormDialog, useDialogs } from "@/components/customers/record-dialogs";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { NONE } from "@/components/estimating/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
+import { SaveForm } from "@/components/save-form";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,9 +34,11 @@ import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { qty } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { lostReasonsAtom } from "@/rpc/quote-workflow";
 import { raiseSpecVersionMutation, setSpecStatusMutation, specsKey } from "@/rpc/specs";
 import { stockKey } from "@/rpc/stock";
+import { type SpecFormProps, specDialog } from "./spec-dialog";
 import { specStatusLabel } from "./spec-format";
 import type { Readiness } from "./spec-readiness";
 import { stockToCarry } from "./spec-stock";
@@ -61,8 +64,6 @@ const menuMoves: Record<SpecStatus, ReadonlyArray<{ to: SpecStatus; label: strin
   dead: [{ to: "pending", label: "Revive as pending" }],
 };
 
-type Open = "approve" | "version" | "dead" | null;
-
 /**
  * Approve, New version and the other status moves, on the item page and in the Items list's
  * quick look. Shown on
@@ -78,7 +79,7 @@ export function SpecStatusActions({
 }) {
   const { can, canCall } = useAccess();
   const setStatus = useAtomSet(setSpecStatusMutation, { mode: "promiseExit" });
-  const [open, setOpen] = useState<Open>(null);
+  const { show, opens } = useDialogs<"approve" | "version" | "dead">();
   const [pending, setPending] = useState(false);
   /** The status just moved from: the buttons wait until the item shows its new one. */
   const [movedFrom, setMovedFrom] = useState<SpecStatus | null>(null);
@@ -87,15 +88,11 @@ export function SpecStatusActions({
   if (spec.archived || spec.versionNo !== spec.latestVersion) return null;
   const canSetStatus = canCall("setSpecStatus");
   // Approving prices needs `quotes.approve`, as approving a quote does.
-  const approvable =
-    canSetStatus &&
-    can("quotes.approve") &&
-    (spec.status === "pending" || spec.status === "unapproved");
+  const unapproved = spec.status === "pending" || spec.status === "unapproved";
+  const approvable = canSetStatus && can("quotes.approve") && unapproved;
   // Whoever enters orders or works on items meets one that waits for approval.
   const waitsForOther =
-    !can("quotes.approve") &&
-    (canSetStatus || canCall("enterSalesOrder")) &&
-    (spec.status === "pending" || spec.status === "unapproved");
+    !can("quotes.approve") && (canSetStatus || canCall("enterSalesOrder")) && unapproved;
   const canRaise =
     canCall("raiseSpecVersion") && (spec.status === "approved" || spec.status === "live");
   const moves = canSetStatus ? menuMoves[spec.status] : [];
@@ -123,7 +120,7 @@ export function SpecStatusActions({
           size="sm"
           disabled={busy}
           onClick={() =>
-            missing.length === 0 && carry === null ? void move("approved") : setOpen("approve")
+            missing.length === 0 && carry === null ? void move("approved") : show("approve")
           }
         >
           <CheckIcon />
@@ -132,7 +129,7 @@ export function SpecStatusActions({
       )}
       {waitsForOther && <AskStaff kind="approveItem" recordKey={spec.specNo} says="Approving it" />}
       {canRaise && (
-        <Button size="sm" variant="outline" onClick={() => setOpen("version")}>
+        <Button size="sm" variant="outline" onClick={() => show("version")}>
           <GitBranchPlusIcon />
           New version
         </Button>
@@ -149,7 +146,7 @@ export function SpecStatusActions({
             {moves.map((m) => (
               <DropdownMenuItem
                 key={m.to}
-                onSelect={() => (m.to === "dead" ? setOpen("dead") : void move(m.to))}
+                onSelect={() => (m.to === "dead" ? show("dead") : void move(m.to))}
               >
                 {m.label}
               </DropdownMenuItem>
@@ -157,26 +154,17 @@ export function SpecStatusActions({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      <Dialog open={open === "approve"} onOpenChange={(next) => !next && setOpen(null)}>
-        <DialogContent className="sm:max-w-md">
-          {open === "approve" && (
-            <ApproveForm spec={spec} missing={missing} carry={carry} onDone={() => setOpen(null)} />
-          )}
-        </DialogContent>
-      </Dialog>
-      <Dialog open={open === "version"} onOpenChange={(next) => !next && setOpen(null)}>
-        <DialogContent className="sm:max-w-md">
-          {open === "version" && <NewVersionForm spec={spec} onDone={() => setOpen(null)} />}
-        </DialogContent>
-      </Dialog>
-      <Dialog open={open === "dead"} onOpenChange={(next) => !next && setOpen(null)}>
-        <DialogContent className="sm:max-w-md">
-          {open === "dead" && <DeadForm spec={spec} onDone={() => setOpen(null)} />}
-        </DialogContent>
-      </Dialog>
+      <FormDialog {...opens("approve")} className="sm:max-w-md">
+        {(close) => <ApproveForm spec={spec} missing={missing} carry={carry} onDone={close} />}
+      </FormDialog>
+      <NewVersionDialog spec={spec} {...opens("version")} />
+      <DeadDialog spec={spec} {...opens("dead")} />
     </>
   );
 }
+
+const NewVersionDialog = specDialog(NewVersionForm, { className: "sm:max-w-md" });
+const DeadDialog = specDialog(DeadForm, { className: "sm:max-w-md" });
 
 /** New order for the item. Only an approved or live one can be ordered (go-live questionnaire Q5). */
 export function SpecOrderButton({ spec }: { readonly spec: SpecDetail }) {
@@ -205,39 +193,27 @@ function ApproveForm({
   missing,
   carry,
   onDone,
-}: {
-  readonly spec: SpecDetail;
+}: SpecFormProps & {
   readonly missing: ReadonlyArray<Readiness>;
   /** The version before this one, when it holds free stock the user may move. */
   readonly carry: SpecVersionSummary | null;
-  readonly onDone: () => void;
 }) {
-  const setStatus = useAtomSet(setSpecStatusMutation, { mode: "promiseExit" });
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [transferStock, setTransferStock] = useState(false);
   const blocked = missing.some((c) => c.blocks);
   const thisNo = itemNumber(spec.specNo, spec.versionNo);
   const carryNo = carry === null ? "" : itemNumber(spec.specNo, carry.versionNo);
 
+  const moving = carry !== null && transferStock;
+  const save = useSave(setSpecStatusMutation, moving ? [specsKey, stockKey] : [specsKey]);
+
   const approve = async () => {
-    setPending(true);
-    setError(null);
-    const moving = carry !== null && transferStock;
-    const exit = await setStatus({
-      payload: {
-        specNo: spec.specNo,
-        versionNo: spec.versionNo,
-        status: "approved",
-        ...(moving ? { transferStock: true } : {}),
-      },
-      reactivityKeys: moving ? [specsKey, stockKey] : [specsKey],
+    const approved = await save.run({
+      specNo: spec.specNo,
+      versionNo: spec.versionNo,
+      status: "approved",
+      ...(moving ? { transferStock: true } : {}),
     });
-    setPending(false);
-    if (Exit.isFailure(exit)) {
-      setError(describeExit(exit));
-      return;
-    }
+    if (!approved) return;
     toast.success(
       `Item ${thisNo} is Approved`,
       moving ? { description: `The stock of ${carryNo} moved to it.` } : undefined,
@@ -258,11 +234,7 @@ function ApproveForm({
         {missing.map((c) => (
           <li key={c.key} className="flex items-start gap-2 text-sm">
             <TriangleAlertIcon
-              className={
-                c.blocks
-                  ? "text-critical-ink mt-0.5 size-4 shrink-0"
-                  : "text-warning-ink mt-0.5 size-4 shrink-0"
-              }
+              className={`${c.blocks ? "text-critical-ink" : "text-warning-ink"} mt-0.5 size-4 shrink-0`}
               aria-hidden
             />
             <span>
@@ -288,13 +260,13 @@ function ApproveForm({
           </p>
         </div>
       )}
-      <Refusal message={error} />
+      <Refusal message={save.error} />
       <DialogButtons
         quiet
         onCancel={onDone}
-        locked={pending}
-        save={pending ? "Approving…" : missing.length === 0 ? "Approve" : "Approve anyway"}
-        disabled={pending || blocked}
+        locked={save.busy}
+        save={save.busy ? "Approving…" : missing.length === 0 ? "Approve" : "Approve anyway"}
+        disabled={save.busy || blocked}
         onSave={approve}
       />
     </>
@@ -302,54 +274,35 @@ function ApproveForm({
 }
 
 /** A new pending version of an approved or live spec, to change it. */
-function NewVersionForm({
-  spec,
-  onDone,
-}: {
-  readonly spec: SpecDetail;
-  readonly onDone: () => void;
-}) {
+function NewVersionForm({ spec, onDone }: SpecFormProps) {
   const navigate = useNavigate();
-  const raise = useAtomSet(raiseSpecVersionMutation, { mode: "promiseExit" });
+  const raise = useSave(raiseSpecVersionMutation, [specsKey]);
   const current = spec.versions.find((v) => v.versionNo === spec.versionNo);
   const [reason, setReason] = useState("");
-  const [pending, setPending] = useState(false);
-  useSavingDialog(pending);
-  const [error, setError] = useState<string | null>(null);
+  useSavingDialog(raise.busy);
 
   const submit = async () => {
-    if (!reason.trim()) {
-      setError("Say why the item is changing.");
-      return;
-    }
-    setPending(true);
-    setError(null);
-    const exit = await raise({
-      payload: { specNo: spec.specNo, versionReason: reason.trim() },
-      reactivityKeys: [specsKey],
-    });
-    setPending(false);
-    if (Exit.isFailure(exit)) {
-      setError(describeExit(exit));
-      return;
-    }
-    toast.success(`${itemNumber(exit.value.specNo, exit.value.versionNo)} raised`, {
+    if (!reason.trim()) return raise.refuse("Say why the item is changing.");
+    const raised = await raise.run({ specNo: spec.specNo, versionReason: reason.trim() });
+    if (!raised) return;
+    toast.success(`${itemNumber(raised.value.specNo, raised.value.versionNo)} raised`, {
       description: "Pending: edit it.",
     });
     onDone();
-    void navigate({
-      to: "/specs/$specNo",
-      params: { specNo: String(spec.specNo) },
-      search: {},
-    });
+    void navigate({ to: "/specs/$specNo", params: { specNo: spec.specNo }, search: {} });
   };
 
   return (
-    <form noValidate className="grid gap-5" onSubmit={submits(submit)}>
-      <DialogHead title={<>New version of item {spec.specNo}</>}>
-        {itemNumber(spec.specNo, spec.versionNo)} stays as it was approved, with its orders. The new
-        version starts pending as a copy of it, ready to change and approve.
-      </DialogHead>
+    <SaveForm
+      title={<>New version of item {spec.specNo}</>}
+      hint={`${itemNumber(spec.specNo, spec.versionNo)} stays as it was approved, with its orders. The new version starts pending as a copy of it, ready to change and approve.`}
+      state={raise}
+      onSave={submit}
+      onCancel={onDone}
+      quiet
+      save="Raise version"
+      saving="Raising…"
+    >
       <InputField
         id="version-reason"
         label="Reason"
@@ -369,50 +322,32 @@ function NewVersionForm({
               : " It is all held for jobs, so none of it moves to the new version."}
         </p>
       )}
-      <Refusal message={error} />
-      <DialogButtons
-        quiet
-        onCancel={onDone}
-        locked={pending}
-        save={pending ? "Raising…" : "Raise version"}
-        disabled={pending}
-      />
-    </form>
+    </SaveForm>
   );
 }
 
 /** Dead: the quote was lost, with an optional reason (Setup › Codes, lost reasons). */
-function DeadForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone: () => void }) {
-  const setStatus = useAtomSet(setSpecStatusMutation, { mode: "promiseExit" });
-  const reasons = AsyncResult.getOrElse(useAtomValue(lostReasonsAtom), () => []);
+function DeadForm({ spec, onDone }: SpecFormProps) {
+  const { run, busy, error } = useSave(setSpecStatusMutation, [specsKey]);
+  const reasons = useListed(lostReasonsAtom);
   const [reason, setReason] = useState(NONE);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const thisNo = itemNumber(spec.specNo, spec.versionNo);
 
   const submit = async () => {
-    setPending(true);
-    setError(null);
-    const exit = await setStatus({
-      payload: {
-        specNo: spec.specNo,
-        versionNo: spec.versionNo,
-        status: "dead",
-        ...(reason === NONE ? {} : { lostReasonCode: reason }),
-      },
-      reactivityKeys: [specsKey],
+    const saved = await run({
+      specNo: spec.specNo,
+      versionNo: spec.versionNo,
+      status: "dead",
+      ...(reason === NONE ? {} : { lostReasonCode: reason }),
     });
-    setPending(false);
-    if (Exit.isFailure(exit)) {
-      setError(describeExit(exit));
-      return;
-    }
-    toast.success(`Item ${itemNumber(spec.specNo, spec.versionNo)} is Dead`);
+    if (!saved) return;
+    toast.success(`Item ${thisNo} is Dead`);
     onDone();
   };
 
   return (
     <>
-      <DialogHead title={<>Mark item {itemNumber(spec.specNo, spec.versionNo)} dead?</>}>
+      <DialogHead title={<>Mark item {thisNo} dead?</>}>
         A dead item cannot be ordered. It can be revived as pending later.
       </DialogHead>
       <FieldBox id="lost-reason" label="Lost reason">
@@ -431,10 +366,10 @@ function DeadForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
       <DialogButtons
         quiet
         onCancel={onDone}
-        locked={pending}
-        save={pending ? "Saving…" : "Mark dead"}
+        locked={busy}
+        save={busy ? "Saving…" : "Mark dead"}
         destructive
-        disabled={pending}
+        disabled={busy}
         onSave={submit}
       />
     </>

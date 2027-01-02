@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Refusal } from "@/components/refusal";
 import type { Save } from "@/lib/use-save";
 
@@ -34,7 +34,16 @@ export function SaveForm({
   "onCancel" | "quiet" | "destructive" | "disabled" | "children"
 >) {
   return (
-    <form noValidate className={className} onSubmit={submits(onSave)}>
+    <form
+      noValidate
+      className={className}
+      onSubmit={(e) => {
+        e.preventDefault();
+        // The dialog can sit inside another form (order entry).
+        e.stopPropagation();
+        void onSave();
+      }}
+    >
       {title !== undefined && <DialogHead title={title}>{hint}</DialogHead>}
       {children}
       <Refusal message={state.error} plain={plain} />
