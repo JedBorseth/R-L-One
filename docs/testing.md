@@ -42,6 +42,8 @@ A browser test (`apps/e2e/tests/fixtures.ts`) starts signed in as staff, and ask
 through the server: `await rpc.createCustomer({ … })` knows the payload and the answer. `rpcOf(request)`
 calls as whoever that request is signed in as, and `test.use({ storageState: SIGNED_OUT })` starts
 signed out. An `expect` on the page waits up to 30 seconds.
+What most of them need on file first is in `records.ts` (`customerNamed`, `priceAndApprove`, `orderItem`,
+`addCode`), with `closeWith(dialog, "Save")`, the press that ends a dialog.
 
 ## Browser tests that don't flake
 
