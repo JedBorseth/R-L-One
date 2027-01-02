@@ -11,13 +11,11 @@ export interface ProductionReportSearch extends DateRange {
   readonly machine?: string | undefined;
 }
 
-/** The report input for the range and machine in `search`. */
 export const reportInput = (search: ProductionReportSearch) => ({
   ...reportRange(search),
   ...(search.machine ? { machineCode: search.machine } : {}),
 });
 
-/** The range and machine, for the printed parameters. */
 export const productionParameters = (search: ProductionReportSearch) =>
   [
     ["Dates", rangeText(reportRange(search))],
@@ -54,7 +52,6 @@ export function CodeFilter({
   return <SelectFilter {...{ label, allLabel, value, options, onChange }} />;
 }
 
-/** From, To and Machine; none of it prints. */
 export function ProductionFilters({
   search,
   setSearch,

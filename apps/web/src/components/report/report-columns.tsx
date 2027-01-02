@@ -2,18 +2,13 @@ import { CustomerLink, JobLink, PartLink } from "@/components/links";
 import { date, formatInteger, formatMoney, formatNumber, price } from "@/lib/format";
 import { formatHours, type ReportColumn, type ReportGrouping, roundTo } from "./report";
 
-/*
- * What the reports' columns have in common. First how a figure shows and whether it adds up:
- * spread one into a column, `{ header: "Run h", value: (l) => l.runHours, ...hours }`.
- */
+/* How a figure shows and whether it adds up, spread into a column: `{ header, value, ...hours }`. */
 
 export const hours = { numeric: true, format: formatHours, total: "sum" } as const;
 /** Whole numbers: sheets, boxes, stops. */
 export const count = { numeric: true, format: formatInteger, total: "sum" } as const;
 export const money = { numeric: true, format: formatMoney, total: "sum" } as const;
-/** An amount that isn't added up. */
 export const amount = { numeric: true, format: formatMoney } as const;
-/** A price or cost of one, to four places. */
 export const unitPrice = { numeric: true, format: price } as const;
 /** To two places, and not added up: the rows can be in different units. */
 export const quantity = { numeric: true, format: formatNumber } as const;
@@ -33,7 +28,6 @@ export const jobColumn: ReportColumn<{ readonly woNo: number }> = {
   value: (row) => row.woNo,
   cell: (row) => <JobLink woNo={row.woNo} />,
 };
-/** The job an order or PO line has, if any. */
 export const worksOrderColumn: ReportColumn<{ readonly worksOrderNo: number | null }> = {
   header: "Job",
   value: (row) => row.worksOrderNo,

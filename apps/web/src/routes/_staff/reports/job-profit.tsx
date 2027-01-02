@@ -42,10 +42,7 @@ const profit = (sales: number | null, cost: number | null) =>
 
 const percent = { numeric: true, format: (value: number) => `${value.toFixed(1)}%` } as const;
 
-/**
- * The margin of several jobs together: their profit over their sales, counting only jobs with
- * both, so a job with no cost recorded does not pass for all profit.
- */
+/** Counts only jobs with both, so one with no cost recorded does not pass for all profit. */
 const pooledMargin =
   (cost: (l: Line) => number | null) =>
   (rows: ReadonlyArray<Line>): number | null => {
@@ -107,11 +104,7 @@ const groupBy: Record<(typeof groupings)[number], ReportGrouping<Line>> = {
   },
 };
 
-/**
- * OrderlineBOX's Gross Profit Analysis (PCKp035), by job: what the jobs completed in a range
- * sold for against what they were quoted to cost and what they cost (docs/departures.md, "Job
- * margin and gross profit by job").
- */
+/** OrderlineBOX's Gross Profit Analysis (PCKp035; docs/departures.md, "Job margin and gross profit by job"). */
 function JobProfitPage() {
   const [search, setSearch] = useReportSearch(Route);
   const range = reportRange(search);

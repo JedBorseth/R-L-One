@@ -19,12 +19,7 @@ const AnswerBoardDecisionDialog = openedLater(() =>
   import("@/components/purchasing/board-decisions").then((m) => m.AnswerBoardDecisionDialog),
 );
 
-/**
- * "Board decisions sent back" (Trello card 113): the jobs the decider sent back to the office
- * with a question, each with the question, who sent it back and when, and the customer's due
- * date. Nothing is ordered for a job while it waits here, so it stays until the office answers
- * and sends it again (or cancels the decision). Hidden while there are none.
- */
+/** Nothing is ordered for a job while it waits here (Trello card 113). Hidden while there are none. */
 export function BoardDecisionsSentBackPanel() {
   const result = useAtomValue(boardDecisionsAtom("returned"));
   if (AsyncResult.isFailure(result)) return null;
@@ -114,7 +109,6 @@ function SentBack({ decisions }: { readonly decisions: ReadonlyArray<BoardDecisi
   return <DataTable table={table} dense />;
 }
 
-/** The reply box: answer the question and send the job back to the decider. */
 function AnswerButton({ decision }: { readonly decision: BoardDecision }) {
   const [open, setOpen] = useState(false);
   return (

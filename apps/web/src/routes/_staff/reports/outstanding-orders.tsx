@@ -30,11 +30,7 @@ export const Route = createFileRoute("/_staff/reports/outstanding-orders")({
   component: OutstandingOrdersPage,
 });
 
-/**
- * OrderlineBOX's Outstanding Orders (PCKp050): open order lines with quantity left to
- * despatch, by due or order date, with the part's free stock and, when asked, each job's
- * routing.
- */
+/** OrderlineBOX's Outstanding Orders (PCKp050). */
 function OutstandingOrdersPage() {
   const [search, setSearch] = useReportSearch(Route);
   const showPrices = useAccess().can("prices.view");

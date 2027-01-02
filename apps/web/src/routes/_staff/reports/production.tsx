@@ -43,10 +43,7 @@ const perRunHour = (rows: ReadonlyArray<Line>) => {
   return run > 0 ? Math.round(rows.reduce((total, l) => total + l.goodQty, 0) / run) : null;
 };
 
-/**
- * OrderlineBOX's Production Report (PCKp073): what each operator booked on each machine,
- * job and day, with setup, run and down hours, passes and area.
- */
+/** OrderlineBOX's Production Report (PCKp073). */
 const columns: ReadonlyArray<ReportColumn<Line>> = [
   dayColumn,
   {

@@ -31,11 +31,7 @@ export const Route = createFileRoute("/_staff/reports/production-valuation")({
 
 const hasNoRate = (l: ValuationLine) => l.noLabourRate && l.stdLabourHours > 0;
 
-/**
- * OrderlineBOX's Production Valuation (PCKp063): the standard value of what was made, per
- * machine and job: standard machine and crew hours at the machine's labour and fixed
- * overhead rates.
- */
+/** OrderlineBOX's Production Valuation (PCKp063). */
 const columns: ReadonlyArray<ReportColumn<ValuationLine>> = [
   { header: "Machine", value: (l) => l.machineCode },
   jobColumn,

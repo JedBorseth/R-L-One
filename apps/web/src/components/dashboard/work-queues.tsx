@@ -47,10 +47,7 @@ import { workQueuesQuery } from "@/rpc/queues";
 
 type Queue = Pick<ComponentProps<typeof QueueTile>, "label" | "detail" | "icon" | "link">;
 
-/**
- * Every queue a dashboard can show (`DASHBOARDS` picks which, and in what order). `email` is
- * the signed-in user's, whose CRM tasks "My follow-ups due" opens.
- */
+/** `email` is the signed-in user's, whose CRM tasks "My follow-ups due" opens. */
 const queues = (today: string, email: string): Record<keyof WorkQueues, Queue> => ({
   floorProblemsOpen: {
     label: "Shop floor problems",
@@ -346,10 +343,8 @@ const queues = (today: string, email: string): Record<keyof WorkQueues, Queue> =
 });
 
 /**
- * "Whose turn is it" (docs/quote-to-invoice-gaps.md, "Across every step"): how many things
- * wait at each queue of the dashboard (`keys`) that this user acts on, each opening the list
- * behind it. The server leaves out the queues a user does not act on, so each person sees
- * only their own; the panel is hidden when there are none.
+ * "Whose turn is it" (docs/quote-to-invoice-gaps.md, "Across every step"). The server leaves out
+ * the queues a user does not act on; the panel is hidden when there are none.
  */
 export function WorkQueuesPanel({
   today,
@@ -358,9 +353,7 @@ export function WorkQueuesPanel({
   description = "Work at each hand-off from quote to invoice",
 }: {
   readonly today: string;
-  /** The signed-in user's. */
   readonly email: string;
-  /** The queues to show, in order. */
   readonly keys: ReadonlyArray<keyof WorkQueues>;
   readonly description?: string;
 }) {

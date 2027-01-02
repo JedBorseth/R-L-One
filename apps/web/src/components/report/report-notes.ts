@@ -9,10 +9,8 @@ import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { jobCostGap } from "@/lib/job-cost-gap";
 
 /**
- * What a report's figures leave out: an input that is missing (a machine's rate, a price, a
- * cost, an exchange rate) and what it does to the totals. One wording for the screen, the CSV and
- * the printed copy (`ReportNotes`, `ReportPrint.notes`), so no copy reads as if nothing were
- * missing.
+ * What a report's figures leave out and what it does to the totals, in one wording for the screen,
+ * the CSV and the printed copy, so no copy reads as if nothing were missing.
  */
 export interface ReportNote {
   readonly text: string;
@@ -20,7 +18,6 @@ export interface ReportNote {
   readonly machines?: ReadonlyArray<string>;
 }
 
-/** The note as plain text, for the CSV and the printed copy. */
 export const noteText = ({ text, machines }: ReportNote) =>
   machines === undefined ? text : `${text} ${machines.join(", ")}.`;
 
@@ -30,7 +27,6 @@ export const counted = (n: number, one: string, many: string) =>
 
 const distinct = (codes: ReadonlyArray<string>) => [...new Set(codes)].sort();
 
-/** A note, when there is something left out to note. */
 export const noteIf = (
   missing: boolean,
   text: string,
@@ -38,11 +34,7 @@ export const noteIf = (
 ): ReadonlyArray<ReportNote> => (missing ? [{ text, ...(machines ? { machines } : {}) }] : []);
 
 /** Labour costed at $0.00 because the machine has no hourly rate. */
-export const noLabourRateNotes = (
-  machineCodes: ReadonlyArray<string>,
-  /** What the missing labour does to this report's figures. */
-  so: string,
-) => {
+export const noLabourRateNotes = (machineCodes: ReadonlyArray<string>, so: string) => {
   const machines = distinct(machineCodes);
   return noteIf(
     machines.length > 0,

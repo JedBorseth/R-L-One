@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_staff/reports/landed-costs")({
   component: LandedCostsPage,
 });
 
-/** What it came to over the PO price, as a share of the goods; null while nothing has come in, or with no rate. */
+/** As a share of the goods; null while nothing has come in, or with no rate. */
 const addedPct = (r: LandedCost) =>
   r.goods !== null && r.goods > 0 && r.landed !== null
     ? Math.round(((r.landed - r.goods) / r.goods) * 1000) / 10
@@ -64,14 +64,12 @@ const columns: ReadonlyArray<ReportColumn<LandedCost>> = [
   { header: "Added", value: addedPct, numeric: true, format: (v) => `${v.toFixed(1)}%` },
 ];
 
-/** What the C$ totals leave out, and how to put it right. */
 const landedNotes = (rows: ReadonlyArray<LandedCost>) =>
   noExchangeRateNotes(rows.filter((r) => r.noRate).length, [
     "purchase order, or a charge on it,",
     "purchase orders, or charges on them,",
   ]);
 
-/** Purchase orders with freight, duty, a tariff or another charge, and what their goods landed at. */
 function LandedCostsPage() {
   const [search, setSearch] = useReportSearch(Route);
   const from = (search.from ?? addDays(todayIso(), -90)) as IsoDate;

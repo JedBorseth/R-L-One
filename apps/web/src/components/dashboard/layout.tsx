@@ -50,10 +50,8 @@ import type { Access } from "@/lib/access";
 import { cn } from "@/lib/utils";
 
 /*
- * Every panel a dashboard can show, and how a dashboard lays out the ones someone chose
- * ("Customize", saved in their preferences) or, until they do, its role's default
- * (`DASHBOARDS[id].panels`). Panels go in a two-column grid on a laptop: a "full" panel
- * takes the row, two "half" panels share one, and a half panel with no partner widens.
+ * Every panel a dashboard can show. Two "half" panels share a row on a laptop, and a half panel
+ * with no partner takes it.
  */
 
 interface PanelContext {
@@ -63,9 +61,7 @@ interface PanelContext {
 }
 
 interface PanelDefinition {
-  /** Its name in Customize, as its heading says. */
   readonly label: string;
-  /** One line in Customize on what it shows. */
   readonly description: string;
   readonly size: "full" | "half";
   /** Whether the user may see it at all: Customize offers only these. */
@@ -295,7 +291,6 @@ export const PANELS: Record<PanelId, PanelDefinition> = {
   },
 };
 
-/** The panels the user may see on `dashboard`, in Customize's order. */
 export const panelsAllowed = (access: Access, dashboard: DashboardId): ReadonlyArray<PanelId> =>
   PANEL_IDS.filter((id) => PANELS[id].allowed(access, dashboard));
 
@@ -306,10 +301,6 @@ export const savedLayout = (
 ): ReadonlyArray<PanelId> | undefined =>
   preferences?.dashboards.find((d) => d.dashboard === dashboard)?.panels.filter(isPanelId);
 
-/**
- * The panels to show on `dashboard`, in order: the user's own layout, else the role's
- * default, less any the user may not see.
- */
 export const panelsToShow = (
   access: Access,
   dashboard: DashboardId,
@@ -317,7 +308,6 @@ export const panelsToShow = (
 ): ReadonlyArray<PanelId> =>
   (saved ?? DASHBOARDS[dashboard].panels).filter((id) => PANELS[id].allowed(access, dashboard));
 
-/** The dashboard's panels in a grid; a half panel without a neighbour takes the row. */
 export function DashboardGrid({
   panels,
   ...ctx
@@ -380,7 +370,6 @@ const SHORTCUTS: ReadonlyArray<Shortcut> = [
   { to: "/production", label: "Jobs", detail: "Every works order", icon: FactoryIcon },
 ];
 
-/** Big buttons to the screens the shop floor works in. */
 function Shortcuts() {
   return (
     <Panel>

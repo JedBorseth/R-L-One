@@ -6,11 +6,7 @@ import { loaded, QueueTile } from "@/components/dashboard/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { workQueuesQuery } from "@/rpc/queues";
 
-/**
- * "Print board orders" (Trello card 67): how many board POs on each tab of the Print board
- * orders page are raised and not yet printed or sent, each opening its tab. The counts come
- * with the work queues, which leave them out (null) for staff who cannot mark POs printed.
- */
+/** The counts are null for staff who cannot mark POs printed (Trello card 67). */
 export function PrintBoardOrdersPanel({ today }: { readonly today: string }) {
   const result = useAtomValue(workQueuesQuery(today));
   if (AsyncResult.isFailure(result)) return null;

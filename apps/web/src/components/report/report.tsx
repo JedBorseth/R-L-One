@@ -31,22 +31,13 @@ const PrintPdfDialog = openedLater(() =>
   import("@/components/pdf/report/viewer").then((m) => m.PrintPdfDialog),
 );
 
-/**
- * Pieces every report screen shares (the OrderlineBOX reports people still use): a table
- * grouped with subtotals and a grand total, and Print and Download CSV buttons. The screen
- * itself prints, landscape, without the app chrome or the filters; the CSV holds the
- * table's rows as plain values, without the subtotals, ready for a spreadsheet.
- */
-
 const twoPlaces = new Intl.NumberFormat("en-CA", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
 
-/** Hours to two places ("1.25"). */
 export const formatHours = (value: number) => twoPlaces.format(value);
 
-/** `value` rounded to `places` decimals, for CSV values. */
 export const roundTo = (value: number, places = 2) => {
   const factor = 10 ** places;
   return Math.round(value * factor) / factor;
@@ -56,25 +47,18 @@ export interface ReportColumn<T> {
   readonly header: string;
   /** The plain value: what the CSV holds and a "sum" total adds up. */
   readonly value: (row: T) => CsvValue;
-  /** What the screen shows; by default `value`, numbers through `format`. */
   readonly cell?: (row: T) => ReactNode;
-  /**
-   * What the column prints when it puts several facts in one cell, a line each; blank ones are
-   * left out. For a printed table of more facts than the page has room for side by side.
-   */
+  /** What prints when several facts share one cell, a line each; blank ones are left out. */
   readonly lines?: (row: T) => ReadonlyArray<string>;
-  /** How numbers in the column and its totals print. */
   readonly format?: (value: number) => string;
   readonly numeric?: boolean;
   /** Totals: "sum" adds up `value`; a function works the total out from the rows. */
   readonly total?: "sum" | ((rows: ReadonlyArray<T>) => number | null);
   readonly className?: string;
   /**
-   * How readily the column is left out on screen when the report is too wide: 3 first, then 2,
-   * then 1, and 0 last of all. A column with a total goes last whatever this says, unless it is
-   * 3: a total row of blanks says nothing. A note under the report names what was left out and
-   * shows it again; printing and the CSV keep every column. "phone" is left out on a phone only
-   * (`FitPriority`).
+   * How readily the column is left out on screen when the report is too wide: 3 first, 0 last. One
+   * with a total goes last whatever this says, unless it is 3: a total row of blanks says nothing.
+   * "phone" is left out on a phone only. Printing and the CSV keep every column.
    */
   readonly priority?: FitPriority;
   /** In the CSV and on paper only: on screen another column's cell says it. */
@@ -90,7 +74,6 @@ export const whyColumn = <T,>(value: (row: T) => string): ReportColumn<T> => ({
 export interface ReportGrouping<T> {
   /** Rows with the same key form a group; groups sort by key (numbers in keys by value). */
   readonly key: (row: T) => string;
-  /** The group's heading. */
   readonly label: (rows: ReadonlyArray<T>) => ReactNode;
 }
 
@@ -148,10 +131,8 @@ function TotalsRow<T>({
 }
 
 /**
- * A report's rows, optionally grouped with a subtotal under each group, and a grand total. Every
- * heading sorts them, by the column's `value` and within the groups. A long
- * report draws its first rows, and more as the user scrolls; totals are always of every row, and
- * it prints whole.
+ * A report's rows with subtotals and a total, always of every row though a long report draws more
+ * as the user scrolls. Headings sort within the groups. It prints whole.
  */
 export function ReportTable<T>({
   rows,
@@ -168,14 +149,9 @@ export function ReportTable<T>({
   readonly rowKey: (row: T) => string;
   readonly groupBy?: ReportGrouping<T> | undefined;
   readonly empty?: ReactNode;
-  /** The table's accessible name. */
   readonly label: string;
-  /** Extra props for a row: a highlight, a data attribute. */
   readonly rowProps?: (row: T) => { readonly className?: string };
-  /**
-   * The report may scroll sideways on purpose: its name on the list of such tables in
-   * apps/e2e/tests/sideways.ts.
-   */
+  /** It may scroll sideways on purpose: its name in apps/e2e/tests/sideways.ts. */
   readonly scrollX?: string;
 }) {
   const columns = useMemo(() => all.filter((column) => !column.offScreen), [all]);
@@ -336,10 +312,7 @@ export function ReportTable<T>({
 /** Whether a column prints dollars and cents, not a unit price, whose decimals the file keeps. */
 const inCents = (format: ReportColumn<unknown>["format"]) => format?.(1.23456).endsWith("$1.23");
 
-/**
- * The rows as CSV: one line per row, a column per report column. Money goes to the cent, as it
- * prints. What the figures leave out follows the rows, after an empty line.
- */
+/** The rows as CSV, money to the cent, as it prints; the notes follow after an empty line. */
 export const reportCsv = <T,>(
   columns: ReadonlyArray<ReportColumn<T>>,
   rows: ReadonlyArray<T>,
@@ -355,22 +328,16 @@ export const reportCsv = <T,>(
     ],
   );
 
-/**
- * Download CSV and Print, for a report's page header. Print opens the report as a PDF
- * (`print`: its name, parameters, notes and tables), landscape, to print or download.
- */
 export function ReportActions<T>({
   filename,
   columns,
   rows,
   print,
 }: {
-  /** Without the extension. */
   readonly filename: string;
   readonly columns: ReadonlyArray<ReportColumn<T>>;
   /** Undefined while the report loads. */
   readonly rows: ReadonlyArray<T> | undefined;
-  /** What prints; undefined while the report loads. */
   readonly print: ReportPrint | undefined;
 }) {
   // Made when the dialog opens, from what the screen holds then.

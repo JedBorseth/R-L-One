@@ -23,11 +23,7 @@ import { formatDate, formatDue, formatInteger, formatNumber } from "@/lib/format
 import { cn } from "@/lib/utils";
 import { FOLLOWED_SHOWN, followedLinesQuery } from "@/rpc/dashboard";
 
-/*
- * "Orders I'm following" (docs/sales.md, "Following orders"): the order lines someone starred,
- * or those of their own customers, each from the customer's PO to delivery. Its stages are
- * those of "Orders by stage", worked out by the same rules on the server.
- */
+/** Order lines starred, or the user's own customers' (docs/sales.md, "Following orders"). */
 
 type Show = ListFollowedLinesInput["show"];
 
@@ -119,10 +115,7 @@ function NothingStarred() {
   );
 }
 
-/**
- * On a wide screen a row is one line: star, customer, item, PO, quantity, due, progress. On a
- * laptop the item goes under the customer, and on a phone everything is stacked.
- */
+/** One line on a wide screen; on a laptop the item goes under the customer, and a phone stacks it. */
 const COLUMNS =
   "grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_5rem_8.5rem_minmax(13rem,1.2fr)] lg:items-center 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)_5rem_8.5rem_minmax(18rem,1.2fr)]";
 
@@ -201,8 +194,8 @@ function Lines({ lines }: { readonly lines: ReadonlyArray<FollowedLine> }) {
 }
 
 /**
- * The row's star: on when its order, job or item is watched. Taking it off stops every one it
- * is followed through, says which, and offers to put them back, because the row goes with it.
+ * Taking the star off stops every order, job or item the line is followed through, and offers to
+ * put them back, because the row goes with it.
  */
 function UnstarButton({ line }: { readonly line: FollowedLine }) {
   const set = useSetStars();
@@ -264,7 +257,6 @@ const PROBLEMS = {
 const isOrderStage = (stage: string): stage is OrderStage =>
   (ORDER_STAGES as ReadonlyArray<string>).includes(stage);
 
-/** Where the line is, in words. */
 const stageWords = (line: FollowedLine): string => {
   if (line.stage === "part_shipped") {
     return `Part shipped: ${formatNumber(line.despatchedQty)} of ${formatNumber(line.quantity)}`;
@@ -283,7 +275,6 @@ const stageWords = (line: FollowedLine): string => {
   return `Shipped${line.shippedOn ? ` ${formatDate(line.shippedOn)}` : ""}${closedShort}`;
 };
 
-/** The six steps as a bar each, the ones done filled, and the one it is on in words. */
 function Progress({ line }: { readonly line: FollowedLine }) {
   const at = TRACKING_STEPS.indexOf(TRACKING_STEP_OF[line.stage]);
   const delivered = line.stage === "delivered";

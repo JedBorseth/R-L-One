@@ -9,19 +9,12 @@ import type { ReportNote } from "./report-notes";
 import { printTable } from "./report-print";
 import { ReportNotes } from "./valuation-notes";
 
-/**
- * The stock reports (go-live questionnaire R1) on the shared report pieces: the page prints
- * landscape without the filters, and a line saying what the report was run for prints above the
- * table in its PDF.
- */
-
 /** The report's name and what it shows, for its printed copy. */
 const StockReportContext = createContext<{ readonly title: string; readonly description: string }>({
   title: "Stock report",
   description: "",
 });
 
-/** The page around a stock report: title, what it shows, its filters (screen only), body. */
 export function StockReportPage({
   title,
   description,
@@ -47,10 +40,6 @@ export function StockReportPage({
   );
 }
 
-/**
- * A stock report's result: what it was run for (this line prints), Download CSV and Print,
- * an optional summary, and the table.
- */
 export function StockReportResult<T>({
   name,
   title,
@@ -62,7 +51,6 @@ export function StockReportResult<T>({
   summary,
   empty,
 }: {
-  /** File name stem for the CSV, e.g. "material-stock". */
   readonly name: string;
   /** The table's accessible name; by default `name`. */
   readonly title?: string;
@@ -71,7 +59,6 @@ export function StockReportResult<T>({
   readonly rowKey: (row: T) => string | number;
   /** What the report was run for, e.g. ["As at 12/14/26", "Stock board only"]. */
   readonly criteria: ReadonlyArray<string>;
-  /** What the figures leave out: over the table, printed and in the CSV. */
   readonly notes?: ReadonlyArray<ReportNote>;
   readonly summary?: ReactNode;
   readonly empty: string;
@@ -114,7 +101,6 @@ export function StockReportResult<T>({
   );
 }
 
-/** A big figure and its label, for report summaries. */
 export function ReportFigure({ label, value }: { readonly label: string; readonly value: string }) {
   return (
     <div>

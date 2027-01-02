@@ -29,10 +29,7 @@ export const Route = createFileRoute("/_staff/reports/outstanding-orders-by-cust
   component: OutstandingByCustomerPage,
 });
 
-/**
- * OrderlineBOX's Outstanding Orders by Customer (SOPp022): each customer's open order
- * lines, with a subtotal per customer, showing the outstanding value or the free stock.
- */
+/** OrderlineBOX's Outstanding Orders by Customer (SOPp022). */
 function OutstandingByCustomerPage() {
   const [search, setSearch] = useReportSearch(Route);
   const showPrices = useAccess().can("prices.view");

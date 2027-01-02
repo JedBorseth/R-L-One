@@ -62,7 +62,6 @@ export const Route = createFileRoute("/_staff/reports/orders-due")({
     customer: string,
     /** The summary row picked: a customer code, item number or machine code ("" = none). */
     key: string,
-    /** The due-date column picked. */
     bucket: number,
   }),
   component: OrdersDuePage,
@@ -78,12 +77,7 @@ const BY_LABEL: Record<OrdersDueGroupBy, string> = {
 const keyOf = (row: OrderDueRow, by: OrdersDueGroupBy) =>
   by === "customer" ? row.customerCode : by === "part" ? row.partNo : (row.machineCode ?? "");
 
-/**
- * OrderlineBOX's Orders Due Analysis (SOPe016): what is due on open orders, late, this week,
- * each of the next four weeks and later, by customer, item or the machine each job is at, in
- * quantity or value. The dashboard shows the daily late and total figures; this is the full
- * list behind them. Pick a row or a column to list its deliveries.
- */
+/** OrderlineBOX's Orders Due Analysis (SOPe016). Pick a row or a column to list its deliveries. */
 const DESCRIPTION =
   "What open orders still have to deliver, late and by week, by customer, item or machine.";
 
@@ -205,7 +199,6 @@ function Analysis({
   readonly picked: { readonly key: string | undefined; readonly bucket: number | undefined };
   readonly onPick: (key: string | undefined, bucket: number | undefined) => void;
   readonly showPrices: boolean;
-  /** What the report is run for, printed under its name. */
   readonly facts: ReadonlyArray<readonly [string, string]>;
 }) {
   const groups = useMemo(() => summariseOrdersDue(analysis, by, measure), [analysis, by, measure]);

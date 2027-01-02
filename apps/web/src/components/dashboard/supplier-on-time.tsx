@@ -27,7 +27,6 @@ import { prefetchOn } from "@/lib/prefetch-routes";
 import { cn } from "@/lib/utils";
 import { supplierOnTimeQuery } from "@/rpc/purchasing";
 
-/** How many suppliers show before "Show all". */
 const SHOWN = 6;
 /** Below this share a figure is flagged, as On-time shipping is. */
 const WARN_BELOW = 0.85;
@@ -46,7 +45,6 @@ const ofLines = (d: SupplierDeliveries) =>
 const RULE =
   "A line counts on its last delivery, once it's all in. Overdue lines still to come count as late now. Lines with no due date count only towards days to deliver.";
 
-/** How suppliers deliver to us against their due dates, worst first. */
 export function SupplierOnTimePanel({ today }: { readonly today: string }) {
   const result = usePanelQuery("supplierOnTime", () => supplierOnTimeQuery(today));
   return (
@@ -178,7 +176,6 @@ function Figures({ figures, today }: { readonly figures: SupplierOnTime; readonl
   );
 }
 
-/** The same figures for one supplier, on its page. */
 export function SupplierDeliveriesPanel({
   code,
   today,

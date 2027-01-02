@@ -66,7 +66,7 @@ const valueColumn: ReportColumn<SupplierReturn> = {
   numeric: true,
 };
 
-/** OrderlineBOX's Supplier Returns (`PCKp062`): goods sent back to suppliers over the dates. */
+/** OrderlineBOX's Supplier Returns (`PCKp062`). */
 function SupplierReturnsReportPage() {
   const [search, setSearch] = useReportSearch(Route);
   const showCosts = useAccess().can("costs.view");

@@ -15,31 +15,24 @@ import { ReportNotes } from "./valuation-notes";
 type Query<A> = Atom.Atom<AsyncResult.AsyncResult<A, unknown>>;
 type Parameters = ReadonlyArray<readonly [string, string]>;
 
-/** A report's table, and what goes with it on screen, on paper and in the CSV alike. */
 interface ReportContent<T> extends ReportPrintTable<T> {
-  /** The CSV's columns, where they aren't the table's. */
   readonly csvColumns?: ReadonlyArray<ReportColumn<T>>;
-  /** What the figures leave out: over the table, printed and in the CSV. */
   readonly notes?: ReadonlyArray<ReportNote>;
   /** A smaller table over the report's own, printed too. */
   readonly first?: ReportPrintTable<unknown> | undefined;
-  /** A figure to print beside what the report was run for. */
   readonly parameters?: Parameters;
 }
 
 interface ReportPageProps<A, T> {
   readonly title: string;
   readonly description: string;
-  /** The CSV's and the PDF's, without the extension. */
   readonly filename: string;
   readonly atom: Query<A>;
   readonly content: (data: A) => ReportContent<T>;
   /** What the report was run for, as words: printed under its name. */
   readonly parameters: Parameters;
-  /** More of them, which take a query of their own to word. */
   readonly useMoreParameters?: () => Parameters;
   readonly filters: ReactNode;
-  /** What stands over the table: figures. */
   readonly summary?: ReactNode;
   /** More notes, for a report whose rows don't say what is left out. */
   readonly notesFrom?: Query<ReadonlyArray<ReportNote>>;
@@ -48,17 +41,13 @@ interface ReportPageProps<A, T> {
   readonly below?: (data: A) => ReactNode;
   /** How to read the report: there before it has loaded. */
   readonly footer?: ReactNode;
-  /** More space between its parts, for a report with a chart or a second table. */
   readonly roomy?: boolean;
 }
 
 const noNotes: Query<ReadonlyArray<ReportNote>> = Atom.make(AsyncResult.success([]));
 const noParameters = (): Parameters => [];
 
-/**
- * A report's page: a header with Print (a PDF with the parameters) and Download CSV, the filters
- * (screen only), what the figures leave out, and the table.
- */
+/** A report's page. Screen, print and CSV all come from `content`, so they hold the same. */
 export function ReportPage<A, T>(props: ReportPageProps<A, T>) {
   const { title, description, atom, content, notesFrom, above, below } = props;
   return (

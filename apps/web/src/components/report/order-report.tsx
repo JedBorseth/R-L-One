@@ -1,20 +1,12 @@
-import { useAtomValue } from "@effect/atom-react";
 import type { IsoDate, OutstandingOrderLine, PurchaseOrderBookLine } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
-import { ClientOnly } from "@tanstack/react-router";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
-import type { ReactNode } from "react";
-import { Page, PageHeader, Panel } from "@/components/app/page";
-import { ListHead } from "@/components/data-table/frozen";
 import { OrderLink, PartLink, PurchaseOrderLink, SpecLink, SupplierLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { hasNoPrice, homeValue, NO_PRICE, outstandingValue } from "@/components/purchasing/po-meta";
-import { QueryView } from "@/components/query-view";
 import { date, label } from "@/lib/format";
 import { countWord, perWord } from "@/lib/units";
-import { ReportActions, type ReportColumn, type ReportGrouping, ReportTable } from "./report";
+import type { ReportColumn } from "./report";
 import {
   amount,
   customerColumn,
@@ -25,148 +17,13 @@ import {
   unitPrice,
   worksOrderColumn,
 } from "./report-columns";
-import { type DateRange, DateRangeFilter, dayFilename, rangeText } from "./report-filters";
-import type { ReportNote } from "./report-notes";
-import { printTable, type ReportPrint } from "./report-print";
-import { ReportNotes } from "./valuation-notes";
-
-/**
- * The order book reports (outstanding sales orders, purchase orders) on the shared report
- * pieces: a header with Print (a PDF with the parameters) and Download CSV, the filters
- * (screen only) and the table.
- */
-
-type Rows<T> = Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<T>, unknown>>;
-
-const noNotes: Rows<ReportNote> = Atom.make(AsyncResult.success([]));
-
-export function OrderReportPage<T>({
-  title,
-  description,
-  filename,
-  atom,
-  columns,
-  rowKey,
-  groupBy,
-  parameters,
-  filters,
-  notes,
-  notesFrom = noNotes,
-  summary,
-  empty,
-}: {
-  readonly title: string;
-  readonly description: string;
-  /** CSV file name stem; today's date is added. */
-  readonly filename: string;
-  readonly atom: Rows<T>;
-  readonly columns: ReadonlyArray<ReportColumn<T>>;
-  readonly rowKey: (row: T) => string;
-  readonly groupBy?: ReportGrouping<T>;
-  /** What the report was run for, as words: printed under its name. */
-  readonly parameters: ReadonlyArray<readonly [string, string]>;
-  readonly filters: ReactNode;
-  /** What the figures leave out: over the table, printed and in the CSV. */
-  readonly notes?: (rows: ReadonlyArray<T>) => ReadonlyArray<ReportNote>;
-  /** More of them, for a report whose rows don't say what is left out. */
-  readonly notesFrom?: Rows<ReportNote>;
-  /** What stands above the table: figures. */
-  readonly summary?: ReactNode;
-  readonly empty: string;
-}) {
-  const name = dayFilename(filename);
-  return (
-    <Page>
-      <PageHeader
-        eyebrow="Reports"
-        title={title}
-        description={description}
-        actions={
-          <ClientOnly
-            fallback={
-              <ReportActions filename={name} columns={columns} rows={undefined} print={undefined} />
-            }
-          >
-            <LoadedActions
-              atom={atom}
-              filename={name}
-              columns={columns}
-              notesFrom={notesFrom}
-              print={(rows, more) => ({
-                title,
-                description,
-                parameters,
-                notes: [...more, ...(notes?.(rows) ?? [])],
-                tables: [printTable({ columns, rows, rowKey, groupBy, empty })],
-              })}
-            />
-          </ClientOnly>
-        }
-      />
-      <Panel contentClassName="space-y-4 print:p-0" className="print:shadow-none">
-        <ListHead className="print:hidden">{filters}</ListHead>
-        {summary}
-        {notesFrom !== noNotes && (
-          <QueryView atom={notesFrom} loading={null}>
-            {(more) => <ReportNotes notes={more} />}
-          </QueryView>
-        )}
-        <QueryView atom={atom}>
-          {(rows) => (
-            <div className="space-y-4">
-              <ReportNotes notes={notes?.(rows) ?? []} />
-              <ReportTable
-                label={title}
-                rows={rows}
-                columns={columns}
-                rowKey={rowKey}
-                groupBy={groupBy}
-                empty={empty}
-              />
-            </div>
-          )}
-        </QueryView>
-      </Panel>
-    </Page>
-  );
-}
-
-function LoadedActions<T>({
-  atom,
-  filename,
-  columns,
-  notesFrom,
-  print,
-}: {
-  readonly atom: Rows<T>;
-  readonly filename: string;
-  readonly columns: ReadonlyArray<ReportColumn<T>>;
-  readonly notesFrom: Rows<ReportNote>;
-  readonly print: (rows: ReadonlyArray<T>, notes: ReadonlyArray<ReportNote>) => ReportPrint;
-}) {
-  const result = useAtomValue(atom);
-  const notes = useAtomValue(notesFrom);
-  // Not before its notes: a copy never leaves out what the figures are missing.
-  const rows =
-    AsyncResult.isSuccess(result) && AsyncResult.isSuccess(notes) ? result.value : undefined;
-  return (
-    <ReportActions
-      filename={filename}
-      columns={columns}
-      rows={rows}
-      print={rows && AsyncResult.isSuccess(notes) ? print(rows, notes.value) : undefined}
-    />
-  );
-}
+import { type DateRange, DateRangeFilter, rangeText } from "./report-filters";
 
 /** An account code typed into a filter, upper-cased; undefined unless it can be one. */
 export const codeOf = (value: string | undefined) => {
   const code = value?.trim().toUpperCase();
   return code && /^[A-Z0-9]{1,10}$/.test(code) ? code : undefined;
 };
-
-// ---------------------------------------------------------------------------------------
-// Outstanding sales order lines
 
 type Outstanding = OutstandingOrderLine;
 
@@ -177,7 +34,6 @@ interface OutstandingSearch {
   readonly customerTo?: string | undefined;
 }
 
-/** The due dates and customers both outstanding order reports are run for, and as words. */
 export const outstandingFilters = (search: OutstandingSearch) => {
   const { dueFrom, dueTo } = search;
   const customerFrom = codeOf(search.customerFrom);
@@ -306,9 +162,6 @@ export const outstandingColumns = {
 
 export const outstandingKey = (l: Outstanding) => String(l.lineId);
 
-// ---------------------------------------------------------------------------------------
-// Purchase order lines
-
 type PoLine = PurchaseOrderBookLine;
 
 /** A total of the lines' `value` in Canadian dollars; lines with no rate to convert at are left out. */
@@ -374,7 +227,6 @@ export const poColumns = {
     ...quantity,
   },
   unit: { header: "Unit", priority: 3, value: (l) => countWord(l.unitCode) },
-  // The line's price and what it is for (OrderlineBOX `PCKe007` lists "price and unit").
   price: {
     header: "Price",
     priority: 2,
@@ -401,7 +253,6 @@ export const poColumns = {
     ...amount,
     total: homeTotal((l) => l.value),
   },
-  /** What is still to come on the line: its value less what has been received. */
   outstandingValue: {
     header: "Outstanding value",
     priority: 2,

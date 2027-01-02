@@ -15,10 +15,7 @@ const read = (userId: string): DashboardId | undefined => {
   return DASHBOARD_IDS.find((id) => id === stored);
 };
 
-/**
- * The dashboard tab last picked, kept in this browser per user so the next visit opens on it
- * (none on the server's render), and how to remember another.
- */
+/** The dashboard tab last picked, kept in this browser per user; none on the server's render. */
 export function useLastDashboard(userId: string) {
   const last = useSyncExternalStore(
     subscribe,

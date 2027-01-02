@@ -76,12 +76,7 @@ import { accountingCalendarAtom } from "@/rpc/finance";
 import { invoiceSummaryAtom } from "@/rpc/invoices";
 import { orderBookSummaryQuery } from "@/rpc/orders";
 
-/*
- * The dashboard's panels. Each asks for what it needs and shows as soon as that has answered;
- * panels that share a query share one call, since equal queries share an atom. The figures come
- * from small server-side summaries, not lists of orders, jobs and invoices. Money shows only with
- * `prices.view`.
- */
+/* Panels that share a query share one call, since equal queries share an atom. */
 
 interface Today {
   readonly today: string;
@@ -99,7 +94,6 @@ const useLowStock = (wanted?: boolean) =>
 const useOnStop = (wanted?: boolean) =>
   usePanelQuery("listCustomers", () => onStopCustomersAtom, wanted);
 
-/** Net sales by month. */
 const salesOf = (invoices: InvoiceRegisterSummary) =>
   invoices.months.map((m) => ({ label: formatMonth(m.month), value: m.invoiced - m.credited }));
 
@@ -194,7 +188,6 @@ export function LatePanel({ today, jobsOnly = false }: Today & { readonly jobsOn
 const orderLink = (orderNo: number) =>
   ({ to: "/orders/$orderNo", params: { orderNo: String(orderNo) } }) as const;
 
-/** Orders taken today, this week and this month, and the open order book. */
 export function OrdersTakenPanel({ today }: Today) {
   const { can } = useAccess();
   // Without prices, the figures are counts of orders instead of their value.
@@ -246,7 +239,6 @@ export function OrdersTakenPanel({ today }: Today) {
 
 export type HeadlineStat = "sales" | "production" | "toIssue";
 
-/** A row of headline figures: sales this month, jobs in production, invoices to issue. */
 export function HeadlineStats({
   today,
   stats,
@@ -338,14 +330,12 @@ const delta = (
 interface ChartPanelProps<A, E> extends Omit<QueryPanelProps<A, E>, "loading" | "children"> {
   /** What it plots: a function that stays the same, so the chart is redrawn only for new data. */
   readonly points: (data: A) => ReadonlyArray<CategoryPoint>;
-  /** The chart's height as a class, for what stands in for it. */
   readonly height?: string;
   readonly empty: string;
   readonly isEmpty?: (points: ReadonlyArray<CategoryPoint>) => boolean;
   readonly children: (points: ReadonlyArray<CategoryPoint>) => ReactNode;
 }
 
-/** A panel that is one chart. */
 function ChartPanel<A, E>({
   points,
   height,
@@ -385,10 +375,8 @@ function EmptyChart({
   );
 }
 
-/** True when a series has nothing to plot: every point is zero. */
 const isFlat = (points: ReadonlyArray<CategoryPoint>) => points.every((p) => p.value === 0);
 
-/** Invoiced goods less credit notes by month; needs `prices.view`. */
 export function NetSalesPanel({ today }: Today) {
   const { can } = useAccess();
   const result = useInvoices(today);
@@ -459,7 +447,6 @@ export function TopCustomersPanel({ today }: Today) {
 const intakeOf = (orders: OrderBookSummary) =>
   orders.months.map((m) => ({ label: formatMonth(m.month), value: m.intakeValue }));
 
-/** Value of orders received by month; needs `prices.view`. */
 export function OrderIntakePanel({ today }: Today) {
   const { can } = useAccess();
   const result = useOrderBook(today);
@@ -493,7 +480,6 @@ const loadOf = ({ jobs }: DashboardSummary) =>
     return { label: `${weekday.format(date).slice(0, 2)} ${date.getUTCDate()}`, value };
   });
 
-/** Jobs planned (else due) per day over the next two weeks. */
 export function ProductionLoadPanel({ today }: Today) {
   return (
     <ChartPanel
@@ -521,7 +507,6 @@ export function ProductionLoadPanel({ today }: Today) {
 
 export type AttentionKind = "lateOrders" | "lateJobs" | "lowStock" | "onStop" | "posting";
 
-/** Things to chase today, of the kinds a dashboard asks for (`include`). */
 export function AttentionPanel({
   today,
   include,
@@ -684,7 +669,6 @@ function AttentionList({ items }: { readonly items: ReadonlyArray<AttentionItem>
   );
 }
 
-/** The newest orders, with how many open orders are due in the next week. */
 export function RecentOrdersPanel({ today }: Today) {
   const { can } = useAccess();
   const result = usePanelQuery("listSalesOrders", () => recentOrdersAtom(today));
@@ -797,7 +781,6 @@ function RecentOrders({
   );
 }
 
-/** Parts below their minimum stock, the shortest first. */
 export function LowStockPanel() {
   const result = useLowStock();
   const count = loaded(result)?.filter(isBelowMinimum).length;
@@ -841,7 +824,6 @@ export function LowStockPanel() {
   );
 }
 
-/** Active customers on stop, who need a credit override before an order or despatch. */
 export function OnStopPanel() {
   return (
     <QueryPanel
@@ -874,7 +856,6 @@ export function OnStopPanel() {
   );
 }
 
-/** The period invoices are issued into, and what stands between it and its period end. */
 export function AccountingPeriodPanel({ today }: Today) {
   const result = usePanelQuery("getAccountingCalendar", () => accountingCalendarAtom);
   return (
@@ -917,7 +898,6 @@ export function AccountingPeriodPanel({ today }: Today) {
   );
 }
 
-/** A headline figure that opens the list behind it. */
 function FigureLink({
   link,
   label,
@@ -929,7 +909,6 @@ function FigureLink({
   readonly label: string;
   readonly value: string;
   readonly detail: ReactNode;
-  /** Show the value in the critical colour. */
   readonly alert?: boolean;
 }) {
   return (

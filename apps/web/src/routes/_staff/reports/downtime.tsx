@@ -78,11 +78,7 @@ function DownHoursChart({
   );
 }
 
-/**
- * Downtime by reason and machine: the down hours booked over a range, biggest first, with
- * the bookings behind them. OrderlineBOX keeps downtime on its bookings but has no report
- * of it; this follows rl-erp's downtime pareto.
- */
+/** OrderlineBOX keeps downtime on its bookings but has no report of it: this is rl-erp's pareto. */
 function DowntimePage() {
   const [search, setSearch] = useReportSearch(Route);
   const showCosts = useAccess().can("costs.view");

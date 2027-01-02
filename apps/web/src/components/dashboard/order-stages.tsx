@@ -16,7 +16,6 @@ const ordersAt = (stage: OrderStage): LinkProps => ({
   search: { f: `stage:${stage}`, rep: "all" },
 });
 
-/** Open sales orders by how far they have got: a ring, and each stage's count and share. */
 export function OrderStagesPanel() {
   const access = useAccess();
   const result = usePanelQuery("ordersByStage", () => ordersByStageAtom);

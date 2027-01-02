@@ -17,11 +17,8 @@ import {
 } from "./charts";
 
 /**
- * Dashboard charts on TanStack Charts. Pages import them from `./charts`, which loads this
- * module, and the chart library with it, only when a chart first renders.
- *
- * They follow the dataviz mark specs: 2px lines with a soft area wash, bars at most 24px thick
- * with 4px rounded data-ends, hairline grids, compact value ticks, and a tooltip on every chart.
+ * The charts of `./charts`, which loads this module, and the chart library with it, only when one
+ * first renders. Bars are at most 24px thick, with 4px rounded ends.
  */
 
 type ValueFormat = (value: number) => string;
@@ -33,7 +30,6 @@ interface ChartProps {
   readonly className?: string;
 }
 
-/** One measure over named categories. */
 interface PointsProps extends ChartProps {
   readonly data: ReadonlyArray<CategoryPoint>;
   readonly valueLabel?: string;
@@ -52,7 +48,6 @@ const valueScale = (format: ValueFormat) => ({
   axis: { ticks: { size: 0, format, count: 4 }, line: false as const },
 });
 
-/** One measure over ordered categories (months, weeks): line + soft area wash. */
 export function TrendChart({
   data,
   ariaLabel,
@@ -112,7 +107,6 @@ export function TrendChart({
   );
 }
 
-/** One measure as columns over ordered categories. */
 export function ColumnChart({
   data,
   ariaLabel,
@@ -153,10 +147,6 @@ export function ColumnChart({
   );
 }
 
-/**
- * Columns stacked by series. Series take `--chart-1..` in the order of `series`, so a
- * series keeps its colour whatever the data holds.
- */
 export function StackedColumnChart({
   data,
   series,
@@ -203,7 +193,6 @@ export function StackedColumnChart({
   );
 }
 
-/** A ranking: horizontal bars, largest first, one colour. */
 export function RankChart({
   data,
   ariaLabel,

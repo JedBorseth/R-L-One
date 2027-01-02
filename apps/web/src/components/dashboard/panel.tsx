@@ -16,8 +16,6 @@ import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 
-/** What the dashboard's panels are made of. */
-
 /**
  * The value of a loaded result (kept while it refreshes), or undefined while loading. Null
  * when the user may not call the query: the panels built from it are left out.
@@ -81,7 +79,6 @@ export function ChartSkeleton({ className }: { readonly className?: string | und
   );
 }
 
-/** Nothing to do here. */
 export function AllClear({
   height = "h-40",
   children,
@@ -97,7 +94,6 @@ export function AllClear({
   );
 }
 
-/** A panel's way to the whole list. */
 export function ViewAll({
   children = "View all",
   ...link
@@ -120,7 +116,6 @@ export function ViewAll({
 export const panelRow =
   "hover:bg-muted/60 flex items-baseline gap-2 rounded-md px-2 py-1.5 text-sm";
 
-/** A short list, each row a link. */
 export function PanelList<T>({
   label,
   rows,
@@ -149,7 +144,6 @@ export function PanelList<T>({
   );
 }
 
-/** A figure with what it is over it and a word about it under it, in a `dl`. */
 export function Figure({
   label,
   value,
@@ -172,7 +166,6 @@ export function Figure({
   );
 }
 
-/** How much waits at a step, opening the list of it. */
 export function QueueTile({
   link,
   label,
@@ -225,7 +218,6 @@ export function QueueTile({
   );
 }
 
-/** A table column's heading, which is also its name. */
 export const headed = <Meta extends object>(title: string, meta?: Meta) => ({
   header: <T extends RowData, V>({ column }: { column: Column<DataTableFeatures, T, V> }) => (
     <DataTableColumnHeader column={column} title={title} />

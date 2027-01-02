@@ -5,8 +5,6 @@ import { amount, quantity } from "./report-columns";
 import { ReportFigure } from "./stock-report";
 import { NoCostOnlyButton, totalValueText, valueText } from "./valuation-notes";
 
-/** What the finished and the material stock valuation share. */
-
 interface ValuationSearch {
   readonly asAt?: string | undefined;
   readonly noCost?: boolean | undefined;

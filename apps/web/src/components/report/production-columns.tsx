@@ -2,8 +2,6 @@ import type { DowntimeLine, ProductionReportLine, WasteLine } from "@rl-one/doma
 import type { ReportColumn, ReportGrouping } from "./report";
 import { dateColumn, jobColumn } from "./report-columns";
 
-/** What the production reports say of a booking: who, where, which job. */
-
 /** A booking, or its job on one machine. */
 type Job = Pick<ProductionReportLine, "woNo" | "orderNo" | "lineNo" | "partNo" | "customerPo">;
 type Booking = Pick<
@@ -15,7 +13,6 @@ type Booking = Pick<
 export const operatorText = ({ operatorCode, operatorName }: Booking) =>
   operatorCode ? [operatorCode, operatorName].filter(Boolean).join(" ") : "";
 
-/** The step of the job's route: "20 DIE". */
 export const stepText = (l: Booking) => [l.seq, l.operationCode].filter(Boolean).join(" ");
 
 export const dayColumn = dateColumn("Date", (l: Booking) => l.day);
@@ -24,7 +21,6 @@ export const customerPoColumn: ReportColumn<Pick<Job, "customerPo">> = {
   value: (l) => l.customerPo,
   className: "max-w-44 truncate",
 };
-/** Whose the job is, from the customer's PO to the customer. */
 export const orderColumns: ReadonlyArray<
   ReportColumn<Job & Pick<ProductionReportLine, "customerRef" | "customerName">>
 > = [
@@ -51,7 +47,6 @@ export const byOperator: ReportGrouping<Booking> = {
   label: (rows) => operatorText(rows[0]!) || "No operator named",
 };
 
-/** Time lost or scrap made, with the reason booked for it. */
 type WithReason = Pick<DowntimeLine, keyof DowntimeLine & keyof WasteLine>;
 
 export const reasonText = (l: WithReason) =>

@@ -35,17 +35,10 @@ import { salesOrdersKey } from "@/rpc/orders";
 import { myQuoteFollowUpsAtom, readyToSendQuery } from "@/rpc/quotes";
 import { leadTimesAtom } from "@/rpc/setup";
 
-/*
- * Panels a sales rep asked for (docs/auth.md, "Dashboards"): their orders due this week and
- * how far production has got with each, the quotes ready to go out, the lead times to promise,
- * and the sent quotes due a follow-up. Each loads on its own and
- * renders nothing when the user may not call what it needs.
- */
+/* The panels a sales rep asked for (docs/auth.md, "Dashboards"). */
 
-/** How many rows a list panel shows before "View all". */
 const SHOWN = 8;
 
-/** Open orders with a line due by `dueBy`, of one rep's customers or everyone's. */
 const ordersDueQuery = (dueBy: string, repCode: string | null) =>
   wholeListAtom(
     "pageSalesOrders",
@@ -60,11 +53,7 @@ const ordersDueQuery = (dueBy: string, repCode: string | null) =>
     },
   );
 
-/**
- * The orders a rep has to watch this week: their customers' open orders with a line due in
- * the next 7 days, late ones first, and how far production has got with each. A rep (Setup › Users)
- * sees theirs and can switch to everyone's; anyone else sees everyone's.
- */
+/** A rep sees their own customers' orders and can switch to everyone's; anyone else sees everyone's. */
 export function MyOrdersPanel({ today }: { readonly today: string }) {
   const myRep = useMyRepCode();
   const repNames = useRepNames();
@@ -186,7 +175,6 @@ function OrdersDue({
   );
 }
 
-/** Whose a row is, and what about it. */
 const Who = ({ name, about }: { readonly name: string; readonly about: string | null }) => (
   <span className="min-w-0 flex-1 truncate">
     {name}
@@ -199,11 +187,7 @@ const quoteLink = ({ quoteNo }: { readonly quoteNo: number }) =>
 const quoteFor = (q: QuoteSummary | QuoteFollowUpDue) =>
   q.customerName ?? q.customerCode ?? "No customer";
 
-/**
- * Drafts that can go to the customer now: priced, and approved or not needing approval. The
- * viewer's own quotes (those they started) unless they switch to everyone's, like Quote
- * follow-ups beside it.
- */
+/** Drafts priced, and approved or not needing approval: the viewer's own, or everyone's. */
 export function ReadyToSendPanel() {
   const { can } = useAccess();
   const [whose, choose] = useRemembered<Whose>("ready-to-send", "mine", "everyone");
@@ -260,10 +244,6 @@ export function ReadyToSendPanel() {
   );
 }
 
-/**
- * The lead times to promise: the days a new order line, and an order raised from a quote, is
- * proposed due in (Setup › Document numbers), and how busy the plant is.
- */
 export function LeadTimesPanel({ today }: { readonly today: string }) {
   const { canCall } = useAccess();
   const result = useAtomValue(leadTimesAtom);
@@ -323,10 +303,6 @@ export function LeadTimesPanel({ today }: { readonly today: string }) {
   );
 }
 
-/**
- * The signed-in user's sent quotes due a follow-up, in two groups: the first chase and the
- * second (quoting settings), each most recently sent first.
- */
 export function QuoteFollowUpsPanel({ today }: { readonly today: string }) {
   const result = usePanelQuery("listMyQuoteFollowUps", () => myQuoteFollowUpsAtom);
   const count = loaded(result)?.due.length;

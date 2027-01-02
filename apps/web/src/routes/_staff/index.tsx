@@ -62,11 +62,6 @@ export const Route = createFileRoute("/_staff/")({
   component: DashboardPage,
 });
 
-/**
- * Each member of staff's home page: the dashboard of their role (`components/dashboard/
- * views.ts`, docs/auth.md "Dashboards"). Someone with several roles, and admins and
- * managers, switch between dashboards with the tabs.
- */
 function DashboardPage() {
   const { user } = Route.useRouteContext();
   const search = Route.useSearch();
@@ -127,10 +122,7 @@ function DashboardPage() {
   );
 }
 
-/**
- * The panels the user chose for this dashboard (Customize), else its role's default. While
- * an admin previews a role they see that role's default, as its staff would.
- */
+/** While an admin previews a role they see that role's default, as its staff would. */
 function useLayout(dashboard: DashboardId) {
   const access = useAccess();
   const result = useAtomValue(myPreferencesAtom);
@@ -164,7 +156,6 @@ function DashboardBody({
   );
 }
 
-/** "Customize" for the dashboard on screen, once the user's own layout has loaded. */
 function Customize({ dashboard }: { readonly dashboard: DashboardId }) {
   const { loading, saved, panels, canCustomize } = useLayout(dashboard);
   if (loading || !canCustomize) return null;

@@ -105,10 +105,7 @@ function OeeCell({ value }: { readonly value: number | null }) {
   );
 }
 
-/**
- * OEE by machine: availability x performance x quality over a date range, worked out as
- * rl-erp does on RL One's bookings and working calendar. OrderlineBOX has no OEE.
- */
+/** Availability x performance x quality, as rl-erp works it out. OrderlineBOX has no OEE. */
 function OeePage() {
   const [search, setSearch] = useReportSearch(Route);
   return (
@@ -143,7 +140,6 @@ function OeePage() {
   );
 }
 
-/** How each figure is worked out, under the table. */
 function OeeHelp() {
   return (
     <dl className="text-muted-foreground grid gap-x-4 gap-y-1 text-xs sm:grid-cols-[auto_1fr]">

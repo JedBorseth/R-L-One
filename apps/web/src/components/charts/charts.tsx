@@ -4,14 +4,11 @@ import { cn } from "@/lib/utils";
 import type * as Library from "./chart-library";
 import type * as Donut from "./donut-chart";
 
-/** Plain SVG, without the chart library; re-exported for the pages that import it from here. */
 export { Sparkline } from "./sparkline";
 
 /**
- * The dashboard charts (see `chart-library.tsx`), loaded on demand: the chart library is
- * about 44 kB gzipped, so pages that show a chart don't wait for it before they render.
- * Until it arrives, each chart holds its place with an empty box of its own height, so
- * nothing below it moves.
+ * The dashboard charts, loaded on demand: the chart library is about 44 kB gzipped. Until it
+ * arrives each holds its place with an empty box of its own height, so nothing below it moves.
  */
 
 export interface CategoryPoint {
@@ -28,7 +25,6 @@ export interface SeriesPoint {
 /** The colour of the series or part at `index`: the chart tokens, in their fixed order. */
 export const chartColor = (index: number) => `var(--chart-${(index % 8) + 1})`;
 
-/** A rank chart's height: one row per bar plus the axis. */
 export const rankChartHeight = (rows: number, rowHeight: number) =>
   Math.max(120, rows * rowHeight + 32);
 
@@ -75,7 +71,6 @@ export const RankChart = lazyChart<Props<"RankChart">>(
   (p) => rankChartHeight(p.data.length, p.rowHeight ?? 30),
 );
 
-/** Parts of a whole (five or fewer), with each part's name, count and share written beside it. */
 export const DonutChart = lazyChart<ComponentProps<(typeof Donut)["DonutChart"]>>(
   () => import("./donut-chart").then((m) => m.DonutChart),
   (p) => p.height ?? 176,

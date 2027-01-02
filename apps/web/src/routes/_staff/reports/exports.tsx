@@ -27,11 +27,7 @@ export const Route = createFileRoute("/_staff/reports/exports")({
   component: ExportsPage,
 });
 
-/**
- * OrderlineBOX's Special Routines exports (PCKs011, SOPs016, PCKs023, PCKs027), each a CSV
- * file Excel opens. A user sees the exports of the lists they can open; the customer contact
- * exports also need contact details (`contacts.view`).
- */
+/** OrderlineBOX's Special Routines exports (PCKs011, SOPs016, PCKs023, PCKs027). */
 function ExportsPage() {
   const { canCall, can } = useAccess();
   const contacts = can("contacts.view");
@@ -68,7 +64,6 @@ interface ExportPanelProps<P, E> {
   readonly title: string;
   readonly description: string;
   readonly atom: Atom.AtomResultFn<{ readonly payload: P }, CsvFile, E>;
-  /** What the filters ask for. */
   readonly payload: P;
   readonly children: ReactNode;
 }

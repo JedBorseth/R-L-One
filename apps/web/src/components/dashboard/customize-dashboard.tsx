@@ -11,18 +11,13 @@ import { useAccess } from "@/lib/access";
 import { useSave } from "@/lib/use-save";
 import { setMyDashboardMutation, staffKey } from "@/rpc/access";
 
-/**
- * "Customize": the signed-in user picks which panels their dashboard shows and in what order,
- * from the panels their permissions allow, or puts back their role's default. Saved in their
- * preferences (`setMyDashboard`), so it follows them to any computer.
- */
+/** Which panels the user's dashboard shows, and in what order: saved in their preferences. */
 export function CustomizeDashboardButton({
   dashboard,
   shown,
   custom,
 }: {
   readonly dashboard: DashboardId;
-  /** The panels on the dashboard now, in order. */
   readonly shown: ReadonlyArray<PanelId>;
   /** Whether they arranged it themselves (else it is the role's default). */
   readonly custom: boolean;

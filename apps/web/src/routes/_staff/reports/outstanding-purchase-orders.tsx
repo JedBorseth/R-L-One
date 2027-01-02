@@ -26,10 +26,7 @@ export const Route = createFileRoute("/_staff/reports/outstanding-purchase-order
   component: OutstandingPurchaseOrdersPage,
 });
 
-/**
- * OrderlineBOX's Outstanding P/Orders (PCKp025): open and part-received PO lines, by due
- * date or order date, for one supplier or category or all.
- */
+/** OrderlineBOX's Outstanding P/Orders (PCKp025). */
 function OutstandingPurchaseOrdersPage() {
   const [search, setSearch] = useReportSearch(Route);
   const showCosts = useAccess().can("costs.view");

@@ -3,7 +3,6 @@ import { DateFilter } from "@/components/filters";
 import { PeriodFilter } from "@/components/period-filter";
 import { date, todayIso } from "@/lib/format";
 
-/** The days a report covers, as its address keeps them. */
 export interface DateRange {
   readonly from?: string | undefined;
   readonly to?: string | undefined;
@@ -43,13 +42,10 @@ export function DateRangeFilter({
   onChange,
   clearable = false,
 }: {
-  /** What happened on those days: "Shipped". */
   readonly label?: string;
-  /** The names of the two boxes, where they aren't `label`'s. */
   readonly labels?: readonly [from: string, to: string];
   readonly range: DateRange;
   readonly onChange: (patch: DateRange) => void;
-  /** Whether the report can cover every day there is. */
   readonly clearable?: boolean;
 }) {
   const { from, to } = range;

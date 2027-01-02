@@ -10,7 +10,6 @@ interface LocationFilterProps {
   readonly onChange: (value: string | undefined) => void;
 }
 
-/** A stock location filter over the location code table. */
 export function LocationFilter(props: LocationFilterProps) {
   const { value } = props;
   return (
@@ -34,7 +33,6 @@ function LoadedLocationFilter(props: LocationFilterProps) {
 export const accountCode = (value: string | undefined) =>
   value && /^[A-Z0-9]{1,10}$/.test(value) ? value : undefined;
 
-/** Which parts a stock report covers, as its address keeps them. */
 interface PartsSearch {
   readonly customer?: string | undefined;
   readonly location?: string | undefined;
@@ -50,7 +48,6 @@ interface PartsFilterProps {
 /** Kept in capitals, as part and style numbers are. */
 const capitals = (typed: string) => typed.trim().toUpperCase() || undefined;
 
-/** "From part" and "To part": the report's part number range. */
 export function PartRangeFilter({ search, setSearch }: PartsFilterProps) {
   return (
     <>
@@ -72,7 +69,6 @@ export function PartRangeFilter({ search, setSearch }: PartsFilterProps) {
   );
 }
 
-/** Whose finished parts, where, their number range and box style. */
 export function FinishedPartsFilter({
   search,
   setSearch,
@@ -96,7 +92,6 @@ export function FinishedPartsFilter({
   );
 }
 
-/** The RPC payload for the parts filtered on. */
 export const partsPayload = ({ customer, location, from, to, style }: PartsSearch) => {
   const customerCode = accountCode(customer);
   return {
@@ -108,7 +103,6 @@ export const partsPayload = ({ customer, location, from, to, style }: PartsSearc
   };
 };
 
-/** The same as words, to print. */
 export const partsCriteria = ({ customer, location, from, to, style }: PartsSearch) => {
   const customerCode = accountCode(customer);
   const range = from && to ? `${from} to ${to}` : from ? `from ${from}` : to && `to ${to}`;

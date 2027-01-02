@@ -31,10 +31,7 @@ const rated = (rate: number | null) => ({
   warn: rate !== null && rate < WARN_BELOW,
 });
 
-/**
- * The owner's morning numbers (rl-erp's home screen). The server leaves out what the user may
- * not see (`redactMorningNumbers`), and so does this.
- */
+/** The owner's morning numbers (rl-erp's home screen), without what the server leaves out for them. */
 export function MorningNumbersSection({ today }: { readonly today: string }) {
   const result = useAtomValue(morningNumbersQuery(today));
   if (AsyncResult.isFailure(result)) return null;
@@ -200,7 +197,6 @@ function RevenueTile({
 }: {
   readonly rph: NonNullable<MorningNumbers["revenuePerLabourHour"]>;
   readonly today: string;
-  /** Two columns wide, to fill its row. */
   readonly wide: boolean;
 }) {
   const { value, target } = rph;
@@ -275,7 +271,6 @@ function Tile({
   readonly value: string;
   readonly unit?: string | undefined;
   readonly badge?: ReactNode;
-  /** Show the value in the warning colour. */
   readonly warn?: boolean;
   readonly className?: string;
   readonly children: ReactNode;

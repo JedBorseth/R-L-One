@@ -81,10 +81,7 @@ const columns: ReadonlyArray<ReportColumn<FinishedCoverLine>> = [
   { header: "Make", value: (l) => (l.suggestedQty > 0 ? l.suggestedQty : null), ...quantity },
 ];
 
-/**
- * What to make for stock, from what each stocked item uses: the finished-goods side of the stock
- * sheets' cover review (docs/departures.md, "Finished stock has a cover review").
- */
+/** What to make for stock (docs/departures.md, "Finished stock has a cover review"). */
 function FinishedStockCoverPage() {
   const [search, setSearch] = useReportSearch(Route);
   const canMake = useAccess().canCall("createStockWorksOrder");
