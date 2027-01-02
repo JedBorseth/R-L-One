@@ -14,6 +14,19 @@ import { LOGO_RED } from "@/components/app/brand-mark";
 /** CSS pixels to points. */
 export const px = (cssPx: number) => cssPx * 0.75;
 
+/** The size of a rem on a `SheetPage` at full size: the documents' 12 px (9 pt) body text. */
+export const REM = px(12);
+/**
+ * CSS pixels in rem: a page shrunk to fit shrinks everything sized with it, while its margins stay
+ * half an inch.
+ */
+export const u = (cssPx: number) => `${px(cssPx) / REM}rem`;
+/** `u` for gaps and padding, which a tightened page closes up to `share` of their size. */
+export const gaps =
+  (tight: boolean, share = 0.5) =>
+  (cssPx: number) =>
+    u(tight ? cssPx * share : cssPx);
+
 /** Letter portrait with half-inch margins (`LETTER_PAGE`), in points. */
 export const LETTER = {
   size: "LETTER",

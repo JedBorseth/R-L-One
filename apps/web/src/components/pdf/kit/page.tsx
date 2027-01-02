@@ -19,11 +19,18 @@ import { COLORS, FONT, LETTER, type PdfStyle } from "./theme";
 export function PdfDocument({
   title,
   subject,
+  unbranded = false,
   onLayout,
   children,
 }: {
   readonly title: string;
   readonly subject?: string;
+  /**
+   * For a document shipped on a customer's behalf (a blind BOL): nothing in the file says R&L
+   * Packaging or RL One made it. react-pdf names itself unless the names are given, so they are
+   * given as "". Keep R&L's name out of `title` too.
+   */
+  readonly unbranded?: boolean;
   readonly onLayout?: OnLayout | undefined;
   readonly children: ReactNode;
 }) {
@@ -31,9 +38,9 @@ export function PdfDocument({
     <Document
       title={title}
       {...(subject === undefined ? {} : { subject })}
-      author="RL Packaging"
-      creator="RL One"
-      producer="RL One"
+      author={unbranded ? "" : "RL Packaging"}
+      creator={unbranded ? "" : "RL One"}
+      producer={unbranded ? "" : "RL One"}
       language="en-CA"
       {...(onLayout ? { onRender: layoutCallback(onLayout) } : {})}
     >
@@ -57,6 +64,7 @@ export function PdfDocument({
  */
 export function PdfPage({
   fontSize,
+  bodySize = fontSize,
   lineHeight,
   footer,
   onePage = false,
@@ -64,6 +72,8 @@ export function PdfPage({
   children,
 }: {
   readonly fontSize: number;
+  /** The text's size, when it isn't `fontSize` (`SheetPage`). */
+  readonly bodySize?: number | string;
   readonly lineHeight: number;
   readonly footer?: ReactNode;
   readonly onePage?: boolean;
@@ -82,7 +92,7 @@ export function PdfPage({
       }}
     >
       {footer}
-      <View style={{ fontSize, lineHeight }} wrap={!onePage}>
+      <View style={{ fontSize: bodySize, lineHeight }} wrap={!onePage}>
         {children}
       </View>
     </Page>
