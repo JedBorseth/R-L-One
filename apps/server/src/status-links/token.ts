@@ -1,5 +1,5 @@
+import { base64url } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { base64url } from "../shared/base64.ts";
 
 /**
  * 32 random bytes as 43 base64url characters. The database keeps only the SHA-256. Web Crypto is

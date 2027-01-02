@@ -1,9 +1,8 @@
-import type {
-  PurchaseOrderBookLine,
-  PurchaseOrderCategory,
-  PurchaseOrderLineStatus,
-  PurchaseOrderSummary,
-  PurchaseOrderType,
+import {
+  DEFAULT_PURCHASE_CATEGORY,
+  type PurchaseOrderBookLine,
+  type PurchaseOrderLineStatus,
+  type PurchaseOrderSummary,
 } from "@rl-one/domain";
 import { Code } from "@/components/app/page";
 import { createDataTableColumns } from "@/components/data-table/features";
@@ -60,15 +59,6 @@ export const buildPoRows = (
       outstandingNoPrice: f?.outstandingNoPrice ?? 0,
     };
   });
-};
-
-/** The category each type gets unless the order says otherwise. */
-const defaultCategory: Record<PurchaseOrderType, PurchaseOrderCategory> = {
-  board: "raw_material",
-  sundry: "sundries",
-  stocked_product: "bought_in",
-  back_to_back: "bought_in",
-  tooling: "sundries",
 };
 
 /** Nothing on the order has a price yet: its value is not known, and is no $0.00. */
@@ -131,7 +121,7 @@ const baseColumns = columnHelper.columns([
       return (
         <span>
           <span data-kept="">{poTypeLabels[info.getValue()]}</span>
-          {category !== defaultCategory[info.getValue()] && (
+          {category !== DEFAULT_PURCHASE_CATEGORY[info.getValue()] && (
             <span data-aside="note" className="text-muted-foreground">
               {" "}
               · {poCategoryLabels[category]}

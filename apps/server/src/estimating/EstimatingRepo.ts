@@ -34,6 +34,7 @@ import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import { containsPattern } from "../customers/sqlHelpers.ts";
+import { addDays } from "../production/Calendar.ts";
 import { References } from "../shared/index.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
 import type { Payloads } from "../shared/payload.ts";
@@ -114,12 +115,6 @@ export const styleRouteOf = (sql: SqlClient.SqlClient, styleId: number) =>
   `.pipe(readRouteOps);
 
 const MAX_RANGE_DAYS = 366;
-
-const isoAddDays = (day: string, days: number): string => {
-  const date = new Date(`${day}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-};
 
 const readFlutes = rowsAs(Flute);
 const readStyles = rowsAs(Style);
@@ -787,7 +782,7 @@ export class EstimatingRepo extends Context.Service<EstimatingRepo>()(
         const weekdays = new Set(input.weekdays ?? [1, 2, 3, 4, 5, 6, 7]);
         const days: Array<string> = [];
         for (let i = 0; i <= span; i++) {
-          const day = isoAddDays(input.from, i);
+          const day = addDays(input.from, i);
           const dow = new Date(`${day}T00:00:00Z`).getUTCDay() || 7;
           if (weekdays.has(dow)) days.push(day);
         }

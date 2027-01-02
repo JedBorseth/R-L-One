@@ -1,4 +1,4 @@
-import type { IsoDate, OrderProgress } from "@rl-one/domain";
+import { type IsoDate, laterDate, type OrderProgress } from "@rl-one/domain";
 import { type CalendarView, nextNormalDay } from "../production/Calendar.ts";
 import { spanForward } from "../production/PlanSuggestions.ts";
 
@@ -61,10 +61,8 @@ export const plannedReadyOn = (
   return day;
 };
 
-const later = (a: IsoDate, b: IsoDate): IsoDate => (a > b ? a : b);
-
 export const latest = (a: IsoDate | null, b: IsoDate | null): IsoDate | null =>
-  a === null ? b : b === null ? a : later(a, b);
+  a === null ? b : b === null ? a : laterDate(a, b);
 
 /**
  * Null when the day is before `today`: the page then says "to be confirmed" rather than show a date
@@ -76,7 +74,7 @@ const deliveryEta = (
   readyOn: IsoDate | null,
   today: IsoDate,
 ): IsoDate | null => {
-  const eta = ready || readyOn === null ? dueOn : later(dueOn, readyOn);
+  const eta = ready || readyOn === null ? dueOn : laterDate(dueOn, readyOn);
   return eta < today ? null : eta;
 };
 
@@ -137,7 +135,7 @@ export const describeLine = (
     before += owed;
     return described;
   });
-  const lastDue = line.callOffs.reduce((day, c) => later(day, c.dueOn), line.dueOn);
+  const lastDue = line.callOffs.reduce((day, c) => laterDate(day, c.dueOn), line.dueOn);
   const next =
     callOffs.find((c) => c.progress !== "shipped") ??
     state(outstanding, 0, line.despatchedQty, lastDue);

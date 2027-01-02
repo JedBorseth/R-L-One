@@ -185,7 +185,8 @@ const proofEmailMessage = ({ despatchNo, receiverName, capturedAt, lines }: Deli
   return { subject, text };
 };
 
-const isJpeg = (data: Uint8Array) => data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
+export const isJpeg = (data: Uint8Array) =>
+  data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
 
 export class ProofEmails extends Context.Service<ProofEmails>()("rl-one/despatch/ProofEmails", {
   make: Effect.gen(function* () {

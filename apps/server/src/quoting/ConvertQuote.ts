@@ -64,7 +64,9 @@ import {
   type SpecRouteDraft,
   savedAtMinimum,
   saysPalletSize,
+  scoreParts16ths,
   sheetText,
+  sixteenths,
   stockBoardMatches,
   stockBoardQuery,
   storedOtherPrice,
@@ -131,8 +133,6 @@ const LOT_IF_OFF_BY = 0.05;
 
 const isBoardCombination = Schema.is(BoardCombination);
 
-const sixteenths = (inches: number) =>
-  Number.isFinite(inches) && inches > 0 ? Math.round(inches * 16) : 0;
 const atLeastOne = (n: number) => Math.max(1, Math.round(n));
 const sum = (parts: ReadonlyArray<number>) => parts.reduce((total, part) => total + part, 0);
 
@@ -144,27 +144,10 @@ const versionOf = <V extends { readonly specNo: string; readonly versionNo: numb
   versionNo,
 }: V): Pick<V, "specNo" | "versionNo"> => ({ specNo, versionNo });
 
-/**
- * In sixteenths, without any that round to nothing (at most 12). Each score's position along the
- * blank is rounded, not each part, so they still add up to the blank.
- */
-const scoreParts = (inches: ReadonlyArray<number>) => {
-  const out: Array<number> = [];
-  let at = 0;
-  let placed = 0;
-  for (const part of inches) {
-    at += Number.isFinite(part) && part > 0 ? part : 0;
-    const next = Math.round(at * 16);
-    if (next - placed > 0) out.push(next - placed);
-    placed = next;
-  }
-  return out.slice(0, 12);
-};
-
 /** Nothing when it is the outer's size. */
 const innerSizeOf = (size: SpecDraft["innerSize"]) => {
   if (!size) return {};
-  const cross = scoreParts(size.crossIn);
+  const cross = scoreParts16ths(size.crossIn);
   const width = sixteenths(size.blankWidthIn);
   const length = cross.length > 0 ? sum(cross) : sixteenths(size.blankLengthIn);
   return (
@@ -343,8 +326,8 @@ const layOut = (
       readonly orderedSheet?: SpecDraft["orderedSheet"] | undefined;
     },
 ) => {
-  const mill = b.scores ? scoreParts(b.scores.mill) : [];
-  const cross = b.scores ? scoreParts(b.scores.cross) : [];
+  const mill = b.scores ? scoreParts16ths(b.scores.mill) : [];
+  const cross = b.scores ? scoreParts16ths(b.scores.cross) : [];
   const placed: SheetPlacement =
     b.layout && b.layout.across * b.layout.along === b.numberUp
       ? b.layout

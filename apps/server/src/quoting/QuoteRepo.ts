@@ -67,6 +67,7 @@ import {
   customStylesOf,
   forCustomer,
   intText,
+  isRecord,
   missingCostReason,
   missingQuoteSize,
   moveCustomQuote,
@@ -82,6 +83,7 @@ import {
   savedAtMinimum,
   sentPriceOverrides,
   setupRates,
+  sixteenths,
   storedOtherPrice,
   suggestedMove,
   typedPrices,
@@ -433,8 +435,6 @@ const isStaffEmail = Schema.is(StaffEmail);
 const MAX_SIZE_INCHES = 100_000;
 
 /** 0 when it is not a size. */
-const sixteenths = (inches: number) =>
-  Number.isFinite(inches) && inches > 0 ? Math.round(inches * 16) : 0;
 
 /** Null when the type has no size, no length and width are typed yet, or one is absurd. */
 const sizeColumns = (dims: QuoteDescription["dims"]) => {
@@ -604,9 +604,6 @@ const exactFirst: SortKey<PageRow> = {
 };
 const newestFirst: SortKey<PageRow> = { sql: "q.id", type: "int", value: (r) => r.id, desc: true };
 const MIN_BREAK_SORTS: ReadonlySet<QuoteSort> = new Set(["minQty", "unitPrice", "margin", "total"]);
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 const isOpen = (quote: { readonly status: QuoteStatus }) =>
   quote.status === "draft" || quote.status === "sent";

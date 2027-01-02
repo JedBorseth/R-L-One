@@ -769,7 +769,15 @@
     "Fixed overhead",
     "Total value"
   ],
-  "/reports/purchase-orders-by-supplier": ["PO", "Due", "Part", "Qty", "Outstanding", "Value"],
+  "/reports/purchase-orders-by-supplier": [
+    "PO",
+    "Due",
+    "Part",
+    "Qty",
+    "Received",
+    "Outstanding",
+    "Value"
+  ],
   "/reports/sales-by-rep": [
     "Rep",
     "Invoices",
@@ -785,6 +793,7 @@
     "GRN",
     "PO / line",
     "Supplier invoice",
+    "Received qty",
     "Not invoiced",
     "Not received",
     "Value",

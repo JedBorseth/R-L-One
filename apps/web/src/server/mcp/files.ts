@@ -12,13 +12,14 @@ import {
   type Permission,
   type ProofOfDeliveryFile,
   RowId,
+  toBase64,
   UploadAttachmentParams,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { FILE_LINK_MINUTES, fromBase64, toBase64 } from "./file-links.ts";
+import { FILE_LINK_MINUTES, fromBase64 } from "./file-links.ts";
 import {
   type CallToolResult,
   callFailed,

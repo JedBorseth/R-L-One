@@ -9,7 +9,7 @@
  * own (`:where`, so any they do set wins).
  */
 export const condensedTable =
-  "condensed [:where(&_:is(th,td))]:px-2 compact:text-[13px] compact:[&_th]:h-(--row-head-h) compact:[&_th]:border-r compact:[&_th]:border-foreground/15 compact:[&_th]:bg-muted compact:[&_th]:px-(--row-px) compact:[&_th]:py-0 compact:[&_td]:h-(--row-h) compact:[&_td]:border-r compact:[&_td]:border-foreground/15 compact:[&_td]:px-(--row-px) compact:[&_td]:py-0.5 compact:[&_tr>:last-child]:border-r-0";
+  "[:where(&_:is(th,td))]:px-2 compact:text-[13px] compact:[&_th]:h-(--row-head-h) compact:[&_th]:border-r compact:[&_th]:border-foreground/15 compact:[&_th]:bg-muted compact:[&_th]:px-(--row-px) compact:[&_th]:py-0 compact:[&_td]:h-(--row-h) compact:[&_td]:border-r compact:[&_td]:border-foreground/15 compact:[&_td]:px-(--row-px) compact:[&_td]:py-0.5 compact:[&_tr>:last-child]:border-r-0";
 
 /** For a cell with a note beside its text (a name by a code), on one line as every row is. */
 export const cellWithNote = "flex items-baseline gap-2 leading-tight";

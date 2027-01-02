@@ -1,6 +1,6 @@
+import { fromBase64, toBase64 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
-import { fromBase64, toBase64 } from "../shared/base64.ts";
 
 /**
  * Encrypts QuickBooks tokens for the database (AES-GCM), with a key derived (HKDF) from the

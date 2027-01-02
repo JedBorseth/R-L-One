@@ -13,10 +13,11 @@ import { SupplierFilter } from "@/components/account-filter";
 import { DateFilter, SelectFilter } from "@/components/filters";
 import { GoodsReceiptLink, PurchaseOrderLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
+import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import { codeOf } from "@/components/report/order-report";
 import { type ReportColumn, type ReportGrouping, sumKnown } from "@/components/report/report";
-import { amount, descriptionColumn, quantity } from "@/components/report/report-columns";
+import { amount, quantity } from "@/components/report/report-columns";
 import { dayFilename } from "@/components/report/report-filters";
 import {
   counted,
@@ -264,8 +265,16 @@ const columns: ReadonlyArray<ReportColumn<Unmatched>> = [
     value: (r) => r.partNo ?? "",
     cell: (r) => boardSize(r.partNo) ?? r.partNo ?? "",
     priority: 2,
+    // On a second line where it is long: the quantity received has its room on a laptop.
+    manyLines: true,
+    className: "min-w-28 min-[1800px]:min-w-40",
   },
-  { ...descriptionColumn, priority: 1 },
+  {
+    header: "Description",
+    value: (r) => r.description,
+    cell: (r) => <OneLine className="max-w-xs">{r.description}</OneLine>,
+    priority: 1,
+  },
   { header: "Received qty", value: (r) => r.receivedQty, ...quantity, priority: 2 },
   { header: "Invoiced qty", value: (r) => r.allocatedQty, ...quantity, priority: 2 },
   { header: "Not invoiced", value: (r) => r.unallocatedQty, ...quantity },

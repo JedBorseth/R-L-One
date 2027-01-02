@@ -130,13 +130,25 @@ export type ListCollectionTripsPayload = typeof ListCollectionTripsPayload.Type;
 /** `listCollectionTrips` returns the latest first. */
 export const COLLECTION_TRIP_LIST_LIMIT = 300;
 
-export const CreateCollectionTripPayload = Schema.Struct({
+/** What a trip of either kind is made with. */
+export const NEW_TRIP = {
   tripDate: IsoDate,
   truckCode: TransportCode,
   /** Defaults to the truck's usual driver; null for none yet. */
   driverCode: Schema.optionalKey(Schema.NullOr(TransportCode)),
   departAt: Schema.optionalKey(Schema.NullOr(TimeOfDay)),
   notes: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
+};
+/** What may change on it while it is planned. */
+export const TRIP_CHANGE = {
+  truckCode: Schema.optionalKey(TransportCode),
+  driverCode: Schema.optionalKey(Schema.NullOr(TransportCode)),
+  departAt: Schema.optionalKey(Schema.NullOr(TimeOfDay)),
+  notes: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
+};
+
+export const CreateCollectionTripPayload = Schema.Struct({
+  ...NEW_TRIP,
   /** In order. */
   poLineIds: Schema.optionalKey(Schema.Array(RowId).check(Schema.isMaxLength(200))),
 });
@@ -146,10 +158,7 @@ export type CreateCollectionTripPayload = typeof CreateCollectionTripPayload.Typ
 export const UpdateCollectionTripPayload = Schema.Struct({
   tripNo: RowId,
   tripDate: Schema.optionalKey(IsoDate),
-  truckCode: Schema.optionalKey(TransportCode),
-  driverCode: Schema.optionalKey(Schema.NullOr(TransportCode)),
-  departAt: Schema.optionalKey(Schema.NullOr(TimeOfDay)),
-  notes: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
+  ...TRIP_CHANGE,
 });
 export type UpdateCollectionTripPayload = typeof UpdateCollectionTripPayload.Type;
 
