@@ -104,7 +104,8 @@ checking.
    instead: the quote may have converted. Press the button again when you're back on, and RL One
    shows what it made without making a second one.
    When somebody typed more pieces a sheet than the sheet can hold, it asks **Is that right?** first:
-   the floor is told that number, and the job would run short of sheets.
+   the floor is told that number, and the job would run short of sheets. It asks only about what the
+   quantity you order is made with.
 
 Staff who can't enter orders get the same dialog without the order's details, and **Create item**.
 

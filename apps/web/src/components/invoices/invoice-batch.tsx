@@ -38,6 +38,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import { formatDate, formatInteger, todayIso } from "@/lib/format";
 import {
   accountingCalendarAtom,
@@ -78,7 +79,10 @@ export function batchErrorMessage(cause: Cause.Cause<unknown>): string {
     case "NotFound":
       return `Invoice ${error.key} no longer exists. Nothing in the batch was changed.`;
     default:
-      return "The server could not update the batch. Nothing was changed; try again in a moment.";
+      return describeCause(cause, {
+        unknown: () =>
+          "The server could not update the batch. Nothing was changed; try again in a moment.",
+      });
   }
 }
 
