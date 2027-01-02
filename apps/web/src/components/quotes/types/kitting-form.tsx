@@ -5,9 +5,7 @@ import {
   isPickedPart,
   KITTING_BASES,
   KITTING_DEFAULT_RATES,
-  type KittingCost,
   type KittingInputs,
-  type KittingLine,
   type KittingPart,
   type KittingRates as KittingRateTable,
   kittingPartCost,
@@ -40,31 +38,34 @@ import {
   SelectInput,
   TextInput,
 } from "../fields.tsx";
+import { fieldsOf, numberOf, positive, ratesOf, rowsOf, topColumn } from "./fields-of.ts";
 import { withOptional } from "./flags.ts";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
-import { fedHint, MachineCodeField, useMachineFedRates } from "./machine-code-field.tsx";
+import { MachineCodeField, useMachineFedRates } from "./machine-code-field.tsx";
 import { GpField } from "./pricing.tsx";
-import { StartingRate } from "./starting-rate.tsx";
+
+const SPEEDS = {
+  perHr: { field: "speed", label: "Kits per hour (crew)", className: "w-40" },
+  minPer: {
+    field: "minPer",
+    label: "Minutes per kit",
+    suffix: "min",
+    hint: "Labour minutes; people only shorten the time",
+    className: "w-48",
+  },
+  hours: {
+    field: "hours",
+    label: "Hours",
+    suffix: "h",
+    hint: "Per person, whatever the quantity",
+    className: "w-48",
+  },
+} as const;
 
 /**
  * Kitted quote form (rl-erp laminate.js 'kitting', round 19): labour lines priced by kits per
- * hour, minutes per kit or fixed hours. What else goes in the price is under Extras. The editor host
- * draws the quantities and prices, with `KittingPricing` under them.
+ * hour, minutes per kit or fixed hours. What else goes in the price is under Extras.
  */
-
-const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
-const replace = <T,>(list: ReadonlyArray<T>, i: number, patch: Partial<T>): ReadonlyArray<T> =>
-  list.map((x, j) => (j === i ? { ...x, ...patch } : x));
-const move = <T,>(list: ReadonlyArray<T>, i: number, to: number): ReadonlyArray<T> => {
-  if (to < 0 || to >= list.length) return list;
-  const out = [...list];
-  const [x] = out.splice(i, 1);
-  if (x !== undefined) out.splice(to, 0, x);
-  return out;
-};
-const topColumn = (columns: ReadonlyArray<CalcColumn>): CalcColumn | null =>
-  columns.reduce<CalcColumn | null>((a, c) => (a === null || c.qty > a.qty ? c : a), null);
-
 export function KittingForm({
   inputs,
   onChange,
@@ -73,28 +74,24 @@ export function KittingForm({
   readOnly,
   customerCode = null,
 }: QuoteFormProps<KittingInputs>) {
-  const R = kittingRates(ctx);
   const top = topColumn(result.columns);
-  const set = (patch: Partial<KittingInputs>) => onChange({ ...inputs, ...patch });
-  const setLines = (lines: ReadonlyArray<KittingLine>) => set({ lines });
-  const setCosts = (costs: ReadonlyArray<KittingCost>) => set({ costs });
+  const f = fieldsOf(inputs, (patch) => onChange({ ...inputs, ...patch }));
+  const lines = rowsOf(inputs.lines, (next) => f.set({ lines: next }));
+  const costs = rowsOf(inputs.costs, (next) => f.set({ costs: next }));
   return (
     <QuoteForm readOnly={readOnly}>
       <QuoteSection title="Kit">
         <TextInput
           label="What goes in the kit"
-          value={inputs.desc}
           placeholder="e.g. tray + 2 inserts + customer's product"
-          onChange={(desc) => set({ desc })}
+          {...f.of("desc")}
         />
         <NumberInput
           label="Board in one kit"
           suffix="sq ft"
           className="w-48"
-          allowBlank
-          min={0}
-          value={inputs.boardSqft ?? null}
-          onChange={(v) => onChange(withOptional(inputs, "boardSqft", v && v > 0 ? v : undefined))}
+          {...f.orBlank("boardSqft")}
+          onChange={(v) => onChange(withOptional(inputs, "boardSqft", positive(v) ?? undefined))}
           hint="Only for price breaks by sq ft"
         />
       </QuoteSection>
@@ -108,7 +105,7 @@ export function KittingForm({
           customerCode={customerCode}
           columns={result.columns}
           readOnly={readOnly}
-          onChange={(parts) => set({ parts })}
+          onChange={(parts) => f.set({ parts })}
         />
       </QuoteSection>
 
@@ -119,6 +116,8 @@ export function KittingForm({
         {inputs.lines.length === 0 && <QuoteHint>No labour lines yet.</QuoteHint>}
         {inputs.lines.map((l, i) => {
           const perKit = top?.values[`l_${l.id}`];
+          const line = lines.fields(i);
+          const { field, ...speed } = SPEEDS[l.basis];
           return (
             <LineItem
               key={l.id}
@@ -128,86 +127,23 @@ export function KittingForm({
                   ? `${unitPriceText(perKit)} a kit at ${formatInteger(top.qty)} · ${formatMoney(perKit * top.qty)}`
                   : undefined
               }
-              onUp={i > 0 ? () => setLines(move(inputs.lines, i, i - 1)) : undefined}
-              onDown={
-                i < inputs.lines.length - 1
-                  ? () => setLines(move(inputs.lines, i, i + 1))
-                  : undefined
-              }
-              onRemove={() => setLines(inputs.lines.filter((x) => x.id !== l.id))}
+              {...lines.moves(i)}
+              onRemove={lines.onRemove(i)}
             >
               <FieldGrid cols={4}>
-                <TextInput
-                  label="Task"
-                  value={l.task}
-                  onChange={(task) => setLines(replace(inputs.lines, i, { task }))}
-                  className="col-span-2 sm:col-span-1"
-                />
-                <NumberInput
-                  label="People"
-                  min={0}
-                  value={l.people}
-                  onChange={(people) => setLines(replace(inputs.lines, i, { people: people ?? 0 }))}
-                />
-                <NumberInput
-                  label="Rate each"
-                  prefix="$"
-                  suffix="/hr"
-                  min={0}
-                  value={l.rate}
-                  onChange={(rate) => setLines(replace(inputs.lines, i, { rate: rate ?? 0 }))}
-                />
+                <TextInput label="Task" className="col-span-2 sm:col-span-1" {...line.of("task")} />
+                <NumberInput label="People" {...line.num("people")} />
+                <NumberInput label="Rate each" prefix="$" suffix="/hr" {...line.num("rate")} />
                 <NumberInput
                   label="Set-up"
                   suffix="min"
-                  min={0}
-                  value={l.setupMin}
-                  onChange={(setupMin) =>
-                    setLines(replace(inputs.lines, i, { setupMin: setupMin ?? 0 }))
-                  }
                   hint="The whole crew"
+                  {...line.num("setupMin")}
                 />
               </FieldGrid>
               <div className="flex flex-wrap items-end gap-3">
-                <Segmented
-                  label="Speed by"
-                  value={l.basis}
-                  options={KITTING_BASES}
-                  onChange={(basis) => setLines(replace(inputs.lines, i, { basis }))}
-                />
-                {l.basis === "perHr" && (
-                  <NumberInput
-                    label="Kits per hour (crew)"
-                    min={0}
-                    value={l.speed}
-                    onChange={(speed) => setLines(replace(inputs.lines, i, { speed: speed ?? 0 }))}
-                    className="w-40"
-                  />
-                )}
-                {l.basis === "minPer" && (
-                  <NumberInput
-                    label="Minutes per kit"
-                    suffix="min"
-                    min={0}
-                    value={l.minPer}
-                    onChange={(minPer) =>
-                      setLines(replace(inputs.lines, i, { minPer: minPer ?? 0 }))
-                    }
-                    hint="Labour minutes; people only shorten the time"
-                    className="w-48"
-                  />
-                )}
-                {l.basis === "hours" && (
-                  <NumberInput
-                    label="Hours"
-                    suffix="h"
-                    min={0}
-                    value={l.hours}
-                    onChange={(hours) => setLines(replace(inputs.lines, i, { hours: hours ?? 0 }))}
-                    hint="Per person, whatever the quantity"
-                    className="w-48"
-                  />
-                )}
+                <Segmented label="Speed by" options={KITTING_BASES} {...line.of("basis")} />
+                <NumberInput key={field} {...speed} {...line.num(field)} />
               </div>
             </LineItem>
           );
@@ -216,7 +152,7 @@ export function KittingForm({
           <Button
             size="sm"
             variant="outline"
-            onClick={() => setLines([...inputs.lines, newKittingLine(R, inputs.lines)])}
+            onClick={() => lines.add(newKittingLine(kittingRates(ctx), inputs.lines))}
           >
             + Add labour
           </Button>
@@ -230,6 +166,7 @@ export function KittingForm({
         >
           {inputs.costs.map((c, i) => {
             const perKit = top?.values[`x_${c.id}`];
+            const cost = costs.fields(i);
             return (
               <LineItem
                 key={c.id}
@@ -237,32 +174,22 @@ export function KittingForm({
                 hint={
                   top && typeof perKit === "number" ? `${unitPriceText(perKit)} a kit` : undefined
                 }
-                onRemove={() => setCosts(inputs.costs.filter((x) => x.id !== c.id))}
+                onRemove={costs.onRemove(i)}
               >
                 <FieldGrid cols={3}>
                   <TextInput
                     label="Description"
-                    value={c.desc}
-                    onChange={(desc) => setCosts(replace(inputs.costs, i, { desc }))}
                     className="col-span-2 sm:col-span-1"
+                    {...cost.of("desc")}
                   />
-                  <NumberInput
-                    label="Amount"
-                    prefix="$"
-                    min={0}
-                    value={c.amount}
-                    onChange={(amount) =>
-                      setCosts(replace(inputs.costs, i, { amount: amount ?? 0 }))
-                    }
-                  />
+                  <NumberInput label="Amount" prefix="$" {...cost.num("amount")} />
                   <SelectInput
                     label="Per"
-                    value={c.per}
                     options={[
                       { value: "kit", label: "per kit" },
                       { value: "job", label: "per job" },
                     ]}
-                    onChange={(per) => setCosts(replace(inputs.costs, i, { per }))}
+                    {...cost.of("per")}
                   />
                 </FieldGrid>
               </LineItem>
@@ -273,6 +200,12 @@ export function KittingForm({
     </QuoteForm>
   );
 }
+
+const KINDS = {
+  item: { title: "Item", add: "+ Add item" },
+  quote: { title: "Quoted part", add: "+ Add quoted part" },
+  part: { title: "Bought-in part", add: "+ Add bought-in part" },
+} as const;
 
 const sameCosts = (a: KittingPart["costs"], b: KittingPart["costs"]) =>
   a.length === b.length && a.every((x, i) => x.qty === b[i]?.qty && x.cost === b[i]?.cost);
@@ -373,13 +306,7 @@ function KitParts({
         return (
           <LineItem
             key={p.id}
-            title={
-              p.kind === "item"
-                ? `Item ${n}`
-                : p.kind === "quote"
-                  ? `Quoted part ${n}`
-                  : `Bought-in part ${n}`
-            }
+            title={`${KINDS[p.kind].title} ${n}`}
             hint={
               top !== null && each !== null && isPickedPart(p)
                 ? `${unitPriceText(each * p.per)} a kit at ${formatInteger(top.qty)}`
@@ -481,8 +408,7 @@ function KitParts({
                     });
                     return;
                   }
-                  const { costAt: _, ...rest } = p;
-                  onChange(parts.map((x) => (x.id === p.id ? { ...rest, cost: null } : x)));
+                  onChange(parts.with(i, withOptional({ ...p, cost: null }, "costAt", undefined)));
                 }}
               >
                 {costAt === undefined
@@ -522,11 +448,7 @@ function KitParts({
               onChange([...parts, part]);
             }}
           >
-            {kind === "item"
-              ? "+ Add item"
-              : kind === "quote"
-                ? "+ Add quoted part"
-                : "+ Add bought-in part"}
+            {KINDS[kind].add}
           </Button>
         ))}
       </div>
@@ -544,7 +466,7 @@ export function KittingPricing({ inputs, onChange, result }: QuoteFormProps<Kitt
       onChange={(marginPct) => onChange({ ...inputs, marginPct, gpByCol: {} })}
       note={
         top
-          ? `Labour ${n(top.labourHrs).toFixed(1)} person-h at ${formatInteger(top.qty)}`
+          ? `Labour ${numberOf(top.labourHrs).toFixed(1)} person-h at ${formatInteger(top.qty)}`
           : undefined
       }
     />
@@ -554,8 +476,7 @@ export function KittingPricing({ inputs, onChange, result }: QuoteFormProps<Kitt
 export function KittingRates({ value, onChange }: RatesEditorProps) {
   const R: KittingRateTable = useMemo(() => mergeRates(KITTING_DEFAULT_RATES, value), [value]);
   const { shown, machineOf } = useMachineFedRates("kitting", R);
-  const bench = machineOf(R.machineCode);
-  const set = (patch: Partial<KittingRateTable>) => onChange({ ...R, ...patch });
+  const f = ratesOf(shown, KITTING_DEFAULT_RATES, (patch) => onChange({ ...R, ...patch }));
   return (
     <QuoteSection title="Kitted" hint="New quotes copy these; each quote can change them">
       <FieldGrid cols={4}>
@@ -563,38 +484,16 @@ export function KittingRates({ value, onChange }: RatesEditorProps) {
           label="Labour rate each"
           prefix="$"
           suffix="/hr"
-          min={0}
-          value={shown.ratePerPerson}
-          disabled={bench !== null}
-          onChange={(v) => set({ ratePerPerson: v ?? 0 })}
-          hint={
-            fedHint(bench) ??
-            (R.ratePerPerson === KITTING_DEFAULT_RATES.ratePerPerson ? (
-              <StartingRate>New labour lines start here</StartingRate>
-            ) : (
-              "New labour lines start here"
-            ))
-          }
+          {...f.rate("ratePerPerson", {
+            from: machineOf(R.machineCode),
+            hint: "New labour lines start here",
+          })}
         />
-        <NumberInput
-          label="Margin"
-          suffix="%"
-          value={R.marginPct}
-          onChange={(v) => set({ marginPct: v ?? 0 })}
-          hint={R.marginPct === KITTING_DEFAULT_RATES.marginPct ? <StartingRate /> : undefined}
-        />
+        <NumberInput label="Margin" suffix="%" {...f.rate("marginPct")} min={undefined} />
         <QField label="Default quantities">
-          <QuantityListInput
-            value={R.columns}
-            onChange={(columns) => set({ columns })}
-            aria-label="Default quantities"
-          />
+          <QuantityListInput {...f.of("columns")} aria-label="Default quantities" />
         </QField>
-        <MachineCodeField
-          value={R.machineCode}
-          hint="Where a won kit's labour steps land"
-          onChange={(machineCode) => set({ machineCode })}
-        />
+        <MachineCodeField hint="Where a won kit's labour steps land" {...f.of("machineCode")} />
       </FieldGrid>
     </QuoteSection>
   );

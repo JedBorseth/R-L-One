@@ -1,5 +1,7 @@
 import type { BaseInputs } from "@rl-one/domain/quoting";
 import { FieldGrid, NumberInput, QuoteForm, QuoteSection } from "../fields.tsx";
+import { positive } from "./fields-of.ts";
+import { withOptional } from "./flags.ts";
 import type { QuoteFormProps } from "./form-types.ts";
 
 /**
@@ -27,11 +29,9 @@ export function PiecesPerPallet({ inputs, onChange, readOnly }: QuoteFormProps<B
             placeholder="Not set"
             value={inputs.piecesPerPallet ?? null}
             whole
-            onChange={(v) => {
-              const { piecesPerPallet: _, ...rest } = inputs;
-              const typed = Math.round(v ?? 0);
-              onChange(typed > 0 ? { ...rest, piecesPerPallet: typed } : rest);
-            }}
+            onChange={(v) =>
+              onChange(withOptional(inputs, "piecesPerPallet", positive(v) ?? undefined))
+            }
           />
         </FieldGrid>
       </QuoteSection>

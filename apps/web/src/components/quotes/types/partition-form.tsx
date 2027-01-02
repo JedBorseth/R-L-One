@@ -1,5 +1,4 @@
-import { type BoardSpec, LIMITS } from "@rl-one/domain";
-// The partition engine's own exports are not re-exported from "@rl-one/domain/quoting" yet.
+import { LIMITS } from "@rl-one/domain";
 import {
   benefitsTotal,
   DIE_CUTTER_LABELS,
@@ -12,11 +11,8 @@ import {
   PARTITION_DIE_CUTTERS,
   PARTITION_MACHINE_ORDER,
   PARTITION_SET_KEY,
-  type PartitionCell,
   type PartitionCutting,
-  type PartitionDieInput,
   type PartitionInputs,
-  type PartitionMachine,
   type PartitionMachineKey,
   type PartitionOrderLine,
   type PartitionRates as PartitionRateTable,
@@ -34,10 +30,9 @@ import {
   strippedByHand,
   unitPriceText,
 } from "@rl-one/domain/quoting";
-import { type ReactNode, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/format";
-import { BoardPicker } from "../board-picker.tsx";
 import {
   CheckChip,
   ChipRow,
@@ -55,57 +50,80 @@ import {
 } from "../fields.tsx";
 import { useOverLayout } from "../over-layout.tsx";
 import { RollPriceLinks } from "../price-book-link.tsx";
-import { StockSheetDialog, StockSheetsCard } from "../stock-sheets-card.tsx";
+import { StockSheetsCard } from "../stock-sheets-card.tsx";
 import { hasNoAmount, type ToolingState, ToolingStateFields } from "../to-confirm.tsx";
 import { BoardAndPrice } from "./board-and-price.tsx";
+import { useStockSheetDialog } from "./choose-stock.tsx";
 import { DieNumberInput } from "./die-number-input.tsx";
 import { DieProcessesFields } from "./die-processes-fields.tsx";
-import { withFlag, withOptional } from "./flags.ts";
+import { fieldsOf, ratesOf, rowsOf, within } from "./fields-of.ts";
+import { flagTick, withOptional } from "./flags.ts";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { JobPrintSection } from "./job-print-section.tsx";
-import { fedBy, fedHint, MachineCodeField, useMachineFedRates } from "./machine-code-field.tsx";
+import { MachineCodeField, useMachineFedRates } from "./machine-code-field.tsx";
+import { Fold, HintLink, LevelPicker, Live, Shape } from "./parts.tsx";
 import { GpField, PricingField } from "./pricing.tsx";
 import { startingHint } from "./starting-rate.tsx";
 
 /**
  * Partitions (rl-erp legacy/js/templates/partition.js): cells from the box size, 40pt
  * chipboard off the roll or corrugated stock / custom sheets, machines, sheets to order.
- * The editor host draws the quantities and prices (with `PartitionPricing` under them), near
- * breaks, the stock-vs-custom suggestion and the stock sheets (`PartitionStockSheets`).
  */
 
 /** Inches to four places: a size from millimetres or a cell falls between sixteenths. */
 const inText = (v: number) => String(r4(v));
 /** A price per MSF worked out from another one, as money is shown. */
 const toCents = (v: number) => Math.round(v * 100) / 100;
-/** A size field on the Partition line: room for about 7 characters, narrower when it must. */
-const SIZE_FIELD = "min-w-[5rem] max-w-32 flex-[1_1_5.5rem]";
-/**
- * Short labels on the Partition line (Trello card 58), with the full name for a screen reader:
- * "Box inside length", "Box inside width", "Partition height".
- */
-const SIZE_LABELS = {
-  L: (
-    <>
-      <span className="sr-only">Box inside </span>Length
-    </>
-  ),
-  W: (
-    <>
-      <span className="sr-only">Box inside </span>Width
-    </>
-  ),
-  H: (
-    <>
-      <span className="sr-only">Partition </span>Height
-    </>
-  ),
-};
-function Live({ children }: { readonly children: ReactNode }) {
+/** The sizes, with short labels (Trello card 58); a screen reader says `of` too. */
+const SIZES = [
+  { side: "L", of: "Box inside", name: "Length" },
+  { side: "W", of: "Box inside", name: "Width" },
+  { side: "H", of: "Partition", name: "Height" },
+] as const;
+/** What is said of a die's charge, kept under names that start with `die`. */
+const withDieState = <T extends object>(inputs: T, die: "die" | "die2", s: ToolingState): T =>
+  withOptional(
+    withOptional(inputs, `${die}ToConfirm`, isFreeTooling(s.status) ? undefined : s.toConfirm),
+    `${die}Status`,
+    s.status,
+  );
+
+/** A new die's one-time cost, and what is said of it. */
+function NewDie({
+  label,
+  what = label,
+  title,
+  state,
+  onState,
+  ...cost
+}: {
+  readonly label: string;
+  /** Names the state's controls. */
+  readonly what?: string;
+  readonly title: string;
+  readonly state: ToolingState;
+  readonly onState: (state: ToolingState) => void;
+  readonly value: number;
+  readonly onChange: (cost: number | null) => void;
+}) {
   return (
-    <div className="bg-muted/60 text-muted-foreground rounded-lg px-3 py-2 text-xs leading-relaxed [&_b]:text-foreground [&_b]:font-semibold [&_b]:tabular-nums">
-      {children}
-    </div>
+    <>
+      <span className="flex items-center gap-2" title={title}>
+        <span className="text-muted-foreground text-xs font-medium" aria-hidden>
+          {label}
+        </span>
+        <NumberInput
+          toCustomer
+          aria-label={label}
+          className="w-24"
+          prefix="$"
+          min={0}
+          disabled={hasNoAmount(state)}
+          {...cost}
+        />
+      </span>
+      <ToolingStateFields what={what} value={state} onChange={onState} />
+    </>
   );
 }
 
@@ -124,25 +142,19 @@ function SetSheetView({
   readonly L: number;
   readonly W: number;
 }) {
-  const rects: Array<{ x: number; y: number; w: number; l: number; long: boolean }> = [];
-  let strip = 0;
-  for (const p of layout.patterns) {
-    for (let n = 0; n < p.n; n++, strip++) {
-      let at = 0;
-      const pieces = [
-        ...Array.from({ length: p.long }, () => ({ len: L, long: true })),
-        ...Array.from({ length: p.short }, () => ({ len: W, long: false })),
-      ];
-      for (const piece of pieces) {
-        rects.push(
-          layout.run === "length"
-            ? { x: strip * h, y: at, w: h, l: piece.len, long: piece.long }
-            : { x: at, y: strip * h, w: piece.len, l: h, long: piece.long },
-        );
-        at += piece.len;
-      }
-    }
-  }
+  const strips = layout.patterns.flatMap((p) => Array.from({ length: p.n }, () => p));
+  const rects = strips.flatMap((p, strip) => {
+    let end = 0;
+    return Array.from({ length: p.long + p.short }, (_, i) => {
+      const long = i < p.long;
+      const len = long ? L : W;
+      const at = end;
+      end += len;
+      return layout.run === "length"
+        ? { x: strip * h, y: at, width: h, height: len, long }
+        : { x: at, y: strip * h, width: len, height: h, long };
+    });
+  });
   return (
     <svg
       role="img"
@@ -150,32 +162,17 @@ function SetSheetView({
       viewBox={`-1 -1 ${layout.sheetW + 2} ${layout.sheetL + 2}`}
       className="h-28 w-auto max-w-full shrink-0"
     >
-      <rect
+      <Shape
         x={0}
         y={0}
         width={layout.sheetW}
         height={layout.sheetL}
         className="text-muted-foreground"
-        fill="currentColor"
-        fillOpacity={0.12}
-        stroke="currentColor"
-        strokeWidth={1}
-        vectorEffect="non-scaling-stroke"
+        opacity={0.12}
       />
       <g className="text-foreground">
-        {rects.map((r) => (
-          <rect
-            key={`${r.x}:${r.y}`}
-            x={r.x}
-            y={r.y}
-            width={r.w}
-            height={r.l}
-            fill="currentColor"
-            fillOpacity={r.long ? 0.3 : 0.12}
-            stroke="currentColor"
-            strokeWidth={1}
-            vectorEffect="non-scaling-stroke"
-          />
+        {rects.map(({ long, ...r }) => (
+          <Shape key={`${r.x}:${r.y}`} {...r} opacity={long ? 0.3 : 0.12} />
         ))}
       </g>
     </svg>
@@ -189,50 +186,56 @@ export function PartitionForm({
   result,
   readOnly,
 }: QuoteFormProps<PartitionInputs>) {
-  const set = (patch: Partial<PartitionInputs>) => onChange({ ...I, ...patch });
+  const f = fieldsOf(I, (patch) => onChange({ ...I, ...patch }));
+  const { set } = f;
+  const sheet = within(f, "sheet");
+  const custom = within(f, "custom");
   const h = useMemo(() => partitionHints(I, ctx), [I, ctx]);
   const R = h.rates;
   const g = h.geometry;
   const on = h.machinesOn;
   const chip = I.material !== "board";
+  const pad = g.cell.pad;
   const firstCol = result.columns[0];
   const over = useOverLayout();
-  const [choosing, setChoosing] = useState(false);
+  const stock = useStockSheetDialog({
+    board: I.board,
+    pieces: chip ? [] : partitionStockPieces(I, R),
+    rotate: true,
+    readOnly,
+    what: "Piece",
+    onUse: (picked) => onChange(stockSheetOnPartition(I, picked)),
+  });
 
-  const setMaterial = (m: "chip" | "board") => {
-    // Round 18: chipboard comes off the roll (sheeter) and is die cut; corrugated is usually slotted.
-    // Chipboard's "stock" is the roll; corrugated starts on a custom sheet, not a stock one.
-    const toChip = m !== "board";
+  const setMaterial = (material: "chip" | "board") => {
+    // Chipboard comes off the roll (its "stock", through the sheeter) and is die cut; corrugated
+    // starts on a custom sheet and is usually slotted. Either can be changed afterwards.
+    const toChip = material !== "board";
     const mode = toChip
       ? I.sheet.mode === "custom"
         ? "stock"
         : I.sheet.mode
-      : I.material !== "board" && I.sheet.mode === "stock"
+      : chip && I.sheet.mode === "stock"
         ? "custom"
         : I.sheet.mode;
-    // Card 121: the cutting follows, as rl-erp's machines do: chipboard die cut, corrugated
-    // slotted. Either can be changed under Cutting afterwards.
-    const switched = toChip !== chip;
-    const method = toChip ? "diecut" : "slotted";
     set({
-      material: m,
+      material,
       sheet: { ...I.sheet, mode },
       sheeter: toChip,
-      ...(I.cutting && switched
+      ...(I.cutting && toChip !== chip
         ? {
-            cutting: { ...I.cutting, method },
-            slotter: method === "slotted",
-            diecut: method === "diecut",
+            cutting: { ...I.cutting, method: toChip ? "diecut" : "slotted" },
+            slotter: !toChip,
+            diecut: toChip,
           }
-        : { slotter: toChip ? false : I.diecut ? I.slotter : true }),
+        : { slotter: !toChip && (!I.diecut || I.slotter) }),
     });
   };
-  // Card 121: how it is cut. A quote saved before it has none and keeps its prices.
+  // How it is cut (card 121). A quote saved before it has none and keeps its prices.
   const cut = I.cutting;
   const setCut = (patch: Partial<PartitionCutting>) => {
     if (!cut) return;
     const next = { ...cut, ...patch };
-    // The sheet layout follows the pieces: together is whole partitions on one sheet.
     set({
       cutting: next,
       sheet: { ...I.sheet, layout: next.together ? "sets" : "pieces" },
@@ -240,135 +243,62 @@ export function PartitionForm({
       diecut: next.method === "diecut",
     });
   };
-  const setDie = (key: "long" | "short", patch: Partial<PartitionDieInput>) => {
-    if (!cut) return;
-    setCut({ dies: { ...cut.dies, [key]: { ...cut.dies[key], ...patch } } });
-  };
   const dieCut = cut?.method === "diecut";
-  const dieState: ToolingState = {
-    ...(I.dieToConfirm ? { toConfirm: true } : {}),
-    ...(I.dieStatus ? { status: I.dieStatus } : {}),
-  };
-  const die2State: ToolingState = {
-    ...(cut?.die2ToConfirm ? { toConfirm: true } : {}),
-    ...(cut?.die2Status ? { status: cut.die2Status } : {}),
-  };
   const air = I.airCells ?? { ends: false, sides: false, width: R.airCell };
-  const setAir = (patch: Partial<typeof air>) => {
+  const airCells = fieldsOf(air, (patch) => {
     const next = { ...air, ...patch };
     onChange(withOptional(I, "airCells", next.ends || next.sides ? next : undefined));
-  };
+  });
 
-  const editLine = (key: string, patch: Partial<PartitionOrderLine>) => {
-    const cur = h.orderLines.find((l) => l.key === key);
-    if (!cur) return;
-    const stored = I.orderSheets.find((o) => o.key === key);
-    const oversOnly = Object.keys(patch).every((k) => k === "oversPct");
-    const next: PartitionOrderLine = {
-      key,
-      auto: oversOnly ? (stored?.auto ?? true) : false,
-      sheetW: cur.sheetW,
-      sheetL: cur.sheetL,
-      up: cur.up,
-      oversPct: stored?.oversPct ?? null,
-      ...patch,
-    };
-    set({ orderSheets: [...I.orderSheets.filter((o) => o.key !== key), next] });
-  };
-  const resetLine = (key: string) => {
-    const stored = I.orderSheets.find((o) => o.key === key);
-    set({
-      orderSheets: [
-        ...I.orderSheets.filter((o) => o.key !== key),
-        { key, auto: true, sheetW: 0, sheetL: 0, up: 1, oversPct: stored?.oversPct ?? null },
-      ],
-    });
-  };
-
-  const cellOptions = [
-    ...R.cells.map((c) => ({ value: c.name, label: c.name })),
-    { value: "custom", label: "Custom…" },
-  ];
   const sheetMode = I.sheet.mode;
   const layoutMode = g.mode;
   // Whole partitions on one sheet (Trello card 54): one sheet line for the set.
-  const sets = I.sheet.layout === "sets" && !g.cell.pad;
-  const rollOptions = [
-    { value: "0", label: "Least trim" },
-    ...R.rollWidths.map((w) => ({ value: String(w), label: `${w}"` })),
-  ];
-
+  const sets = I.sheet.layout === "sets" && !pad;
+  const rollWidths = [0, ...R.rollWidths];
+  if (!rollWidths.includes(I.sheet.rollW)) rollWidths.push(I.sheet.rollW);
   return (
     <QuoteForm readOnly={readOnly}>
       <QuoteSection title="Partition" hint="box size and cell count">
-        {/* Trello card 58: cells, the three sizes and metric on one line; it wraps when narrow.
-            The sizes show short labels; their full names are what a screen reader says. */}
+        {/* One line (Trello card 58), which wraps when narrow. */}
         <div className="flex flex-wrap items-end gap-2">
           <SelectInput
             label="Cells"
-            value={I.cellType}
-            options={cellOptions}
-            onChange={(cellType) => set({ cellType })}
+            options={[
+              ...R.cells.map((c) => ({ value: c.name, label: c.name })),
+              { value: "custom", label: "Custom…" },
+            ]}
             className="min-w-[6.5rem] flex-[1.5_1_7rem]"
+            {...f.of("cellType")}
           />
-          {I.metric ? (
-            <>
+          {SIZES.map(({ side, of, name }) => {
+            const label = (
+              <>
+                <span className="sr-only">{of} </span>
+                {name}
+              </>
+            );
+            // Room for about 7 characters, narrower when it must.
+            const className = "min-w-[5rem] max-w-32 flex-[1_1_5.5rem]";
+            return I.metric ? (
               <NumberInput
-                label={SIZE_LABELS.L}
-                aria-label="Box inside length"
-                value={I.mmL}
+                key={side}
+                label={label}
+                aria-label={`${of} ${name.toLowerCase()}`}
                 suffix="mm"
-                min={0}
-                onChange={(v) => set({ mmL: v ?? 0 })}
-                className={SIZE_FIELD}
+                className={className}
                 inputClassName="pr-8 pl-2"
+                {...f.num(`mm${side}`)}
               />
-              <NumberInput
-                label={SIZE_LABELS.W}
-                aria-label="Box inside width"
-                value={I.mmW}
-                suffix="mm"
-                min={0}
-                onChange={(v) => set({ mmW: v ?? 0 })}
-                className={SIZE_FIELD}
-                inputClassName="pr-8 pl-2"
-              />
-              <NumberInput
-                label={SIZE_LABELS.H}
-                aria-label="Partition height"
-                value={I.mmH}
-                suffix="mm"
-                min={0}
-                onChange={(v) => set({ mmH: v ?? 0 })}
-                className={SIZE_FIELD}
-                inputClassName="pr-8 pl-2"
-              />
-            </>
-          ) : (
-            <>
+            ) : (
               <InchInput
-                label={SIZE_LABELS.L}
-                value={I.L}
-                onChange={(L) => set({ L })}
-                className={SIZE_FIELD}
+                key={side}
+                label={label}
+                className={className}
                 inputClassName="pr-5 pl-2"
+                {...f.of(side)}
               />
-              <InchInput
-                label={SIZE_LABELS.W}
-                value={I.W}
-                onChange={(W) => set({ W })}
-                className={SIZE_FIELD}
-                inputClassName="pr-5 pl-2"
-              />
-              <InchInput
-                label={SIZE_LABELS.H}
-                value={I.H}
-                onChange={(H) => set({ H })}
-                className={SIZE_FIELD}
-                inputClassName="pr-5 pl-2"
-              />
-            </>
-          )}
+            );
+          })}
           <label
             title={`mm × ${R.metricFactor} to inches`}
             className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 text-xs font-medium select-none"
@@ -384,57 +314,38 @@ export function PartitionForm({
         </div>
         {I.cellType === "custom" && (
           <FieldGrid cols={3}>
-            <NumberInput
-              label="Long pieces"
-              value={I.custom.long}
-              min={0}
-              onChange={(v) => set({ custom: { ...I.custom, long: v ?? 0 } })}
-            />
-            <NumberInput
-              label="Short pieces"
-              value={I.custom.short}
-              min={0}
-              onChange={(v) => set({ custom: { ...I.custom, short: v ?? 0 } })}
-            />
+            <NumberInput label="Long pieces" {...custom.num("long")} />
+            <NumberInput label="Short pieces" {...custom.num("short")} />
             <NumberInput
               label="Manual assembly"
-              value={I.custom.manual}
               prefix="$"
               suffix="/pc"
-              min={0}
-              onChange={(v) => set({ custom: { ...I.custom, manual: v ?? 0 } })}
+              {...custom.num("manual")}
             />
           </FieldGrid>
         )}
-        {!g.cell.pad && (
+        {!pad && (
           <ChipRow>
             <CheckChip
-              checked={air.ends}
               title="A narrow empty cell at each end, so the product does not touch the box: two more short pieces"
-              onChange={(ends) => setAir({ ends })}
+              {...airCells.tick("ends")}
             >
               Air cells at the ends
             </CheckChip>
             <CheckChip
-              checked={air.sides}
               title="A narrow empty cell along each side: two more long pieces"
-              onChange={(sides) => setAir({ sides })}
+              {...airCells.tick("sides")}
             >
               Air cells at the sides
             </CheckChip>
             {(air.ends || air.sides) && (
-              <InchInput
-                label="Air cell width"
-                className="w-28"
-                value={air.width}
-                onChange={(width) => setAir({ width })}
-              />
+              <InchInput label="Air cell width" className="w-28" {...airCells.of("width")} />
             )}
           </ChipRow>
         )}
         <Live>
           Sq ft per partition <b>{g.sqft.toFixed(4)}</b>
-          {!g.cell.pad && h.cellSize && (
+          {!pad && h.cellSize && (
             <>
               {" · "}
               <b>
@@ -481,19 +392,14 @@ export function PartitionForm({
           onChange={setMaterial}
         />
         <CheckChip
-          checked={I.boardSupplied === true}
           title="Labour only: the full price less the material"
-          onChange={(on) => onChange(withFlag(I, "boardSupplied", on))}
+          {...flagTick(I, onChange, "boardSupplied")}
         >
           Customer supplies the material
         </CheckChip>
         {chip ? (
           <>
-            <TextInput
-              label="Material name"
-              value={I.chipLabel}
-              onChange={(chipLabel) => set({ chipLabel })}
-            />
+            <TextInput label="Material name" {...f.of("chipLabel")} />
             <div className="grid grid-cols-2 gap-2.5 @xl/quote-form:grid-cols-5">
               {PARTITION_CHIP_BRACKETS.map((b, i) => (
                 <NumberInput
@@ -512,31 +418,14 @@ export function PartitionForm({
           </>
         ) : (
           <BoardAndPrice
-            price={
-              !I.board.custom && (
-                <NumberInput
-                  label="Your $/MSF"
-                  value={I.msfOverride}
-                  prefix="$"
-                  min={0}
-                  allowBlank
-                  placeholder="book"
-                  onChange={(msfOverride) => set({ msfOverride })}
-                />
-              )
-            }
-          >
-            <BoardPicker
-              value={I.board}
-              onChange={(board: BoardSpec) => set({ board })}
-              ctx={ctx}
-              msf={firstCol?.msf ?? undefined}
-              sheet={h.boardSheet}
-              supplied={I.boardSupplied === true}
-              compact
-              readOnly={readOnly}
-            />
-          </BoardAndPrice>
+            of={I}
+            onChange={set}
+            zeroIsPrice
+            ctx={ctx}
+            msf={firstCol?.msf ?? undefined}
+            sheet={h.boardSheet}
+            readOnly={readOnly}
+          />
         )}
       </QuoteSection>
 
@@ -569,7 +458,7 @@ export function PartitionForm({
                 ]}
                 onChange={(method) => setCut({ method })}
               />
-              {!g.cell.pad && (
+              {!pad && (
                 <Segmented
                   label="Pieces"
                   value={cut.together ? "together" : "separately"}
@@ -589,24 +478,27 @@ export function PartitionForm({
                   onChange={(trim) => setCut({ dieTrim: Math.max(0, trim) / 2 })}
                   hint="Sheet size = finished size + trim"
                 />
-                {(!cut.together || g.cell.pad) &&
+                {(!cut.together || pad) &&
                   g.parts
                     .filter((p) => p.ppu > 0)
                     .map((p) => {
                       const key = p.key === "short" ? "short" : "long";
-                      const die = cut.dies[key];
-                      const laid = p.lay && p.lay.up > 0 ? p.lay.up : null;
+                      const { out } = cut.dies[key];
                       return (
                         <NumberInput
                           key={p.key}
                           label={`${p.label}: number out on the die`}
-                          value={die.out > 0 ? die.out : null}
+                          value={out > 0 ? out : null}
                           allowBlank
                           min={0}
-                          placeholder={laid ? `auto ${laid}` : "auto"}
+                          placeholder={p.lay && p.lay.up > 0 ? `auto ${p.lay.up}` : "auto"}
                           whole
-                          onChange={(v) => setDie(key, { out: v && v > 0 ? Math.round(v) : 0 })}
-                          hint={over.at(p.key, die.out)}
+                          onChange={(v) =>
+                            setCut({
+                              dies: { ...cut.dies, [key]: { ...cut.dies[key], out: v ?? 0 } },
+                            })
+                          }
+                          hint={over.at(p.key, out)}
                         />
                       );
                     })}
@@ -642,73 +534,37 @@ export function PartitionForm({
           </p>
         }
       >
-        {chip ? (
-          <Segmented
-            label="Cut from"
-            value={sheetMode === "manual" ? "manual" : "stock"}
-            options={[
-              { value: "stock", label: "From the roll" },
-              { value: "manual", label: "Type in sheets to order" },
-            ]}
-            onChange={(mode) => set({ sheet: { ...I.sheet, mode } })}
-          />
-        ) : (
-          <Segmented
-            label="Cut from"
-            value={sheetMode}
-            options={[
-              { value: "custom", label: "Custom sheet" },
-              { value: "stock", label: "Stock sheet" },
-              { value: "manual", label: "Type in sheets to order" },
-            ]}
-            onChange={(mode) => {
-              set({ sheet: { ...I.sheet, mode } });
-              if (mode === "stock") setChoosing(true);
-            }}
-          />
-        )}
-        {!g.cell.pad && !cut && (
+        <Segmented
+          label="Cut from"
+          value={chip && sheetMode !== "manual" ? "stock" : sheetMode}
+          options={[
+            ...(chip ? [] : [{ value: "custom" as const, label: "Custom sheet" }]),
+            { value: "stock", label: chip ? "From the roll" : "Stock sheet" },
+            { value: "manual", label: "Type in sheets to order" },
+          ]}
+          onChange={(mode) => {
+            sheet.set({ mode });
+            if (!chip && mode === "stock") stock.choose();
+          }}
+        />
+        {!pad && !cut && (
           <Segmented
             label="Lay out"
-            value={I.sheet.layout}
             options={[
               { value: "sets", label: "Whole partitions on one sheet" },
               { value: "pieces", label: "Each piece on its own sheet" },
             ]}
-            onChange={(layout) => set({ sheet: { ...I.sheet, layout } })}
+            {...sheet.of("layout")}
           />
         )}
-        {!chip && (
-          <StockSheetDialog
-            open={choosing}
-            onOpenChange={setChoosing}
-            board={I.board}
-            pieces={partitionStockPieces(I, R)}
-            rotate
-            readOnly={readOnly}
-            what="Piece"
-            onUse={(sheet) => onChange(stockSheetOnPartition(I, sheet))}
-          />
-        )}
+        {!chip && stock.dialog}
         <FieldGrid cols={3}>
           {(layoutMode === "stock" || layoutMode === "custom") && (
             <>
-              <InchInput
-                label="Stock sheet width"
-                value={I.sheet.stockW}
-                onChange={(stockW) => set({ sheet: { ...I.sheet, stockW } })}
-              />
-              <InchInput
-                label="Stock sheet length"
-                value={I.sheet.stockL}
-                onChange={(stockL) => set({ sheet: { ...I.sheet, stockL } })}
-              />
+              <InchInput label="Stock sheet width" {...sheet.of("stockW")} />
+              <InchInput label="Stock sheet length" {...sheet.of("stockL")} />
               {!chip && sheetMode === "stock" && !readOnly && (
-                <div className="flex items-end">
-                  <Button variant="outline" size="sm" onClick={() => setChoosing(true)}>
-                    Choose from stock…
-                  </Button>
-                </div>
+                <div className="flex items-end">{stock.button}</div>
               )}
             </>
           )}
@@ -717,18 +573,13 @@ export function PartitionForm({
               <SelectInput
                 label="Roll width"
                 value={String(I.sheet.rollW)}
-                options={
-                  rollOptions.some((o) => o.value === String(I.sheet.rollW))
-                    ? rollOptions
-                    : [...rollOptions, { value: String(I.sheet.rollW), label: `${I.sheet.rollW}"` }]
-                }
-                onChange={(v) => set({ sheet: { ...I.sheet, rollW: Number(v) } })}
+                options={rollWidths.map((w) => ({
+                  value: String(w),
+                  label: w === 0 ? "Least trim" : `${w}"`,
+                }))}
+                onChange={(v) => sheet.set({ rollW: Number(v) })}
               />
-              <InchInput
-                label="Longest sheet"
-                value={I.sheet.maxL}
-                onChange={(maxL) => set({ sheet: { ...I.sheet, maxL } })}
-              />
+              <InchInput label="Longest sheet" {...sheet.of("maxL")} />
             </>
           )}
           {sets && layoutMode !== "manual" && (
@@ -739,31 +590,20 @@ export function PartitionForm({
               min={0}
               placeholder={g.set && g.set.sets > 0 ? `auto ${g.set.sets}` : "auto"}
               whole
-              onChange={(v) => set({ sheet: { ...I.sheet, sets: v && v > 0 ? Math.round(v) : 0 } })}
+              onChange={(v) => sheet.set({ sets: v ?? 0 })}
               hint={
                 I.sheet.sets > 0 ? (
                   <>
                     {over.at(PARTITION_SET_KEY, I.sheet.sets)}{" "}
-                    <Button
-                      variant="link"
-                      size="xs"
-                      className="h-auto p-0 text-[11px]"
-                      onClick={() => set({ sheet: { ...I.sheet, sets: 0 } })}
-                    >
+                    <HintLink onClick={() => sheet.set({ sets: 0 })}>
                       Use the worked-out number
-                    </Button>
+                    </HintLink>
                   </>
                 ) : undefined
               }
             />
           )}
-          <NumberInput
-            label="Waste"
-            value={I.wastePct}
-            suffix="%"
-            min={0}
-            onChange={(v) => set({ wastePct: v ?? 0 })}
-          />
+          <NumberInput label="Waste" suffix="%" {...f.num("wastePct")} />
         </FieldGrid>
         <Live>
           {layoutMode === "manual" ? (
@@ -772,7 +612,7 @@ export function PartitionForm({
             <div className="flex flex-wrap items-center gap-3">
               {g.set.sets > 0 && <SetSheetView layout={g.set} h={g.H} L={g.L} W={g.W} />}
               <div className="min-w-0">
-                Whole partitions: {h.setText ? <b>{h.setText}</b> : <b>don’t fit</b>}
+                Whole partitions: <b>{h.setText || "don’t fit"}</b>
                 {g.set.sets > 0 && firstCol && (
                   <div>
                     {intText(firstCol.qty)} partitions ÷ {g.set.sets} a sheet ={" "}
@@ -783,11 +623,11 @@ export function PartitionForm({
             </div>
           ) : (
             g.parts.map((p) => {
-              const t = h.layoutText(p);
+              const fits = h.layoutText(p);
               return (
                 <div key={p.key}>
-                  {p.label} {inText(p.w)} × {inText(p.l)}: {t ? <b>{t}</b> : <b>doesn’t fit</b>}
-                  {t && layoutMode === "stock" && p.lay && p.lay.trimPct > 0.05 && p.lay.custom && (
+                  {p.label} {inText(p.w)} × {inText(p.l)}: <b>{fits || "doesn’t fit"}</b>
+                  {fits && layoutMode === "stock" && p.lay?.custom && p.lay.trimPct > 0.05 && (
                     <span>
                       {" "}
                       · custom sheet {inText(p.lay.custom.sheetW)} × {inText(p.lay.custom.sheetL)}
@@ -809,13 +649,12 @@ export function PartitionForm({
           <div className="space-y-0.5 tabular-nums [&_b]:text-foreground">
             {PARTITION_MACHINE_ORDER.filter((k) => on[k]).map((k) => {
               const mc = R.machines[k];
-              const per =
-                mc.basis === "partition" ? "partition" : mc.basis === "sheet" ? "sheet" : "piece";
               return (
                 <div key={k}>
                   {mc.label}{" "}
-                  <b>{unitPriceText(partitionMachPerPc(mc, h.benefits, h.doubleWall))}</b>/{per} ·
-                  set-up <b>{formatMoney(partitionMachSetup(mc, h.benefits))}</b>
+                  <b>{unitPriceText(partitionMachPerPc(mc, h.benefits, h.doubleWall))}</b>/
+                  {mc.basis === "partition" || mc.basis === "sheet" ? mc.basis : "piece"} · set-up{" "}
+                  <b>{formatMoney(partitionMachSetup(mc, h.benefits))}</b>
                   {k === "slotter" && h.slotterSetups === 2 ? " × 2 (long and short pieces)" : ""}
                   {(PARTITION_DIE_CUTTERS as ReadonlyArray<string>).includes(k) && h.dies === 2
                     ? " × 2 (a die for each piece)"
@@ -844,18 +683,12 @@ export function PartitionForm({
         }
       >
         <ChipRow>
-          <CheckChip checked={I.sheeter} onChange={(sheeter) => set({ sheeter })}>
-            Sheeter
-          </CheckChip>
-          <CheckChip checked={I.guillotine} onChange={(guillotine) => set({ guillotine })}>
-            Guillotine
-          </CheckChip>
-          {/* Card 121: Cutting decides the slotter or the die cutter. */}
+          <CheckChip {...f.tick("sheeter")}>Sheeter</CheckChip>
+          <CheckChip {...f.tick("guillotine")}>Guillotine</CheckChip>
+          {/* Otherwise Cutting decides the slotter or the die cutter (card 121). */}
           {!cut && (
             <>
-              <CheckChip checked={I.slotter} onChange={(slotter) => set({ slotter })}>
-                Slotter
-              </CheckChip>
+              <CheckChip {...f.tick("slotter")}>Slotter</CheckChip>
               <CheckChip
                 checked={chip || I.diecut}
                 disabled={chip}
@@ -867,144 +700,79 @@ export function PartitionForm({
             </>
           )}
           <CheckChip
-            checked={I.assembly}
-            onChange={(assembly) => set({ assembly })}
             title="Flat $ by cell count. Untick to ship knocked down."
+            {...f.tick("assembly")}
           >
             Assembly
           </CheckChip>
-          {!g.cell.pad && (
+          {!pad && (
             <CheckChip
-              checked={I.bothWays === true}
               title="The customer's copy gives both prices for each quantity"
-              onChange={(on) => onChange(withFlag(I, "bothWays", on))}
+              {...flagTick(I, onChange, "bothWays")}
             >
               Also price it {otherAssemblyLabel(I).toLowerCase()}
             </CheckChip>
           )}
         </ChipRow>
         {PARTITION_DIE_CUTTERS.some((k) => on[k]) && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Segmented
-              label="Die cutter"
-              value={I.dcMachine}
-              options={PARTITION_DIE_CUTTERS.map((value) => ({
-                value,
-                label: DIE_CUTTER_LABELS[value],
-              }))}
-              // Flatbed and handfed sheets are stripped by hand.
-              onChange={(dcMachine) => set({ dcMachine, strip: strippedByHand(dcMachine) })}
-            />
-            <span
-              className="flex items-center gap-2"
-              title="0 = no charge: an existing die. A new one is billed separately."
-            >
-              <span className="text-muted-foreground text-xs font-medium" aria-hidden>
-                {h.dies === 2 ? "New die, long pieces" : "New die (one-time)"}
-              </span>
-              <NumberInput
-                toCustomer
-                aria-label={h.dies === 2 ? "New die, long pieces" : "New die (one-time)"}
-                className="w-24"
-                value={I.dieCost}
-                prefix="$"
-                min={0}
-                disabled={hasNoAmount(dieState)}
-                onChange={(v) => set({ dieCost: v ?? 0 })}
-              />
-            </span>
-            <ToolingStateFields
-              what="New die"
-              value={dieState}
-              onChange={(s) =>
-                onChange(
-                  withOptional(
-                    withOptional(
-                      I,
-                      "dieToConfirm",
-                      isFreeTooling(s.status) ? undefined : s.toConfirm,
-                    ),
-                    "dieStatus",
-                    s.status,
-                  ),
-                )
-              }
-            />
-            <DieNumberInput
-              aria-label="Die number"
-              className="w-40"
-              value={I.dieRef ?? ""}
-              onChange={(typed) => {
-                const { dieRef: _, ...rest } = I;
-                onChange(typed === "" ? rest : { ...rest, dieRef: typed });
-              }}
-            />
-            {cut && h.dies === 2 && (
-              <>
-                <span
-                  className="flex items-center gap-2"
-                  title="Pieces cut separately can be charged a die each. 0 = an existing die."
-                >
-                  <span className="text-muted-foreground text-xs font-medium" aria-hidden>
-                    New die, short pieces
-                  </span>
-                  <NumberInput
-                    toCustomer
-                    aria-label="New die, short pieces"
-                    className="w-24"
-                    value={cut.die2Cost}
-                    prefix="$"
-                    min={0}
-                    disabled={hasNoAmount(die2State)}
-                    onChange={(v) => setCut({ die2Cost: v ?? 0 })}
-                  />
-                </span>
-                <ToolingStateFields
-                  what="New die, short pieces"
-                  value={die2State}
-                  onChange={(s) =>
-                    set({
-                      cutting: withOptional(
-                        withOptional(
-                          cut,
-                          "die2ToConfirm",
-                          isFreeTooling(s.status) ? undefined : s.toConfirm,
-                        ),
-                        "die2Status",
-                        s.status,
-                      ),
-                    })
-                  }
-                />
-              </>
-            )}
-            <CheckChip
-              checked={I.strip}
-              onChange={(strip) => set({ strip })}
-              title={`${unitPriceText(R.stripPerPc)}/piece per level`}
-            >
-              Stripping
-            </CheckChip>
-            {I.strip && (
+          <>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <Segmented
-                label="Stripping difficulty"
-                value={String(I.stripDiff) as "1" | "2" | "3"}
-                options={[
-                  { value: "1", label: "Easy" },
-                  { value: "2", label: "Medium" },
-                  { value: "3", label: "Hard" },
-                ]}
-                onChange={(v) => set({ stripDiff: Number(v) })}
+                label="Die cutter"
+                value={I.dcMachine}
+                options={PARTITION_DIE_CUTTERS.map((value) => ({
+                  value,
+                  label: DIE_CUTTER_LABELS[value],
+                }))}
+                // Flatbed and handfed sheets are stripped by hand.
+                onChange={(dcMachine) => set({ dcMachine, strip: strippedByHand(dcMachine) })}
               />
-            )}
-          </div>
-        )}
-        {PARTITION_DIE_CUTTERS.some((k) => on[k]) && (
-          <DieProcessesFields
-            value={I.dieProcesses}
-            cutters={PARTITION_DIE_CUTTERS}
-            onChange={(next) => onChange(withOptional(I, "dieProcesses", next))}
-          />
+              <NewDie
+                label={h.dies === 2 ? "New die, long pieces" : "New die (one-time)"}
+                what="New die"
+                title="0 = no charge: an existing die. A new one is billed separately."
+                value={I.dieCost}
+                onChange={(v) => set({ dieCost: v ?? 0 })}
+                state={{ toConfirm: I.dieToConfirm, status: I.dieStatus } as ToolingState}
+                onState={(s) => onChange(withDieState(I, "die", s))}
+              />
+              <DieNumberInput
+                aria-label="Die number"
+                className="w-40"
+                value={I.dieRef ?? ""}
+                onChange={(typed) => onChange(withOptional(I, "dieRef", typed || undefined))}
+              />
+              {cut && h.dies === 2 && (
+                <NewDie
+                  label="New die, short pieces"
+                  title="Pieces cut separately can be charged a die each. 0 = an existing die."
+                  value={cut.die2Cost}
+                  onChange={(v) => setCut({ die2Cost: v ?? 0 })}
+                  state={{ toConfirm: cut.die2ToConfirm, status: cut.die2Status } as ToolingState}
+                  onState={(s) => set({ cutting: withDieState(cut, "die2", s) })}
+                />
+              )}
+              <CheckChip
+                title={`${unitPriceText(R.stripPerPc)}/piece per level`}
+                {...f.tick("strip")}
+              >
+                Stripping
+              </CheckChip>
+              {I.strip && (
+                <LevelPicker
+                  label="Stripping difficulty"
+                  levels={["Easy", "Medium", "Hard"]}
+                  from={1}
+                  {...f.of("stripDiff")}
+                />
+              )}
+            </div>
+            <DieProcessesFields
+              value={I.dieProcesses}
+              cutters={PARTITION_DIE_CUTTERS}
+              onChange={(next) => onChange(withOptional(I, "dieProcesses", next))}
+            />
+          </>
         )}
       </QuoteSection>
 
@@ -1030,6 +798,23 @@ export function PartitionForm({
             const stored = I.orderSheets.find((o) => o.key === l.key);
             const auto = stored === undefined || stored.auto;
             const os = firstCol?.orderSheets.find((o) => o.key === l.key);
+            const follows = layoutMode === "manual" ? "piece" : "layout";
+            const typed: PartitionOrderLine = {
+              key: l.key,
+              auto: false,
+              sheetW: l.sheetW,
+              sheetL: l.sheetL,
+              up: l.up,
+              oversPct: stored?.oversPct ?? null,
+            };
+            const line = fieldsOf(typed, (patch) =>
+              set({
+                orderSheets: [
+                  ...I.orderSheets.filter((o) => o.key !== l.key),
+                  { ...typed, ...patch },
+                ],
+              }),
+            );
             return (
               <fieldset
                 key={l.key}
@@ -1040,38 +825,28 @@ export function PartitionForm({
                   <span className="font-medium">{l.label}</span>
                   <span className="text-muted-foreground text-xs">
                     {l.boardLabel}
-                    {auto
-                      ? ` · size follows the ${layoutMode === "manual" ? "piece" : "layout"}`
-                      : ""}
+                    {auto ? ` · size follows the ${follows}` : ""}
                   </span>
                   {!auto && (
                     <Button
                       size="sm"
                       variant="ghost"
                       className="ml-auto"
-                      onClick={() => resetLine(l.key)}
+                      onClick={() => line.set({ auto: true, sheetW: 0, sheetL: 0, up: 1 })}
                     >
-                      Use {layoutMode === "manual" ? "piece" : "layout"} size
+                      Use {follows} size
                     </Button>
                   )}
                 </div>
                 <FieldGrid cols={4}>
-                  <InchInput
-                    label="Sheet W"
-                    value={l.sheetW}
-                    onChange={(sheetW) => editLine(l.key, { sheetW })}
-                  />
-                  <InchInput
-                    label="Sheet L"
-                    value={l.sheetL}
-                    onChange={(sheetL) => editLine(l.key, { sheetL })}
-                  />
+                  <InchInput label="Sheet W" {...line.of("sheetW")} />
+                  <InchInput label="Sheet L" {...line.of("sheetL")} />
                   <NumberInput
                     label={l.key === PARTITION_SET_KEY ? "Partitions a sheet" : "Number up"}
                     value={l.up}
                     min={1}
                     whole
-                    onChange={(v) => v !== null && v >= 1 && editLine(l.key, { up: Math.round(v) })}
+                    onChange={(v) => v !== null && v >= 1 && line.set({ up: Math.round(v) })}
                     hint={auto ? undefined : over.at(l.key, l.up)}
                   />
                   <NumberInput
@@ -1081,7 +856,8 @@ export function PartitionForm({
                     min={0}
                     max={LIMITS.overs}
                     allowBlank
-                    onChange={(oversPct) => editLine(l.key, { oversPct })}
+                    // The size goes on following the layout.
+                    onChange={(oversPct) => line.set({ auto, oversPct })}
                   />
                 </FieldGrid>
                 <p className="text-muted-foreground text-xs tabular-nums">
@@ -1097,9 +873,8 @@ export function PartitionForm({
         {!cut && (
           <ChipRow>
             <CheckChip
-              checked={I.costFromSheets}
-              onChange={(costFromSheets) => set({ costFromSheets })}
               title="Material = sheets to order (incl. overs) × $/sheet ÷ partitions"
+              {...f.tick("costFromSheets")}
             >
               Cost from ordered sheets
             </CheckChip>
@@ -1141,7 +916,7 @@ export function PartitionPricing({ inputs, onChange }: QuoteFormProps<PartitionI
   );
 }
 
-/** Round 21: stock sheets on hand, corrugated only; chipboard comes off the roll. */
+/** Corrugated only: chipboard comes off the roll. */
 export function PartitionStockSheets({
   inputs,
   onChange,
@@ -1180,109 +955,123 @@ function Helpers({
     sheetW: 42,
     sheetL: 33,
   });
+  const f = fieldsOf(s, (patch) => setS({ ...s, ...patch }));
   const c = Number(s.caliper);
   const L = s.cellsL * s.cellL + Math.max(0, s.cellsL - 1) * c;
   const W = s.cellsW * s.cellW + Math.max(0, s.cellsW - 1) * c;
   const sq = (s.sheetW * s.sheetL) / 144;
   return (
     <QuoteSection title="Helpers">
-      <details className="space-y-3">
-        <summary className="cursor-pointer text-sm font-medium">Cell size → partition size</summary>
-        <div className="mt-3 space-y-3">
-          <FieldGrid cols={4}>
-            <NumberInput
-              label="Cells along length"
-              value={s.cellsL}
-              min={0}
-              onChange={(v) => setS({ ...s, cellsL: v ?? 0 })}
-            />
-            <NumberInput
-              label="Cells along width"
-              value={s.cellsW}
-              min={0}
-              onChange={(v) => setS({ ...s, cellsW: v ?? 0 })}
-            />
-            <InchInput
-              label="Cell length"
-              value={s.cellL}
-              onChange={(cellL) => setS({ ...s, cellL })}
-            />
-            <InchInput
-              label="Cell width"
-              value={s.cellW}
-              onChange={(cellW) => setS({ ...s, cellW })}
-            />
-            <SelectInput
-              label="Board caliper"
-              value={s.caliper}
-              options={[
-                { value: "0.0625", label: '40pt / 0.0625"' },
-                { value: "0.125", label: 'B / E 0.125"' },
-                { value: "0.1875", label: 'C 0.1875"' },
-                { value: "0.25", label: 'BC / DW 0.25"' },
-              ]}
-              onChange={(caliper) => setS({ ...s, caliper })}
-              className="col-span-2"
-            />
-          </FieldGrid>
-          <Live>
-            Partition{" "}
-            <b>
-              {inText(L)}" × {inText(W)}"
-            </b>{" "}
-            ({s.cellsL * s.cellsW} cells)
-          </Live>
-          <Button size="sm" variant="outline" onClick={() => onUse(L, W)}>
-            Use as length × width{metric ? " (mm)" : ""}
-          </Button>
-        </div>
-      </details>
-      <details>
-        <summary className="cursor-pointer text-sm font-medium">Price per M sheets → $/MSF</summary>
-        <div className="mt-3 space-y-3">
-          <FieldGrid cols={3}>
-            <NumberInput
-              label="$ per 1,000 sheets"
-              value={s.priceM}
-              prefix="$"
-              min={0}
-              onChange={(v) => setS({ ...s, priceM: v ?? 0 })}
-            />
-            <InchInput
-              label="Sheet width"
-              value={s.sheetW}
-              onChange={(sheetW) => setS({ ...s, sheetW })}
-            />
-            <InchInput
-              label="Sheet length"
-              value={s.sheetL}
-              onChange={(sheetL) => setS({ ...s, sheetL })}
-            />
-          </FieldGrid>
-          <Live>
-            Price per MSF <b>{formatMoney(sq > 0 ? s.priceM / sq : 0)}</b> ({sq.toFixed(3)} sq
-            ft/sheet)
-          </Live>
-        </div>
-      </details>
+      <Fold title="Cell size → partition size" className="space-y-3">
+        <FieldGrid cols={4}>
+          <NumberInput label="Cells along length" {...f.num("cellsL")} />
+          <NumberInput label="Cells along width" {...f.num("cellsW")} />
+          <InchInput label="Cell length" {...f.of("cellL")} />
+          <InchInput label="Cell width" {...f.of("cellW")} />
+          <SelectInput
+            label="Board caliper"
+            options={[
+              { value: "0.0625", label: '40pt / 0.0625"' },
+              { value: "0.125", label: 'B / E 0.125"' },
+              { value: "0.1875", label: 'C 0.1875"' },
+              { value: "0.25", label: 'BC / DW 0.25"' },
+            ]}
+            className="col-span-2"
+            {...f.of("caliper")}
+          />
+        </FieldGrid>
+        <Live>
+          Partition{" "}
+          <b>
+            {inText(L)}" × {inText(W)}"
+          </b>{" "}
+          ({s.cellsL * s.cellsW} cells)
+        </Live>
+        <Button size="sm" variant="outline" onClick={() => onUse(L, W)}>
+          Use as length × width{metric ? " (mm)" : ""}
+        </Button>
+      </Fold>
+      <Fold title="Price per M sheets → $/MSF">
+        <FieldGrid cols={3}>
+          <NumberInput label="$ per 1,000 sheets" prefix="$" {...f.num("priceM")} />
+          <InchInput label="Sheet width" {...f.of("sheetW")} />
+          <InchInput label="Sheet length" {...f.of("sheetL")} />
+        </FieldGrid>
+        <Live>
+          Price per MSF <b>{formatMoney(sq > 0 ? s.priceM / sq : 0)}</b> ({sq.toFixed(3)} sq
+          ft/sheet)
+        </Live>
+      </Fold>
     </QuoteSection>
   );
 }
 
-// ---------------------------------------------------------------------------------------
-// Rates
+const SPEED_LABELS = { sheet: "Sheets/hr", partition: "Partitions/hr", piece: "Pieces/hr" };
 
 export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
   const D = useMemo(() => defaultPartitionRates(), []);
   const R = useMemo(() => mergeRates(D, value) as PartitionRateTable, [D, value]);
   const { shown, machineOf } = useMachineFedRates("partition", R);
-  const assembler = machineOf(R.manualMachineCode);
   const ben = benefitsTotal(ctx.settings);
-  const set = (patch: Partial<PartitionRateTable>) => onChange({ ...R, ...patch });
-  const setMachine = (k: PartitionMachineKey, patch: Partial<PartitionMachine>) =>
-    set({ machines: { ...R.machines, [k]: { ...R.machines[k], ...patch } } });
-  const setCell = (i: number, patch: Partial<PartitionCell>) =>
-    set({ cells: R.cells.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
+  const r = ratesOf(shown, D, (patch) => onChange({ ...R, ...patch }));
+  const { set } = r;
+  const stock = within(r, "stock");
+  const chipRoll = ratesOf(R.chipRoll, D.chipRoll, (patch) =>
+    set({ chipRoll: { ...R.chipRoll, ...patch } }),
+  );
+  const cells = rowsOf(R.cells, (next) => set({ cells: next }));
+
+  const machineCard = (k: PartitionMachineKey) => {
+    const mc = shown.machines[k];
+    const from = machineOf(mc.machineCode);
+    const start = D.machines[k];
+    const m = ratesOf(mc, start, (patch) =>
+      set({ machines: { ...R.machines, [k]: { ...R.machines[k], ...patch } } }),
+    );
+    return (
+      <div key={k} className="space-y-3 rounded-lg border p-3">
+        <div className="flex flex-wrap items-baseline gap-2 text-sm">
+          <span className="font-medium">{mc.label}</span>
+          <span className="text-muted-foreground text-xs tabular-nums">
+            {unitPriceText(partitionMachPerPc(mc, ben, false))}/{mc.basis} · set-up{" "}
+            {formatMoney(partitionMachSetup(mc, ben))}
+          </span>
+        </div>
+        <FieldGrid cols={2}>
+          <NumberInput
+            label={mc.noBen ? "Total $/hr" : "Wages $/hr"}
+            prefix="$"
+            {...m.rate("wages", { from })}
+          />
+          <NumberInput label="Machine $/hr" prefix="$" {...m.rate("machine", { from })} />
+          <NumberInput label="Set-up hours" {...m.rate("setupHrs", { from, gives: "setup" })} />
+          <NumberInput
+            label="Set-up $/hr"
+            hint={from ? "the wages" : startingHint(mc.setupRate, start.setupRate, "blank = wages")}
+            disabled={from !== null}
+            prefix="$"
+            {...m.orBlank("setupRate")}
+          />
+          <NumberInput
+            label={SPEED_LABELS[mc.basis]}
+            {...m.rate("pcsHr", { from, gives: "speed" })}
+          />
+          <NumberInput
+            label="Double wall /hr"
+            hint={startingHint(mc.pcsHrDW ?? null, start.pcsHrDW ?? null, "blank = same")}
+            {...m.orBlank("pcsHrDW")}
+          />
+          <NumberInput
+            label="Fixed $/pc"
+            hint="blank = from the rates"
+            prefix="$"
+            {...m.orBlank("perPc")}
+          />
+          <MachineCodeField hint="for the job route" {...m.of("machineCode")} />
+        </FieldGrid>
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-4">
@@ -1290,211 +1079,48 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
         Benefits from the shared settings: {(ben * 100).toFixed(2)}%. $/pc = (wages × (1 + benefits)
         + machine) ÷ speed; die cutters use their total $/hr with no benefits.
       </QuoteHint>
-      <div className="grid gap-3 md:grid-cols-2">
-        {PARTITION_MACHINE_ORDER.map((k) => {
-          const mc = shown.machines[k];
-          const from = machineOf(mc.machineCode);
-          const dm = D.machines[k];
-          const unit =
-            mc.basis === "sheet"
-              ? "Sheets/hr"
-              : mc.basis === "partition"
-                ? "Partitions/hr"
-                : "Pieces/hr";
-          return (
-            <div key={k} className="space-y-3 rounded-lg border p-3">
-              <div className="flex flex-wrap items-baseline gap-2 text-sm">
-                <span className="font-medium">{mc.label}</span>
-                <span className="text-muted-foreground text-xs tabular-nums">
-                  {unitPriceText(partitionMachPerPc(mc, ben, false))}/{mc.basis} · set-up{" "}
-                  {formatMoney(partitionMachSetup(mc, ben))}
-                </span>
-              </div>
-              <FieldGrid cols={2}>
-                <NumberInput
-                  label={mc.noBen ? "Total $/hr" : "Wages $/hr"}
-                  hint={fedHint(from) ?? startingHint(mc.wages, dm.wages)}
-                  disabled={from !== null}
-                  value={mc.wages}
-                  prefix="$"
-                  min={0}
-                  onChange={(v) => setMachine(k, { wages: v ?? 0 })}
-                />
-                <NumberInput
-                  label="Machine $/hr"
-                  hint={fedHint(from) ?? startingHint(mc.machine, dm.machine)}
-                  disabled={from !== null}
-                  value={mc.machine}
-                  prefix="$"
-                  min={0}
-                  onChange={(v) => setMachine(k, { machine: v ?? 0 })}
-                />
-                <NumberInput
-                  label="Set-up hours"
-                  hint={
-                    fedBy(from, "setup") ? fedHint(from) : startingHint(mc.setupHrs, dm.setupHrs)
-                  }
-                  disabled={fedBy(from, "setup")}
-                  value={mc.setupHrs}
-                  min={0}
-                  onChange={(v) => setMachine(k, { setupHrs: v ?? 0 })}
-                />
-                <NumberInput
-                  label="Set-up $/hr"
-                  hint={
-                    from ? "the wages" : startingHint(mc.setupRate, dm.setupRate, "blank = wages")
-                  }
-                  disabled={from !== null}
-                  value={mc.setupRate}
-                  prefix="$"
-                  min={0}
-                  allowBlank
-                  onChange={(setupRate) => setMachine(k, { setupRate })}
-                />
-                <NumberInput
-                  label={unit}
-                  hint={fedBy(from, "speed") ? fedHint(from) : startingHint(mc.pcsHr, dm.pcsHr)}
-                  disabled={fedBy(from, "speed")}
-                  value={mc.pcsHr}
-                  min={0}
-                  onChange={(v) => setMachine(k, { pcsHr: v ?? 0 })}
-                />
-                <NumberInput
-                  label="Double wall /hr"
-                  hint={startingHint(mc.pcsHrDW ?? null, dm.pcsHrDW ?? null, "blank = same")}
-                  value={mc.pcsHrDW ?? null}
-                  min={0}
-                  allowBlank
-                  onChange={(pcsHrDW) => setMachine(k, { pcsHrDW })}
-                />
-                <NumberInput
-                  label="Fixed $/pc"
-                  hint="blank = from the rates"
-                  value={mc.perPc}
-                  prefix="$"
-                  min={0}
-                  allowBlank
-                  onChange={(perPc) => setMachine(k, { perPc })}
-                />
-                <MachineCodeField
-                  hint="for the job route"
-                  value={mc.machineCode}
-                  onChange={(machineCode) => setMachine(k, { machineCode })}
-                />
-              </FieldGrid>
-            </div>
-          );
-        })}
-      </div>
+      <div className="grid gap-3 md:grid-cols-2">{PARTITION_MACHINE_ORDER.map(machineCard)}</div>
 
       <QuoteSection title="Partition rates">
         <FieldGrid cols={4}>
-          <NumberInput
-            label="Production charge / run"
-            hint={startingHint(R.productionCharge, D.productionCharge)}
-            value={R.productionCharge}
-            prefix="$"
-            min={0}
-            onChange={(v) => set({ productionCharge: v ?? 0 })}
-          />
+          <NumberInput label="Production charge / run" prefix="$" {...r.rate("productionCharge")} />
           <NumberInput
             label="Manual assembly $/hr"
-            hint={fedHint(assembler) ?? startingHint(R.manualHourly, D.manualHourly)}
-            disabled={assembler !== null}
-            value={shown.manualHourly}
             prefix="$"
-            min={0}
-            onChange={(v) => set({ manualHourly: v ?? 0 })}
+            {...r.rate("manualHourly", { from: machineOf(R.manualMachineCode) })}
           />
-          <NumberInput
-            label="Stripping $/piece/level"
-            hint={startingHint(R.stripPerPc, D.stripPerPc)}
-            value={R.stripPerPc}
-            prefix="$"
-            min={0}
-            onChange={(v) => set({ stripPerPc: v ?? 0 })}
-          />
-          <NumberInput
-            label="Default gross profit"
-            hint={startingHint(R.gpPct, D.gpPct)}
-            value={R.gpPct}
-            suffix="%"
-            min={0}
-            onChange={(v) => set({ gpPct: v ?? 0 })}
-          />
-          <NumberInput
-            label="<5,000 column partitions"
-            value={R.smallQty}
-            min={0}
-            onChange={(v) => set({ smallQty: v ?? 0 })}
-          />
-          <NumberInput
-            label="Waste on the layout"
-            value={R.wastePct}
-            suffix="%"
-            min={0}
-            onChange={(v) => set({ wastePct: v ?? 0 })}
-          />
+          <NumberInput label="Stripping $/piece/level" prefix="$" {...r.rate("stripPerPc")} />
+          <NumberInput label="Default gross profit" suffix="%" {...r.rate("gpPct")} />
+          <NumberInput label="<5,000 column partitions" {...r.num("smallQty")} />
+          <NumberInput label="Waste on the layout" suffix="%" {...r.num("wastePct")} />
           <NumberInput
             label="Stock sheet spoilage"
             hint="extra stock sheets taken; custom sheets take none"
-            value={R.stockSpoilagePct}
             suffix="%"
-            min={0}
-            onChange={(v) => set({ stockSpoilagePct: v ?? 0 })}
+            {...r.num("stockSpoilagePct")}
           />
           <InchInput
             label="Die trim, both sides together"
             value={R.dieTrim * 2}
             onChange={(trim) => set({ dieTrim: trim / 2 })}
           />
-          <InchInput
-            label="Air cell width"
-            value={R.airCell}
-            onChange={(airCell) => set({ airCell })}
-          />
-          <NumberInput
-            label="Metric factor (mm → in)"
-            value={R.metricFactor}
-            min={0}
-            onChange={(v) => set({ metricFactor: v ?? 0 })}
-          />
-          <InchInput
-            label="Longest sheet off the roll"
-            value={R.maxSheetL}
-            onChange={(maxSheetL) => set({ maxSheetL })}
-          />
-          <InchInput
-            label="Stock sheet width"
-            value={R.stock.w}
-            onChange={(w) => set({ stock: { ...R.stock, w } })}
-          />
-          <InchInput
-            label="Stock sheet length"
-            value={R.stock.l}
-            onChange={(l) => set({ stock: { ...R.stock, l } })}
-          />
+          <InchInput label="Air cell width" {...r.of("airCell")} />
+          <NumberInput label="Metric factor (mm → in)" {...r.num("metricFactor")} />
+          <InchInput label="Longest sheet off the roll" {...r.of("maxSheetL")} />
+          <InchInput label="Stock sheet width" {...stock.of("w")} />
+          <InchInput label="Stock sheet length" {...stock.of("l")} />
           <QField
             label="Chipboard roll widths"
             hint="inches, separated by commas"
             className="col-span-2"
           >
-            <QuantityListInput
-              aria-label="Chipboard roll widths"
-              value={R.rollWidths}
-              onChange={(rollWidths) => set({ rollWidths })}
-            />
+            <QuantityListInput aria-label="Chipboard roll widths" {...r.of("rollWidths")} />
           </QField>
-          <MachineCodeField
-            label="Assembly: RL One machine"
-            value={R.manualMachineCode}
-            onChange={(manualMachineCode) => set({ manualMachineCode })}
-          />
+          <MachineCodeField label="Assembly: RL One machine" {...r.of("manualMachineCode")} />
           <MachineCodeField
             label="Stripping: RL One machine"
             rates={false}
-            value={R.stripMachineCode}
-            onChange={(stripMachineCode) => set({ stripMachineCode })}
+            {...r.of("stripMachineCode")}
           />
         </FieldGrid>
       </QuoteSection>
@@ -1521,9 +1147,7 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
           <NumberInput
             label="Collapsed: boards per piece"
             hint="1 = the pieces lie flat on one another"
-            value={R.collapsedBoardsPerPiece}
-            min={0}
-            onChange={(v) => set({ collapsedBoardsPerPiece: v ?? 1 })}
+            {...r.num("collapsedBoardsPerPiece", 1)}
           />
         </FieldGrid>
       </QuoteSection>
@@ -1532,9 +1156,8 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
         <FieldGrid cols={3}>
           <TextInput
             label="Name"
-            value={R.chip.label}
-            onChange={(label) => set({ chip: { ...R.chip, label } })}
             className="col-span-2 sm:col-span-3"
+            {...within(r, "chip").of("label")}
           />
           {PARTITION_CHIP_BRACKETS.map((b, i) => (
             <NumberInput
@@ -1557,26 +1180,12 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
               }
             />
           ))}
-          <NumberInput
-            label="Chipboard weight"
-            hint={startingHint(R.chipRoll.lbPerMSF, D.chipRoll.lbPerMSF)}
-            value={R.chipRoll.lbPerMSF}
-            suffix="lb/MSF"
-            min={0}
-            onChange={(v) => set({ chipRoll: { ...R.chipRoll, lbPerMSF: v ?? 0 } })}
-          />
+          <NumberInput label="Chipboard weight" suffix="lb/MSF" {...chipRoll.rate("lbPerMSF")} />
           <NumberInput
             label="Chipboard price"
-            hint={startingHint(
-              R.chipRoll.perTon,
-              D.chipRoll.perTon,
-              "for ordering rolls; quotes use the $/MSF above",
-            )}
-            value={R.chipRoll.perTon}
             prefix="$"
             suffix="/ton"
-            min={0}
-            onChange={(v) => set({ chipRoll: { ...R.chipRoll, perTon: v ?? 0 } })}
+            {...chipRoll.rate("perTon", { hint: "for ordering rolls; quotes use the $/MSF above" })}
           />
         </FieldGrid>
         <QuoteHint>
@@ -1607,40 +1216,34 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
             {R.cells.length} cell types
           </summary>
           <div className="mt-3 space-y-2">
-            {R.cells.map((c, i) => (
-              <FieldGrid key={`${i}-${c.name}`} cols={4}>
-                {i === 0 ? (
-                  <QField label="Type">
-                    <span className="flex h-9 items-center truncate text-sm">{c.name}</span>
-                  </QField>
-                ) : (
-                  <span className="flex h-9 items-center truncate text-sm">{c.name}</span>
-                )}
-                <NumberInput
-                  label={i === 0 ? "Long" : undefined}
-                  aria-label={`${c.name} long pieces`}
-                  value={c.long}
-                  min={0}
-                  onChange={(v) => setCell(i, { long: v ?? 0 })}
-                />
-                <NumberInput
-                  label={i === 0 ? "Short" : undefined}
-                  aria-label={`${c.name} short pieces`}
-                  value={c.short}
-                  min={0}
-                  onChange={(v) => setCell(i, { short: v ?? 0 })}
-                />
-                <NumberInput
-                  label={i === 0 ? "Manual $" : undefined}
-                  aria-label={`${c.name} manual assembly`}
-                  hint={startingHint(c.manual, D.cells.find((x) => x.name === c.name)?.manual)}
-                  value={c.manual}
-                  prefix="$"
-                  min={0}
-                  onChange={(v) => setCell(i, { manual: v ?? 0 })}
-                />
-              </FieldGrid>
-            ))}
+            {R.cells.map((c, i) => {
+              // The first row's labels head the columns.
+              const heading = (label: string) => (i === 0 ? label : undefined);
+              const name = <span className="flex h-9 items-center truncate text-sm">{c.name}</span>;
+              const row = cells.fields(i);
+              return (
+                <FieldGrid key={`${i}-${c.name}`} cols={4}>
+                  {i === 0 ? <QField label="Type">{name}</QField> : name}
+                  <NumberInput
+                    label={heading("Long")}
+                    aria-label={`${c.name} long pieces`}
+                    {...row.num("long")}
+                  />
+                  <NumberInput
+                    label={heading("Short")}
+                    aria-label={`${c.name} short pieces`}
+                    {...row.num("short")}
+                  />
+                  <NumberInput
+                    label={heading("Manual $")}
+                    aria-label={`${c.name} manual assembly`}
+                    hint={startingHint(c.manual, D.cells.find((x) => x.name === c.name)?.manual)}
+                    prefix="$"
+                    {...row.num("manual")}
+                  />
+                </FieldGrid>
+              );
+            })}
           </div>
         </details>
       </QuoteSection>

@@ -1,8 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
-  type BoxesInputs,
   type BoxPrint,
-  boxesRates,
+  boxesRatesOf,
   INK_NAME_MAX,
   MAX_PRINT_COLOURS,
   type PrintInk,
@@ -21,32 +20,12 @@ import { cn } from "@/lib/utils";
 import { stockInksAtom } from "@/rpc/quote-workflow";
 import { NumberInput } from "../../fields.tsx";
 import { hasNoAmount, ToolingStateFields, withToolingState } from "../../to-confirm.tsx";
+import { fieldsOf, rowsOf } from "../fields-of.ts";
 import { inkSwatch } from "./ink-swatch.ts";
-
-/**
- * What a quote prints: a row per ink colour (its name, stock or custom, what it adds), the ink
- * coverage and the plates. Box quotes use `PrintFields`; a laminated box's outer, whose print
- * sits on the piece, uses `InkFields`.
- */
-
-const ratesOf = (ctx: QuotingContext) => boxesRates(ctx.savedRates("boxes"));
-
-/** Colours, ink coverage and plates (Jumbo printing, or die cut printed on the cutter). */
-export function PrintFields({
-  inputs,
-  set,
-  ctx,
-}: {
-  readonly inputs: BoxesInputs;
-  readonly set: (patch: { readonly print: BoxPrint }) => void;
-  readonly ctx: QuotingContext;
-}) {
-  return <InkFields print={inputs.print} onChange={(print) => set({ print })} ctx={ctx} />;
-}
 
 /** How printing is priced, for the "?" beside the row's name. */
 export function PrintHelp({ ctx }: { readonly ctx: QuotingContext }) {
-  const R = ratesOf(ctx);
+  const R = boxesRatesOf(ctx);
   return (
     <p>
       Set-up {R.printSetupMinPerColour} min per colour; ink ${R.inkPerMSF}/MSF per colour at 100%
@@ -57,7 +36,10 @@ export function PrintHelp({ ctx }: { readonly ctx: QuotingContext }) {
   );
 }
 
-/** The colours by name, then the coverage and plates. */
+/**
+ * What a quote prints: a row per ink colour (its name, stock or custom, what it adds), the ink
+ * coverage and the plates.
+ */
 export function InkFields({
   print,
   onChange,
@@ -75,7 +57,7 @@ export function InkFields({
     ? [...new Set(stock.value.map((c) => c.description.trim() || c.code))]
     : [];
   const seesCosts = useAccess().can("costs.view");
-  const charge = seesCosts ? ratesOf(ctx).customInkSetup : 0;
+  const charge = seesCosts ? boxesRatesOf(ctx).customInkSetup : 0;
   const inks = printInks(print);
   const nameId = (i: number) => `${id}-name-${i}`;
   const addId = `${id}-add`;
@@ -88,18 +70,13 @@ export function InkFields({
     setFocus(null);
   }, [focus]);
 
-  const setInks = (next: ReadonlyArray<PrintInk>) => onChange(withInks(print, next));
-  const setInk = (i: number, patch: Partial<PrintInk>) =>
-    setInks(inks.map((k, j) => (j === i ? { ...k, ...patch } : k)));
+  const f = fieldsOf(print, (patch) => onChange({ ...print, ...patch }));
+  const rows = rowsOf<PrintInk>(inks, (next) => onChange(withInks(print, next)));
   // A new name drops the colour picked for the old one, which would now be wrong.
-  const rename = (i: number, name: string) =>
-    setInks(
-      inks.map((k, j) => {
-        if (j !== i) return k;
-        const known = stockNames.some((s) => s.toLowerCase() === name.trim().toLowerCase());
-        return { name, kind: known ? "stock" : k.kind };
-      }),
-    );
+  const rename = (i: number, name: string, kind: PrintInk["kind"]) => {
+    const known = stockNames.some((s) => s.toLowerCase() === name.trim().toLowerCase());
+    rows.replace(i, { name, kind: known ? "stock" : kind });
+  };
 
   return (
     <div className="@container space-y-3">
@@ -117,7 +94,7 @@ export function InkFields({
           {inks.map((ink, i) => (
             // A colour is its place in the list: two can share a name while being typed.
             <li key={i} className={ROW}>
-              <Swatch ink={ink} n={i + 1} onPick={(swatch) => setInk(i, { swatch })} />
+              <Swatch ink={ink} n={i + 1} onPick={(swatch) => rows.change(i, { swatch })} />
               <Input
                 id={nameId(i)}
                 aria-label={`Colour ${i + 1}`}
@@ -127,13 +104,13 @@ export function InkFields({
                 placeholder="Black, PMS 186…"
                 className="h-9 compact:h-7"
                 value={ink.name}
-                onChange={(e) => rename(i, e.target.value)}
+                onChange={(e) => rename(i, e.target.value, ink.kind)}
               />
               <select
                 aria-label={`Ink for colour ${i + 1}`}
                 value={ink.kind}
                 onChange={(e) =>
-                  setInk(i, { kind: e.target.value === "custom" ? "custom" : "stock" })
+                  rows.change(i, { kind: e.target.value === "custom" ? "custom" : "stock" })
                 }
                 className="border-input bg-background focus-visible:ring-ring/50 h-9 w-full rounded-md border px-2 text-sm shadow-xs outline-none focus-visible:ring-[3px] disabled:opacity-50 compact:h-7"
               >
@@ -161,7 +138,7 @@ export function InkFields({
                   className="text-muted-foreground col-start-4 row-start-1 size-8 @md:col-start-5 compact:size-7"
                   aria-label={`Remove colour ${i + 1}${ink.name.trim() ? `, ${ink.name.trim()}` : ""}`}
                   onClick={() => {
-                    setInks(inks.filter((_, j) => j !== i));
+                    rows.onRemove(i)();
                     setFocus(addId);
                   }}
                 >
@@ -188,7 +165,7 @@ export function InkFields({
             disabled={inks.length >= max}
             title={inks.length >= max ? `At most ${max} colours` : undefined}
             onClick={() => {
-              setInks([...inks, { name: "", kind: "stock" }]);
+              rows.add({ name: "", kind: "stock" });
               setFocus(nameId(inks.length));
             }}
           >
@@ -196,22 +173,13 @@ export function InkFields({
             Add a colour
           </Button>
           <div className="flex flex-wrap items-end gap-x-3 gap-y-1 [&>div]:w-28">
-            <NumberInput
-              label="Ink coverage"
-              suffix="%"
-              min={0}
-              max={100}
-              value={print.coverage}
-              onChange={(v) => onChange({ ...print, coverage: v ?? 0 })}
-            />
+            <NumberInput label="Ink coverage" suffix="%" max={100} {...f.num("coverage")} />
             <NumberInput
               toCustomer
               label="Plates (one-time)"
               prefix="$"
-              min={0}
               disabled={hasNoAmount(print)}
-              value={print.plateCost}
-              onChange={(v) => onChange({ ...print, plateCost: v ?? 0 })}
+              {...f.num("plateCost")}
             />
             <ToolingStateFields
               what="Plates"

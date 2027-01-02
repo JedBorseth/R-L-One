@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { Tooling, ToolingGap } from "@rl-one/domain";
+import type { Tooling } from "@rl-one/domain";
 import { inchesText } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useId } from "react";
@@ -7,9 +7,6 @@ import { useAccess } from "@/lib/access";
 import { queryIf } from "@/rpc/allowed";
 import { toolingGapsAtom, toolingListAtom } from "@/rpc/tooling";
 import { TextInput } from "../fields.tsx";
-
-const NO_DIES: ReadonlyArray<Tooling> = [];
-const NO_GAPS: ReadonlyArray<ToolingGap> = [];
 
 /** What the die register says of a die: "24 × 36 in · 2 out · Flat bed · worn". */
 export const dieText = (die: Tooling): string =>
@@ -24,6 +21,10 @@ export const dieText = (die: Tooling): string =>
   ]
     .filter(Boolean)
     .join(" · ");
+
+const listed = <A,>(
+  result: AsyncResult.AsyncResult<ReadonlyArray<A> | undefined, unknown>,
+): ReadonlyArray<A> => (AsyncResult.isSuccess(result) ? (result.value ?? []) : []);
 
 /**
  * A quote's die number: the dies on file are offered as it is typed, with their size and number
@@ -41,22 +42,22 @@ export function DieNumberInput({
   readonly "aria-label"?: string;
   readonly value: string;
   readonly onChange: (value: string) => void;
-  readonly className?: string;
+  readonly className?: string | undefined;
 }) {
   const id = useId();
   const { canCall } = useAccess();
-  const result = useAtomValue(
-    queryIf(canCall("listTooling"), () => toolingListAtom({ kind: "die" })),
+  const dies = listed(
+    useAtomValue(queryIf(canCall("listTooling"), () => toolingListAtom({ kind: "die" }))),
   );
-  const dies = AsyncResult.isSuccess(result) ? (result.value ?? NO_DIES) : NO_DIES;
   // Items made with a die nobody has entered in the register yet still name it.
-  const gapsResult = useAtomValue(
-    queryIf(canCall("listToolingGaps"), () => toolingGapsAtom("die")),
+  const gaps = listed(
+    useAtomValue(queryIf(canCall("listToolingGaps"), () => toolingGapsAtom("die"))),
   );
-  const gaps = AsyncResult.isSuccess(gapsResult) ? (gapsResult.value ?? NO_GAPS) : NO_GAPS;
   const typed = value.trim().toUpperCase();
-  const gap = typed === "" ? undefined : gaps.find((g) => g.number.toUpperCase() === typed);
-  const die = typed === "" ? undefined : dies.find((d) => d.number.toUpperCase() === typed);
+  const named = <D extends { readonly number: string }>(list: ReadonlyArray<D>) =>
+    typed === "" ? undefined : list.find((d) => d.number.toUpperCase() === typed);
+  const gap = named(gaps);
+  const die = named(dies);
   const hint = die
     ? `On file: ${dieText(die) || "no size recorded"}`
     : gap

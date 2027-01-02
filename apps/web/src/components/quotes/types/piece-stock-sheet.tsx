@@ -1,9 +1,8 @@
 import type { BoardSpec } from "@rl-one/domain";
 import { inchesText, type PieceStockSheet, stockSheetFit } from "@rl-one/domain/quoting";
-import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { StockSheetDialog } from "../stock-sheets-card.tsx";
-import { LiveLine } from "./boxes/shared.tsx";
+import { useStockSheetDialog } from "./choose-stock.tsx";
+import { LiveLine } from "./parts.tsx";
 
 /**
  * A laminated piece or layer cut from a stock sheet (docs/quoting.md, "Stock sheets"). Usually
@@ -29,7 +28,15 @@ export function PieceStockSheetField({
   readonly onChange: (sheet: PieceStockSheet | null) => void;
   readonly readOnly: boolean;
 }) {
-  const [choosing, setChoosing] = useState(false);
+  const stock = useStockSheetDialog({
+    closeLabel: "Cancel",
+    board,
+    pieces: [blank],
+    rotate: false,
+    readOnly,
+    what: noun === "sheet" ? "Sheet" : "Blank",
+    onUse: (sheet) => onChange({ w: sheet.sheetW, l: sheet.sheetL }),
+  });
   const fit = value && stockSheetFit(value.w, value.l, [blank], false);
   return (
     <div className="space-y-2 compact:space-y-1">
@@ -50,7 +57,7 @@ export function PieceStockSheetField({
             variant={value ? "outline" : "ghost"}
             size="sm"
             aria-label={`${value ? "Choose another stock sheet" : "Cut from a stock sheet"}, ${what}`}
-            onClick={() => setChoosing(true)}
+            onClick={stock.choose}
           >
             {value ? "Choose another…" : "Cut from a stock sheet…"}
           </Button>
@@ -66,17 +73,7 @@ export function PieceStockSheetField({
           )}
         </div>
       )}
-      <StockSheetDialog
-        open={choosing}
-        onOpenChange={setChoosing}
-        closeLabel="Cancel"
-        board={board}
-        pieces={[blank]}
-        rotate={false}
-        readOnly={readOnly}
-        what={noun === "sheet" ? "Sheet" : "Blank"}
-        onUse={(sheet) => onChange({ w: sheet.sheetW, l: sheet.sheetL })}
-      />
+      {stock.dialog}
     </div>
   );
 }

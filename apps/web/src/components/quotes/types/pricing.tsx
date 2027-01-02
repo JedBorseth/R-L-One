@@ -50,22 +50,13 @@ export function PricingField({
 
 /** A quote's gross profit %, from 0 to 95. */
 export function GpField({
-  label,
-  value,
   onChange,
-  note,
+  ...field
 }: {
   readonly label: string;
   readonly value: number;
   readonly onChange: (gpPct: number) => void;
   readonly note?: ReactNode | undefined;
 }) {
-  return (
-    <PricingField
-      label={label}
-      value={value}
-      onChange={(v) => v !== null && onChange(v)}
-      note={note}
-    />
-  );
+  return <PricingField {...field} onChange={(v) => v !== null && onChange(v)} />;
 }

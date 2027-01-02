@@ -5,8 +5,8 @@ import {
   MAX_PRINT_COLOURS,
 } from "@rl-one/domain/quoting";
 import { FieldGrid, QuoteSection, SelectInput, TextInput } from "../fields.tsx";
-
-const colourWord = (n: number) => `${n} colour${n === 1 ? "" : "s"}`;
+import { rowsOf } from "./fields-of.ts";
+import { withOptional } from "./flags.ts";
 
 /**
  * How many colours it prints and which, on the types that price no printing: for the
@@ -22,6 +22,7 @@ export function InksSection({
   /** Where the printing's cost goes: "add the printing as an extra ...". */
   readonly costing: string;
 }) {
+  const rows = rowsOf(inks, onChange);
   return (
     <QuoteSection
       title="Ink colours"
@@ -36,13 +37,10 @@ export function InksSection({
         <SelectInput
           label="Printed"
           value={String(inks.length)}
-          options={[
-            { value: "0", label: "Plain" },
-            ...Array.from({ length: MAX_PRINT_COLOURS }, (_, i) => ({
-              value: String(i + 1),
-              label: colourWord(i + 1),
-            })),
-          ]}
+          options={Array.from({ length: MAX_PRINT_COLOURS + 1 }, (_, n) => ({
+            value: String(n),
+            label: n === 0 ? "Plain" : `${n} colour${n === 1 ? "" : "s"}`,
+          }))}
           onChange={(count) =>
             onChange(
               Array.from(
@@ -59,11 +57,7 @@ export function InksSection({
             label={`Colour ${i + 1}`}
             value={ink.name}
             placeholder="Black, PMS 186…"
-            onChange={(name) =>
-              onChange(
-                inks.map((k, j) => (j === i ? { ...k, name: name.slice(0, INK_NAME_MAX) } : k)),
-              )
-            }
+            onChange={(name) => rows.change(i, { name: name.slice(0, INK_NAME_MAX) })}
           />
         ))}
       </FieldGrid>
@@ -82,10 +76,9 @@ export function JobPrintSection<I extends BaseInputs>({
   return (
     <InksSection
       inks={inputs.jobPrint?.inks ?? []}
-      onChange={(inks) => {
-        const { jobPrint: _, ...rest } = inputs;
-        onChange((inks.length === 0 ? rest : { ...rest, jobPrint: { inks } }) as I);
-      }}
+      onChange={(inks) =>
+        onChange(withOptional(inputs, "jobPrint", inks.length === 0 ? undefined : { inks }))
+      }
       costing="add the printing under Extras and the plates under Tooling"
     />
   );
