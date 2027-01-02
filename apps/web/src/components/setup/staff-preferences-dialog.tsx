@@ -1,45 +1,33 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   LIST_PAGE_SIZES,
   type ListPageSize,
   type StaffMember,
   type StaffPreferences,
 } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { describeExit } from "@/lib/errors";
+import { useSave } from "@/lib/use-save";
 import { setStaffPreferencesMutation, staffKey, staffPreferencesAtom } from "@/rpc/access";
 import { keys, RlOneClient } from "@/rpc-client";
+import { LabelledInput } from "./setup-parts";
 
 const NONE = "__none";
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-const locationsAtom = RlOneClient.query(
-  "listReferenceCodes",
-  { kind: "location" },
-  { reactivityKeys: [keys.referenceCodes] },
-);
-const repsAtom = RlOneClient.query(
-  "listReferenceCodes",
-  { kind: "rep" },
-  { reactivityKeys: [keys.referenceCodes] },
-);
+const codesAtom = (kind: "location" | "rep") =>
+  RlOneClient.query("listReferenceCodes", { kind }, { reactivityKeys: [keys.referenceCodes] });
+const locationsAtom = codesAtom("location");
+const repsAtom = codesAtom("rep");
 
-/**
- * A user's preferences and the hours they may use RL One (OrderlineBOX `UTLm001`): the stock
- * location screens start from, which sales rep they are (their orders are those of customers
- * with that rep), and whether a document opens the print dialog as soon as it is ready.
- */
+/** A user's preferences and the hours they may use RL One (OrderlineBOX `UTLm001`). */
 export function StaffPreferencesDialog({
   member,
   isSelf,
@@ -50,23 +38,21 @@ export function StaffPreferencesDialog({
   readonly onClose: () => void;
 }) {
   return (
-    <Dialog open={member !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        {member && (
-          <QueryView atom={staffPreferencesAtom(member.id)}>
-            {(preferences) => (
-              <PreferencesForm
-                key={member.id}
-                member={member}
-                isSelf={isSelf}
-                preferences={preferences}
-                onDone={onClose}
-              />
-            )}
-          </QueryView>
-        )}
-      </DialogContent>
-    </Dialog>
+    <DialogFor on={member} onClose={onClose} className="sm:max-w-lg">
+      {(opened) => (
+        <QueryView atom={staffPreferencesAtom(opened.id)}>
+          {(preferences) => (
+            <PreferencesForm
+              key={opened.id}
+              member={opened}
+              isSelf={isSelf}
+              preferences={preferences}
+              onDone={onClose}
+            />
+          )}
+        </QueryView>
+      )}
+    </DialogFor>
   );
 }
 
@@ -83,7 +69,6 @@ function CodeChoice({
   readonly atom: typeof locationsAtom;
   readonly value: string;
   readonly onChange: (value: string) => void;
-  /** A line under the field on what it does. */
   readonly hint?: string;
 }) {
   const codes = AsyncResult.getOrElse(useAtomValue(atom), () => []);
@@ -108,6 +93,38 @@ function CodeChoice({
   );
 }
 
+function Tick({
+  id,
+  label,
+  disabled,
+  checked,
+  onChange,
+  children,
+}: {
+  readonly id: string;
+  readonly label: string;
+  readonly disabled?: boolean;
+  readonly checked: boolean;
+  readonly onChange: (checked: boolean) => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="flex items-start gap-3">
+      <Checkbox
+        id={id}
+        className="mt-0.5"
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={(next) => onChange(next === true)}
+      />
+      <label htmlFor={id} className="grid cursor-pointer gap-0.5">
+        <span className="text-sm font-medium">{label}</span>
+        <span className="text-muted-foreground text-xs">{children}</span>
+      </label>
+    </div>
+  );
+}
+
 function PreferencesForm({
   member,
   isSelf,
@@ -119,7 +136,7 @@ function PreferencesForm({
   readonly preferences: StaffPreferences;
   readonly onDone: () => void;
 }) {
-  const save = useAtomSet(setStaffPreferencesMutation, { mode: "promiseExit" });
+  const save = useSave(setStaffPreferencesMutation, [staffKey]);
   const [location, setLocation] = useState(preferences.defaultLocationCode ?? "");
   const [rep, setRep] = useState(preferences.repCode ?? "");
   const [orderDesk, setOrderDesk] = useState(preferences.orderDesk);
@@ -128,37 +145,29 @@ function PreferencesForm({
   const [restricted, setRestricted] = useState(preferences.accessHours !== null);
   const [from, setFrom] = useState(preferences.accessHours?.from ?? "07:00");
   const [until, setUntil] = useState(preferences.accessHours?.until ?? "17:00");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const who = member.name || member.email;
 
   const submit = async () => {
-    setError(null);
     if (restricted && (!TIME.test(from) || !TIME.test(until))) {
-      return setError("Enter the start and end times, like 07:00.");
+      return save.refuse("Enter the start and end times, like 07:00.");
     }
-    if (restricted && from === until) return setError("The end time must differ from the start.");
-    setPending(true);
-    const exit = await save({
-      payload: {
-        userId: member.id,
-        defaultLocationCode: location === "" ? null : location,
-        repCode: rep === "" ? null : rep,
-        orderDesk,
-        printImmediately,
-        listPageSize: pageSize,
-        accessHours: restricted ? { from, until } : null,
-      },
-      reactivityKeys: [staffKey],
+    if (restricted && from === until) {
+      return save.refuse("The end time must differ from the start.");
+    }
+    const done = await save.run({
+      userId: member.id,
+      defaultLocationCode: location || null,
+      repCode: rep || null,
+      orderDesk,
+      printImmediately,
+      listPageSize: pageSize,
+      accessHours: restricted ? { from, until } : null,
     });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Saved preferences for ${who}`);
-      onDone();
-      return;
-    }
-    setError(describeExit(exit));
+    if (!done) return;
+    toast.success(`Saved preferences for ${who}`);
+    onDone();
   };
+  const ownHours = isSelf && preferences.accessHours === null;
 
   return (
     <div className="grid gap-5">
@@ -198,82 +207,54 @@ function PreferencesForm({
           </p>
         </Labelled>
       </div>
-      <div className="flex items-start gap-3">
-        <Checkbox
-          id="pref-order-desk"
-          className="mt-0.5"
-          checked={orderDesk}
-          onCheckedChange={(next) => setOrderDesk(next === true)}
-        />
-        <label htmlFor="pref-order-desk" className="grid cursor-pointer gap-0.5">
-          <span className="text-sm font-medium">
-            Tell them of customer requests and delivery problems
-          </span>
-          <span className="text-muted-foreground text-xs">
-            Every customer request they can answer, and delivery problems nobody else is told of. It
-            only adds notifications: it gives no access, and is not the Order desk role.
-          </span>
-        </label>
-      </div>
-      <div className="flex items-start gap-3">
-        <Checkbox
-          id="pref-print"
-          className="mt-0.5"
-          checked={printImmediately}
-          onCheckedChange={(next) => setPrintImmediately(next === true)}
-        />
-        <label htmlFor="pref-print" className="grid cursor-pointer gap-0.5">
-          <span className="text-sm font-medium">Print immediately</span>
-          <span className="text-muted-foreground text-xs">
-            Open the print dialog as soon as a document is ready.
-          </span>
-        </label>
-      </div>
+      <Tick
+        id="pref-order-desk"
+        label="Tell them of customer requests and delivery problems"
+        checked={orderDesk}
+        onChange={setOrderDesk}
+      >
+        Every customer request they can answer, and delivery problems nobody else is told of. It
+        only adds notifications: it gives no access, and is not the Order desk role.
+      </Tick>
+      <Tick
+        id="pref-print"
+        label="Print immediately"
+        checked={printImmediately}
+        onChange={setPrintImmediately}
+      >
+        Open the print dialog as soon as a document is ready.
+      </Tick>
       <fieldset className="grid gap-3">
-        <div className="flex items-start gap-3">
-          <Checkbox
-            id="pref-restricted"
-            className="mt-0.5"
-            checked={restricted}
-            disabled={isSelf && preferences.accessHours === null}
-            onCheckedChange={(next) => setRestricted(next === true)}
-          />
-          <label htmlFor="pref-restricted" className="grid cursor-pointer gap-0.5">
-            <span className="text-sm font-medium">Restricted access hours</span>
-            <span className="text-muted-foreground text-xs">
-              {isSelf && preferences.accessHours === null
-                ? "You can't restrict your own hours."
-                : "They can use RL One only between these times (Vancouver time). An end before the start runs past midnight."}
-            </span>
-          </label>
-        </div>
+        <Tick
+          id="pref-restricted"
+          label="Restricted access hours"
+          checked={restricted}
+          disabled={ownHours}
+          onChange={setRestricted}
+        >
+          {ownHours
+            ? "You can't restrict your own hours."
+            : "They can use RL One only between these times (Vancouver time). An end before the start runs past midnight."}
+        </Tick>
         {restricted && (
           <div className="grid grid-cols-2 gap-4 sm:w-72">
-            <Labelled id="pref-from" label="From">
-              <Input
-                id="pref-from"
-                type="time"
-                value={from}
-                onChange={(e) => setFrom(e.target.value)}
-              />
-            </Labelled>
-            <Labelled id="pref-until" label="Until">
-              <Input
-                id="pref-until"
-                type="time"
-                value={until}
-                onChange={(e) => setUntil(e.target.value)}
-              />
-            </Labelled>
+            <LabelledInput id="pref-from" label="From" type="time" value={from} onValue={setFrom} />
+            <LabelledInput
+              id="pref-until"
+              label="Until"
+              type="time"
+              value={until}
+              onValue={setUntil}
+            />
           </div>
         )}
       </fieldset>
-      <Refusal message={error} />
+      <Refusal message={save.error} />
       <DialogButtons
         quiet
         onCancel={onDone}
         save="Save preferences"
-        disabled={pending}
+        disabled={save.busy}
         onSave={submit}
       />
     </div>

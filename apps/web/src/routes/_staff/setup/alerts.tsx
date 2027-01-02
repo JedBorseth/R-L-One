@@ -68,7 +68,6 @@ interface Picture {
   readonly preview: string;
 }
 
-/** Who may get an alert: everyone with a role whose account isn't disabled. */
 type Staff = Pick<StaffMember, "id" | "name" | "email" | "roles">;
 const nameOf = (person: Staff) => person.name || person.email;
 
@@ -111,7 +110,6 @@ function SendForm({ staff }: { readonly staff: ReadonlyArray<Staff> }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const text = message.trim();
 
-  // The thumbnails' addresses are freed when the form goes.
   const previews = useRef(new Set<string>());
   useEffect(
     () => () => {
@@ -125,7 +123,6 @@ function SendForm({ staff }: { readonly staff: ReadonlyArray<Staff> }) {
     () => staffAlertRecipients(staff, everyone ? undefined : { roles, userIds }),
     [staff, everyone, roles, userIds],
   );
-  // Only the roles somebody holds are worth offering.
   const held = ROLES.filter((role) => staff.some((person) => person.roles.includes(role)));
 
   const toggle = <T,>(list: ReadonlyArray<T>, item: T, on: boolean) =>

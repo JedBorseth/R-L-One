@@ -5,12 +5,11 @@ import { useState } from "react";
 import { CrumbLabel } from "@/components/app/breadcrumbs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
-
 import { blankLayoutLabel, conditionsText, DIMS_MODES } from "@/components/estimating/style-labels";
 import { StyleRouteEditor } from "@/components/estimating/style-route-editor";
-
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
+import { lastColumn } from "@/components/setup/setup-parts";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -64,7 +63,6 @@ function StylePage() {
 }
 
 function StyleDetail({ id }: { id: number }) {
-  const atom = styleAtom(id);
   const [editingStyle, setEditingStyle] = useState(false);
   const [editingRoute, setEditingRoute] = useState(false);
   const [cloning, setCloning] = useState(false);
@@ -74,7 +72,10 @@ function StyleDetail({ id }: { id: number }) {
   const canEditRoute = access.canCall("setStyleRoute");
   const canClone = access.canCall("cloneStyle");
   return (
-    <QueryView atom={atom} loading={<DetailPageSkeleton title={`Style #${id}`} fields={8} />}>
+    <QueryView
+      atom={styleAtom(id)}
+      loading={<DetailPageSkeleton title={`Style #${id}`} fields={8} />}
+    >
       {(style) => (
         <Page
           title={
@@ -170,26 +171,19 @@ function StyleDetail({ id }: { id: number }) {
             ) : (
               <DataTable
                 rows={style.route}
-                columns={
-                  canEditRoute
-                    ? [
-                        ...routeColumns,
-                        {
-                          header: "",
-                          cell: (op: StyleRouteOp) => (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              aria-label={`Conditions of step ${op.seq}`}
-                              onClick={() => setStep(op)}
-                            >
-                              Conditions
-                            </Button>
-                          ),
-                        },
-                      ]
-                    : routeColumns
-                }
+                columns={[
+                  ...routeColumns,
+                  ...lastColumn<StyleRouteOp>(canEditRoute, (op) => (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={`Conditions of step ${op.seq}`}
+                      onClick={() => setStep(op)}
+                    >
+                      Conditions
+                    </Button>
+                  )),
+                ]}
                 rowKey={(op) => op.seq}
                 onRowClick={canEditRoute ? setStep : undefined}
                 empty="No standard route."

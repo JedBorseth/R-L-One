@@ -1,8 +1,7 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   FLOOR_PROBLEM_TYPE_HINTS,
   FLOOR_PROBLEM_TYPE_LABELS,
-  type FloorProblemMachine,
   type FloorProblemRecipients,
   OUTSIDE_ROLES,
   ROLE_DEFINITIONS,
@@ -10,21 +9,19 @@ import {
   type Role,
   type FloorProblemSettings as Settings,
 } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { XIcon } from "lucide-react";
 import { useState } from "react";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead } from "@/components/dialog-parts";
 import { Section } from "@/components/page";
 import { describeFailure } from "@/components/production/status";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
+import { MachineSwitches } from "@/components/setup/machine-switches";
 import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import {
   Table,
   TableBody,
@@ -34,7 +31,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
-import { formatDate } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { staffDirectoryAtom } from "@/rpc/access";
 import {
   floorProblemKeys,
@@ -44,10 +41,8 @@ import {
 } from "@/rpc/floor-problems";
 
 /**
- * Problems from the shop floor (docs/floor-problems.md): which machines' tablets show the
- * Problem button, off everywhere until a manager turns a planning line on, and who each kind of
- * problem alerts: people, roles, or both. With nobody set for a kind, the Admin,
- * Manager and Production roles are alerted.
+ * Which tablets show the Problem button, and who each kind of problem alerts (docs/floor-
+ * problems.md).
  */
 export function FloorProblemSettings() {
   const { canCall } = useAccess();
@@ -60,67 +55,19 @@ export function FloorProblemSettings() {
       <QueryView atom={floorProblemSettingsAtom}>
         {(settings) => (
           <div className="space-y-6">
-            <Lines rows={settings.machines} canEdit={canCall("setFloorProblemsOn")} />
+            <MachineSwitches
+              rows={settings.machines}
+              canEdit={canCall("setFloorProblemsOn")}
+              atom={setFloorProblemsOnAtom}
+              refetch={floorProblemKeys}
+              label="Machines that take problem reports"
+              idPrefix="floor-problems"
+            />
             <Recipients settings={settings} canEdit={canCall("setFloorProblemRecipients")} />
           </div>
         )}
       </QueryView>
     </Section>
-  );
-}
-
-function Lines({
-  rows,
-  canEdit,
-}: {
-  readonly rows: ReadonlyArray<FloorProblemMachine>;
-  readonly canEdit: boolean;
-}) {
-  const set = useAtomSet(setFloorProblemsOnAtom, { mode: "promiseExit" });
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  if (rows.length === 0) return <p className="text-muted-foreground text-sm">No machines yet.</p>;
-  return (
-    <div className="space-y-2">
-      <Refusal message={error} plain />
-      <ul
-        aria-label="Machines that take problem reports"
-        className="grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3"
-      >
-        {rows.map((m) => {
-          const id = `floor-problems-${m.machineCode}`;
-          return (
-            <li key={m.machineCode} className="flex items-center gap-3 py-1.5 text-sm">
-              <Switch
-                id={id}
-                checked={m.on}
-                disabled={!canEdit || busy !== null}
-                onCheckedChange={async (on) => {
-                  setBusy(m.machineCode);
-                  setError(null);
-                  const exit = await set({
-                    payload: { machineCode: m.machineCode, on },
-                    reactivityKeys: floorProblemKeys,
-                  });
-                  setBusy(null);
-                  if (!Exit.isSuccess(exit)) setError(describeFailure(exit));
-                }}
-              />
-              <label htmlFor={id} className="min-w-0 flex-1">
-                <span className="font-mono">{m.machineCode}</span>{" "}
-                <span className="text-muted-foreground">{m.description}</span>
-                {m.on && m.turnedOnAt && (
-                  <span className="text-muted-foreground block text-xs">
-                    On since {formatDate(m.turnedOnAt)}
-                    {m.turnedOnByName && <> · {m.turnedOnByName}</>}
-                  </span>
-                )}
-              </label>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
   );
 }
 
@@ -141,6 +88,7 @@ function Recipients({
   readonly canEdit: boolean;
 }) {
   const [editing, setEditing] = useState<FloorProblemRecipients | null>(null);
+  const close = () => setEditing(null);
   return (
     <div className="space-y-2">
       <h3 className="text-sm font-medium">Who is alerted</h3>
@@ -177,17 +125,9 @@ function Recipients({
           ))}
         </TableBody>
       </Table>
-      <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-        <DialogContent className="sm:max-w-lg">
-          {editing && (
-            <RecipientsForm
-              key={editing.type}
-              recipients={editing}
-              onDone={() => setEditing(null)}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      <DialogFor on={editing} onClose={close} className="sm:max-w-lg">
+        {(recipients) => <RecipientsForm recipients={recipients} onDone={close} />}
+      </DialogFor>
     </div>
   );
 }
@@ -199,38 +139,26 @@ function RecipientsForm({
   readonly recipients: FloorProblemRecipients;
   readonly onDone: () => void;
 }) {
-  const save = useAtomSet(setFloorProblemRecipientsAtom, { mode: "promiseExit" });
+  const save = useSave(setFloorProblemRecipientsAtom, floorProblemKeys, describeFailure);
   const staff = AsyncResult.getOrElse(useAtomValue(staffDirectoryAtom), () => []);
   const [people, setPeople] = useState(recipients.people.map((p) => p.email));
   const [roles, setRoles] = useState<ReadonlyArray<Role>>(recipients.roles);
   const [typed, setTyped] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const label = FLOOR_PROBLEM_TYPE_LABELS[recipients.type];
   const nameOf = (email: string) =>
     staff.find((s) => s.email.toLowerCase() === email)?.name ||
     recipients.people.find((p) => p.email.toLowerCase() === email)?.name ||
     email;
 
+  const pending = typed.trim().toLowerCase();
+  const withTyped = pending && !people.includes(pending) ? [...people, pending] : people;
   const add = () => {
-    const email = typed.trim().toLowerCase();
-    if (email === "" || people.includes(email)) return setTyped("");
-    setPeople([...people, email]);
+    setPeople(withTyped);
     setTyped("");
   };
 
   const submit = async () => {
-    setBusy(true);
-    setError(null);
-    const pending = typed.trim().toLowerCase();
-    const emails = pending && !people.includes(pending) ? [...people, pending] : people;
-    const exit = await save({
-      payload: { type: recipients.type, emails, roles },
-      reactivityKeys: floorProblemKeys,
-    });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) onDone();
-    else setError(describeFailure(exit));
+    if (await save.run({ type: recipients.type, emails: withTyped, roles })) onDone();
   };
 
   return (
@@ -239,7 +167,7 @@ function RecipientsForm({
         Who is alerted when a tablet reports a {label.toLowerCase()} problem. With nobody set,
         everyone with the Admin, Manager or Production / Planning role is.
       </DialogHead>
-      <Refusal message={error} plain />
+      <Refusal message={save.error} plain />
       <fieldset className="grid gap-2">
         <legend className="mb-1 text-sm font-medium">People</legend>
         {people.length > 0 && (
@@ -307,7 +235,13 @@ function RecipientsForm({
           })}
         </div>
       </fieldset>
-      <DialogButtons onCancel={onDone} locked={busy} save="Save" disabled={busy} onSave={submit} />
+      <DialogButtons
+        onCancel={onDone}
+        locked={save.busy}
+        save="Save"
+        disabled={save.busy}
+        onSave={submit}
+      />
     </>
   );
 }

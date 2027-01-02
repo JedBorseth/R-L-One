@@ -1,12 +1,18 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { MAX_MACHINE_ALTERNATES, type Machine, MachineCapability } from "@rl-one/domain";
+import {
+  type CreateMachineInput,
+  MAX_MACHINE_ALTERNATES,
+  type Machine,
+  MachineCapability,
+} from "@rl-one/domain";
 import { inchesText, parseInches } from "@rl-one/domain/quoting";
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
+import type * as SchemaAST from "effect/SchemaAST";
 import { PlusIcon, XIcon } from "lucide-react";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
@@ -24,6 +30,7 @@ import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { label } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import {
   allMachinesAtom,
   applyMachineStandardsMutation,
@@ -38,314 +45,234 @@ import {
 const NONE = "__none";
 const OWN_LINE = "__own";
 
-const whole = (what: string) =>
-  Schema.Number.annotate({ message: `Enter ${what}` }).check(
-    Schema.isInt({ message: "Use a whole number" }),
-    Schema.isGreaterThanOrEqualTo(0, { message: "Can't be below 0" }),
-  );
-const atLeastZero = (what: string) =>
-  Schema.Number.annotate({ message: `Enter ${what}` }).check(
-    Schema.isGreaterThanOrEqualTo(0, { message: "Can't be below 0" }),
-  );
-const anyNumber = (what: string) => Schema.Number.annotate({ message: `Enter ${what}` });
+const typed = (isRight: (typed: string) => boolean, message: string) =>
+  Schema.String.check(Schema.makeFilter((v) => (isRight(v.trim()) ? undefined : message)));
 
 /** Inches as typed ("34", "18.5", "18 1/2") to whole sixteenths; blank is no limit (null). */
-const toSixteenths = (value: string): number | null | undefined => {
-  if (value.trim() === "") return null;
-  const inches = parseInches(value);
-  return Number.isFinite(inches) && inches > 0 ? Math.round(inches * 16) : undefined;
-};
-const sheetLimit = Schema.String.check(
-  Schema.makeFilter((v) =>
-    toSixteenths(v) === undefined ? "Enter inches, e.g. 34.5, or leave blank" : undefined,
-  ),
-);
+const toSixteenths = (value: string) =>
+  value.trim() === "" ? null : Math.round(parseInches(value) * 16);
+const sheetLimit = typed((v) => {
+  const inches = parseInches(v);
+  return v === "" || (Number.isFinite(inches) && inches > 0);
+}, "Enter inches, e.g. 34.5, or leave blank");
 const limitText = (sixteenths: number | null) =>
   sixteenths === null ? "" : inchesText(sixteenths / 16);
-/** A trim in inches as typed; blank is none (0). */
-const trimLimit = Schema.String.check(
-  Schema.makeFilter((v) => {
-    if (v.trim() === "") return undefined;
-    const inches = parseInches(v);
-    return Number.isFinite(inches) && inches >= 0
-      ? undefined
-      : "Enter inches, e.g. 0.5, or leave blank";
-  }),
-);
-const toTrim = (value: string) =>
-  value.trim() === "" ? 0 : Math.max(0, Math.round(parseInches(value) * 16));
-const trimText = (sixteenths: number) => (sixteenths === 0 ? "" : inchesText(sixteenths / 16));
-/** A whole number or blank (no limit). */
-const optionalWhole = Schema.String.check(
-  Schema.makeFilter((v) =>
-    v.trim() === "" || /^\d+$/.test(v.trim()) ? undefined : "Use a whole number, or leave blank",
-  ),
-);
-const optionalNumber = Schema.String.check(
-  Schema.makeFilter((v) =>
-    v.trim() === "" || (Number.isFinite(Number(v)) && Number(v) >= 0)
-      ? undefined
-      : "Enter a number, or leave blank",
-  ),
-);
-const blankOr = (value: string) => (value.trim() === "" ? null : Number(value));
-const textOf = (value: number | null) => (value === null ? "" : String(value));
 
-/** What the dialog checks before saving (the server checks again). */
-const MachineForm = Schema.Struct({
-  code: Schema.String.check(
-    Schema.isPattern(/^[A-Z0-9]{1,6}$/, { message: "Use 1–6 letters or digits" }),
-  ),
-  description: Schema.String,
-  operationCode: Schema.String,
-  costCentreCode: Schema.String,
-  operators: whole("the crew"),
-  runSpeed: atLeastZero("the run speed"),
-  setupMinutes: whole("the setup time"),
-  labourRate: anyNumber("the labour rate"),
-  variableRate: anyNumber("the variable overhead rate"),
-  fixedRate: anyNumber("the fixed overhead rate"),
-  minOrderQty: whole("the minimum order quantity"),
-  minOrderPenalty: anyNumber("the minimum order charge"),
-  boardWastePct: anyNumber("the board waste"),
-  minSheetWidth: sheetLimit,
-  maxSheetWidth: sheetLimit,
-  minSheetLength: sheetLimit,
-  maxSheetLength: sheetLimit,
-  minPanel: sheetLimit,
-  maxPanel: sheetLimit,
-  minChop: sheetLimit,
-  maxChop: sheetLimit,
-  deckleTrim: trimLimit,
-  chopTrim: trimLimit,
-  extraOperators: whole("the extra crew"),
-  extraOperatorsWidth: sheetLimit,
-  extraOperatorsLength: sheetLimit,
-  dayStart: Schema.String.check(
-    Schema.makeFilter((v) =>
-      v === "" || /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(v) ? undefined : "Enter a time",
+/**
+ * One box of the form: what is checked before saving (the server checks again), what a new machine
+ * has (the same as the database gives one), and how it is read from a machine and sent back.
+ */
+interface Box<V, K> {
+  readonly check: Schema.Codec<unknown, unknown>;
+  readonly blank: V;
+  readonly read: (kept: K, machine: Machine) => V;
+  /** Left out of a box that isn't a field of the machine. */
+  readonly send?: (value: V) => K;
+  /** Its field is named for the sixteenths it is kept in. */
+  readonly sixteenths?: true;
+}
+const box = <V, K>(box: Box<V, K>) => box;
+
+const number = (what: string, start = 0, ...checks: ReadonlyArray<SchemaAST.Check<number>>) =>
+  box<number | undefined, number | null>({
+    check: checks.reduce<Schema.Codec<number>>(
+      (schema, check) => schema.check(check),
+      Schema.Number.annotate({ message: `Enter ${what}` }),
     ),
-  ),
-  maxTools: optionalWhole,
-  maxKnives: optionalWhole,
-  maxReverseTools: optionalWhole,
-  minBoardFt2: optionalNumber,
-  maxOrderQty: optionalWhole,
-  alternates: Schema.Array(
-    Schema.Struct({
-      machineCode: Schema.String.check(Schema.isNonEmpty({ message: "Pick a machine" })),
-      minWidth: sheetLimit,
-      maxWidth: sheetLimit,
-    }),
-  ),
-  applyStandards: Schema.Boolean,
-  capabilities: Schema.Array(MachineCapability),
-  planning: Schema.String,
-  planningSeq: Schema.Number.annotate({ message: "Enter the board sequence" }).check(
-    Schema.isInt({ message: "Use a whole number" }),
-  ),
-  active: Schema.Boolean,
+    blank: start,
+    // Rates are null for staff without costs.view; their fields are hidden and never sent.
+    read: (kept) => kept ?? 0,
+    send: (value) => value ?? 0,
+  });
+const isWhole = Schema.isInt({ message: "Use a whole number" });
+const isNotBelow0 = Schema.isGreaterThanOrEqualTo(0, { message: "Can't be below 0" });
+const whole = (what: string, start = 0) => number(what, start, isWhole, isNotBelow0);
+
+/** In inches as typed; blank is no limit. */
+const limit = box<string, number | null>({
+  check: sheetLimit,
+  blank: "",
+  read: limitText,
+  send: toSixteenths,
+  sixteenths: true,
+});
+/** A trim in inches as typed; blank is none (0). */
+const trim = box<string, number>({
+  check: typed((v) => {
+    const inches = parseInches(v);
+    return v === "" || (Number.isFinite(inches) && inches >= 0);
+  }, "Enter inches, e.g. 0.5, or leave blank"),
+  blank: "",
+  read: (kept) => (kept === 0 ? "" : limitText(kept)),
+  send: (value) => toSixteenths(value) ?? 0,
+  sixteenths: true,
+});
+/** A whole number as typed; blank is no limit, as 0 is for some. */
+const count = box<string, number | null>({
+  check: typed((v) => /^\d*$/.test(v), "Use a whole number, or leave blank"),
+  blank: "",
+  read: (kept) => (kept === null ? "" : String(kept)),
+  send: (value) => (value.trim() === "" ? null : Number(value)),
+});
+const code = box<string, string | null>({
+  check: Schema.String,
+  blank: NONE,
+  read: (kept) => kept ?? NONE,
+  send: (value) => (value === NONE ? null : value),
 });
 
-interface MachineValues {
-  code: string;
-  description: string;
-  operationCode: string;
-  costCentreCode: string;
-  operators: number | undefined;
-  runSpeed: number | undefined;
-  setupMinutes: number | undefined;
-  labourRate: number | undefined;
-  variableRate: number | undefined;
-  fixedRate: number | undefined;
-  minOrderQty: number | undefined;
-  minOrderPenalty: number | undefined;
-  boardWastePct: number | undefined;
-  /** Sheet limits in inches as typed; blank = no limit. */
-  minSheetWidth: string;
-  maxSheetWidth: string;
-  minSheetLength: string;
-  maxSheetLength: string;
-  minPanel: string;
-  maxPanel: string;
-  minChop: string;
-  maxChop: string;
-  deckleTrim: string;
-  chopTrim: string;
-  extraOperators: number | undefined;
-  extraOperatorsWidth: string;
-  extraOperatorsLength: string;
-  /** "HH:MM", or blank. */
-  dayStart: string;
-  /** Whole numbers as typed; blank = no limit. */
-  maxTools: string;
-  maxKnives: string;
-  maxReverseTools: string;
-  minBoardFt2: string;
-  maxOrderQty: string;
-  /** Kept alternates (WIPm002a), in order; widths in inches as typed, blank = no limit. */
-  alternates: ReadonlyArray<AlternateValues>;
+const boxes = {
+  code: box<string, string>({
+    check: Schema.String.check(
+      Schema.isPattern(/^[A-Z0-9]{1,6}$/, { message: "Use 1–6 letters or digits" }),
+    ),
+    blank: "",
+    read: (kept) => kept,
+  }),
+  description: box<string, string>({
+    check: Schema.String,
+    blank: "",
+    read: (kept) => kept,
+    send: (value) => value.trim(),
+  }),
+  operationCode: code,
+  costCentreCode: code,
+  operators: whole("the crew", 1),
+  runSpeed: number("the run speed", 0, isNotBelow0),
+  setupMinutes: whole("the setup time"),
+  labourRate: number("the labour rate"),
+  variableRate: number("the variable overhead rate"),
+  fixedRate: number("the fixed overhead rate"),
+  minOrderQty: whole("the minimum order quantity"),
+  minOrderPenalty: number("the minimum order charge"),
+  boardWastePct: number("the board waste"),
+  minSheetWidth: limit,
+  maxSheetWidth: limit,
+  minSheetLength: limit,
+  maxSheetLength: limit,
+  minPanel: limit,
+  maxPanel: limit,
+  minChop: limit,
+  maxChop: limit,
+  deckleTrim: trim,
+  chopTrim: trim,
+  extraOperators: whole("the extra crew"),
+  extraOperatorsWidth: limit,
+  extraOperatorsLength: limit,
+  dayStart: box<string, string | null>({
+    check: typed((v) => /^(([01][0-9]|2[0-3]):[0-5][0-9])?$/.test(v), "Enter a time"),
+    blank: "",
+    read: (kept) => kept ?? "",
+    send: (value) => value || null,
+  }),
+  maxTools: count,
+  maxKnives: count,
+  maxReverseTools: count,
+  minBoardFt2: {
+    ...count,
+    check: typed((v) => Number(v) >= 0 && Number(v) < Infinity, "Enter a number, or leave blank"),
+  },
+  maxOrderQty: { ...count, send: (value: string) => Number(value) || null },
+  /** Kept alternates (WIPm002a), in order. */
+  alternates: box<ReadonlyArray<AlternateValues>, Machine["alternates"]>({
+    check: Schema.Array(
+      Schema.Struct({
+        machineCode: Schema.String.check(Schema.isNonEmpty({ message: "Pick a machine" })),
+        minWidth: sheetLimit,
+        maxWidth: sheetLimit,
+      }),
+    ),
+    blank: [],
+    read: (kept) =>
+      kept.map((a) => ({
+        machineCode: a.machineCode,
+        minWidth: limitText(a.minSheetWidth16ths),
+        maxWidth: limitText(a.maxSheetWidth16ths),
+      })),
+    send: (value) =>
+      value.map((a) => ({
+        machineCode: a.machineCode,
+        minSheetWidth16ths: toSixteenths(a.minWidth),
+        maxSheetWidth16ths: toSixteenths(a.maxWidth),
+      })),
+  }),
   /** After saving, carry the standards to spec routes and open jobs (`applyMachineStandards`). */
-  applyStandards: boolean;
-  capabilities: ReadonlyArray<MachineCapability>;
+  applyStandards: box<boolean, unknown>({
+    check: Schema.Boolean,
+    blank: false,
+    read: () => false,
+  }),
+  capabilities: box<ReadonlyArray<MachineCapability>, ReadonlyArray<MachineCapability>>({
+    check: Schema.Array(MachineCapability),
+    blank: [],
+    read: (kept) => [...kept],
+    send: (value) => value,
+  }),
   /** OWN_LINE, NONE, or the code of the machine whose board line carries this one. */
-  planning: string;
-  planningSeq: number | undefined;
-  active: boolean;
-}
-
-interface AlternateValues {
-  machineCode: string;
-  minWidth: string;
-  maxWidth: string;
-}
-
-/** A new machine starts with the same values the database gives one. */
-const newMachine: MachineValues = {
-  code: "",
-  description: "",
-  operationCode: NONE,
-  costCentreCode: NONE,
-  operators: 1,
-  runSpeed: 0,
-  setupMinutes: 0,
-  labourRate: 0,
-  variableRate: 0,
-  fixedRate: 0,
-  minOrderQty: 0,
-  minOrderPenalty: 0,
-  boardWastePct: 0,
-  minSheetWidth: "",
-  maxSheetWidth: "",
-  minSheetLength: "",
-  maxSheetLength: "",
-  minPanel: "",
-  maxPanel: "",
-  minChop: "",
-  maxChop: "",
-  deckleTrim: "",
-  chopTrim: "",
-  extraOperators: 0,
-  extraOperatorsWidth: "",
-  extraOperatorsLength: "",
-  dayStart: "",
-  maxTools: "",
-  maxKnives: "",
-  maxReverseTools: "",
-  minBoardFt2: "",
-  maxOrderQty: "",
-  alternates: [],
-  applyStandards: false,
-  capabilities: [],
-  planning: NONE,
-  planningSeq: 0,
-  active: true,
+  planning: box<string, unknown>({
+    check: Schema.String,
+    blank: NONE,
+    read: (_, m) => (m.isPlanningResource ? OWN_LINE : (m.planningResourceCode ?? NONE)),
+  }),
+  planningSeq: number("the board sequence", 0, isWhole),
+  active: box<boolean, boolean>({
+    check: Schema.Boolean,
+    blank: true,
+    read: (kept) => kept,
+    send: (value) => value,
+  }),
 };
 
-const valuesOf = (m: Machine): MachineValues => ({
-  code: m.code,
-  description: m.description,
-  operationCode: m.operationCode ?? NONE,
-  costCentreCode: m.costCentreCode ?? NONE,
-  operators: m.operators,
-  runSpeed: m.runSpeed,
-  setupMinutes: m.setupMinutes,
-  // Rates are null for staff without costs.view; their fields are hidden and never sent.
-  labourRate: m.labourRate ?? 0,
-  variableRate: m.variableRate ?? 0,
-  fixedRate: m.fixedRate ?? 0,
-  minOrderQty: m.minOrderQty,
-  minOrderPenalty: m.minOrderPenalty ?? 0,
-  boardWastePct: m.boardWastePct,
-  minSheetWidth: limitText(m.minSheetWidth16ths),
-  maxSheetWidth: limitText(m.maxSheetWidth16ths),
-  minSheetLength: limitText(m.minSheetLength16ths),
-  maxSheetLength: limitText(m.maxSheetLength16ths),
-  minPanel: limitText(m.minPanel16ths),
-  maxPanel: limitText(m.maxPanel16ths),
-  minChop: limitText(m.minChop16ths),
-  maxChop: limitText(m.maxChop16ths),
-  deckleTrim: trimText(m.deckleTrim16ths),
-  chopTrim: trimText(m.chopTrim16ths),
-  extraOperators: m.extraOperators,
-  extraOperatorsWidth: limitText(m.extraOperatorsWidth16ths),
-  extraOperatorsLength: limitText(m.extraOperatorsLength16ths),
-  dayStart: m.dayStart ?? "",
-  maxTools: textOf(m.maxTools),
-  maxKnives: textOf(m.maxKnives),
-  maxReverseTools: textOf(m.maxReverseTools),
-  minBoardFt2: textOf(m.minBoardFt2),
-  maxOrderQty: textOf(m.maxOrderQty),
-  alternates: m.alternates.map((a) => ({
-    machineCode: a.machineCode,
-    minWidth: limitText(a.minSheetWidth16ths),
-    maxWidth: limitText(a.maxSheetWidth16ths),
-  })),
-  applyStandards: false,
-  capabilities: [...m.capabilities],
-  planning: m.isPlanningResource ? OWN_LINE : (m.planningResourceCode ?? NONE),
-  planningSeq: m.planningSeq,
-  active: m.active,
-});
+interface AlternateValues {
+  readonly machineCode: string;
+  readonly minWidth: string;
+  readonly maxWidth: string;
+}
+type Boxes = typeof boxes;
+type MachineValues = { [Name in keyof Boxes]: Boxes[Name]["blank"] };
+type NameOf<V> = {
+  [Name in keyof Boxes]: [Boxes[Name]["blank"], V] extends [V, Boxes[Name]["blank"]] ? Name : never;
+}[keyof Boxes];
 
-const formValuesOf = (machine: Machine | undefined): MachineValues =>
-  machine === undefined ? newMachine : valuesOf(machine);
+const each = (read: (box: Box<unknown, unknown>, name: string) => unknown) =>
+  Object.fromEntries(
+    Object.entries(boxes).map(([name, box]) => [name, read(box as Box<unknown, unknown>, name)]),
+  );
+
+const MachineForm = Schema.Struct(
+  each((box) => box.check) as { [Name in keyof Boxes]: Schema.Codec<MachineValues[Name]> },
+);
+
+const keptAs = (name: string, box: Box<unknown, unknown>) =>
+  box.sixteenths ? `${name}16ths` : name;
+
+const formValuesOf = (machine: Machine | undefined) =>
+  each((box, name) =>
+    machine === undefined
+      ? box.blank
+      : box.read(machine[keptAs(name, box) as keyof Machine], machine),
+  ) as MachineValues;
 
 /** The rates and minimum charge, which only staff with `costs.view` see and send. */
-const costsOf = (v: MachineValues) => ({
-  labourRate: v.labourRate ?? 0,
-  variableRate: v.variableRate ?? 0,
-  fixedRate: v.fixedRate ?? 0,
-  minOrderPenalty: v.minOrderPenalty ?? 0,
-});
+const costs = ["labourRate", "variableRate", "fixedRate", "minOrderPenalty"];
 
 /**
  * Everything but the code, as `createMachine` and `updateMachine` take it. Without
  * `seeCosts` the rates are left out, so a change keeps them (a new machine gets 0).
  */
-const settingsOf = (v: MachineValues, seeCosts: boolean) => ({
-  ...(seeCosts ? costsOf(v) : {}),
-  description: v.description.trim(),
-  operationCode: v.operationCode === NONE ? null : v.operationCode,
-  costCentreCode: v.costCentreCode === NONE ? null : v.costCentreCode,
-  operators: v.operators ?? 0,
-  runSpeed: v.runSpeed ?? 0,
-  setupMinutes: v.setupMinutes ?? 0,
-  minOrderQty: v.minOrderQty ?? 0,
-  boardWastePct: v.boardWastePct ?? 0,
-  minSheetWidth16ths: toSixteenths(v.minSheetWidth) ?? null,
-  maxSheetWidth16ths: toSixteenths(v.maxSheetWidth) ?? null,
-  minSheetLength16ths: toSixteenths(v.minSheetLength) ?? null,
-  maxSheetLength16ths: toSixteenths(v.maxSheetLength) ?? null,
-  minPanel16ths: toSixteenths(v.minPanel) ?? null,
-  maxPanel16ths: toSixteenths(v.maxPanel) ?? null,
-  minChop16ths: toSixteenths(v.minChop) ?? null,
-  maxChop16ths: toSixteenths(v.maxChop) ?? null,
-  deckleTrim16ths: toTrim(v.deckleTrim),
-  chopTrim16ths: toTrim(v.chopTrim),
-  extraOperators: v.extraOperators ?? 0,
-  extraOperatorsWidth16ths: toSixteenths(v.extraOperatorsWidth) ?? null,
-  extraOperatorsLength16ths: toSixteenths(v.extraOperatorsLength) ?? null,
-  dayStart: v.dayStart === "" ? null : v.dayStart,
-  maxTools: blankOr(v.maxTools),
-  maxKnives: blankOr(v.maxKnives),
-  maxReverseTools: blankOr(v.maxReverseTools),
-  minBoardFt2: blankOr(v.minBoardFt2),
-  maxOrderQty:
-    v.maxOrderQty.trim() === "" || Number(v.maxOrderQty) <= 0 ? null : Number(v.maxOrderQty),
-  alternates: v.alternates.map((a) => ({
-    machineCode: a.machineCode,
-    minSheetWidth16ths: toSixteenths(a.minWidth) ?? null,
-    maxSheetWidth16ths: toSixteenths(a.maxWidth) ?? null,
-  })),
-  capabilities: v.capabilities,
-  isPlanningResource: v.planning === OWN_LINE,
-  planningResourceCode: v.planning === OWN_LINE || v.planning === NONE ? null : v.planning,
-  planningSeq: v.planningSeq ?? 0,
-  active: v.active,
-});
+const settingsOf = (values: MachineValues, seeCosts: boolean) =>
+  ({
+    ...Object.fromEntries(
+      Object.entries(boxes as Record<string, Box<unknown, unknown>>).flatMap(([name, box]) =>
+        box.send && (seeCosts || !costs.includes(name))
+          ? [[keptAs(name, box), box.send(values[name as keyof MachineValues])]]
+          : [],
+      ),
+    ),
+    isPlanningResource: values.planning === OWN_LINE,
+    planningResourceCode: [OWN_LINE, NONE].includes(values.planning) ? null : values.planning,
+  }) as Omit<CreateMachineInput, "code">;
 
-/** Which machine the dialog is for: a new one, or the code of one to change. */
 export type MachineDialogTarget =
   | { readonly kind: "new" }
   | { readonly kind: "edit"; code: string };
@@ -389,14 +316,12 @@ function MachineFormBody({
   machine,
   onDone,
 }: {
-  /** The machine to change; omit to add one. */
   readonly machine?: Machine;
   readonly onDone: () => void;
 }) {
-  const create = useAtomSet(createMachineMutation, { mode: "promiseExit" });
-  const update = useAtomSet(updateMachineMutation, { mode: "promiseExit" });
+  const create = useSave(createMachineMutation, [machinesKey]);
+  const update = useSave(updateMachineMutation, [machinesKey]);
   const apply = useAtomSet(applyMachineStandardsMutation, { mode: "promiseExit" });
-  const [serverError, setServerError] = useState<string | null>(null);
   const operations = AsyncResult.getOrElse(useAtomValue(operationCodesAtom), () => []);
   const costCentres = AsyncResult.getOrElse(useAtomValue(costCentreCodesAtom), () => []);
   const machines = AsyncResult.getOrElse(useAtomValue(allMachinesAtom), () => []);
@@ -411,54 +336,37 @@ function MachineFormBody({
     defaultValues: opened,
     validators: { onChange: Schema.toStandardSchemaV1(MachineForm) },
     onSubmit: async ({ value }) => {
-      setServerError(null);
-      const exit: Exit.Exit<Machine, unknown> = isNew
-        ? await create({
-            payload: { code: value.code, ...settingsOf(value, seeCosts) },
-            reactivityKeys: [machinesKey],
-          })
-        : await update({
-            payload: {
-              code: value.code,
-              ...shared.changes((v) => settingsOf(v, seeCosts)),
-            },
-            reactivityKeys: [machinesKey],
+      const { code } = value;
+      const saved = await (isNew
+        ? create.run({ code, ...settingsOf(value, seeCosts) })
+        : update.run({ code, ...shared.changes((v) => settingsOf(v, seeCosts)) }));
+      if (!saved) return shared.refused();
+      toast.success(isNew ? `Machine ${code} added` : `Machine ${code} saved`, {
+        // Specs are costed from the quoting rates, so a save changes no item's cost: offer
+        // to recost the items that run on it (OrderlineBOX's "recost spec process cost").
+        ...(!isNew && canRecost
+          ? {
+              action: {
+                label: "Recost items",
+                onClick: () => void navigate({ to: "/specs/recost", search: { machine: code } }),
+              },
+            }
+          : {}),
+      });
+      if (!isNew && value.applyStandards) {
+        const applied = await apply({ payload: { code }, reactivityKeys: [machinesKey] });
+        if (Exit.isSuccess(applied)) {
+          const { specRouteOps, jobOperations } = applied.value;
+          toast.success(`${code}'s standards carried over`, {
+            description: `${specRouteOps} spec route step${specRouteOps === 1 ? "" : "s"} and ${jobOperations} job step${jobOperations === 1 ? "" : "s"} changed`,
           });
-      if (Exit.isSuccess(exit)) {
-        toast.success(isNew ? `Machine ${value.code} added` : `Machine ${value.code} saved`, {
-          // Specs are costed from the quoting rates, so a save changes no item's cost: offer
-          // to recost the items that run on it (OrderlineBOX's "recost spec process cost").
-          ...(!isNew && canRecost
-            ? {
-                action: {
-                  label: "Recost items",
-                  onClick: () =>
-                    void navigate({ to: "/specs/recost", search: { machine: value.code } }),
-                },
-              }
-            : {}),
-        });
-        if (!isNew && value.applyStandards) {
-          const applied = await apply({
-            payload: { code: value.code },
-            reactivityKeys: [machinesKey],
+        } else {
+          toast.error("Couldn't carry the standards over", {
+            description: describeExit(applied) ?? undefined,
           });
-          if (Exit.isSuccess(applied)) {
-            const { specRouteOps, jobOperations } = applied.value;
-            toast.success(`${value.code}'s standards carried over`, {
-              description: `${specRouteOps} spec route step${specRouteOps === 1 ? "" : "s"} and ${jobOperations} job step${jobOperations === 1 ? "" : "s"} changed`,
-            });
-          } else {
-            toast.error("Couldn't carry the standards over", {
-              description: describeExit(applied) ?? undefined,
-            });
-          }
         }
-        onDone();
-      } else {
-        shared.refused();
-        setServerError(describeExit(exit));
       }
+      onDone();
     },
   });
   const shared = useSharedForm(form, {
@@ -467,12 +375,11 @@ function MachineFormBody({
     names: { operators: "Crew", planning: "Planning board line" },
   });
 
+  const nameOf = (c: { code: string; description: string }) =>
+    c.description ? `${c.code} · ${c.description}` : c.code;
   const codeOptions = (codes: ReadonlyArray<{ code: string; description: string }>) => [
     { value: NONE, label: "None" },
-    ...codes.map((c) => ({
-      value: c.code,
-      label: c.description ? `${c.code} · ${c.description}` : c.code,
-    })),
+    ...codes.map((c) => ({ value: c.code, label: nameOf(c) })),
   ];
   const planningOptions = [
     { value: OWN_LINE, label: "Its own line on the board" },
@@ -481,6 +388,25 @@ function MachineFormBody({
       .filter((m) => m.code !== opened.code && (m.isPlanningResource || m.code === opened.planning))
       .map((m) => ({ value: m.code, label: `On ${m.code}'s line · ${m.description}` })),
   ];
+
+  const texts = (
+    input: Omit<ComponentProps<typeof Input>, "className">,
+    ...named: ReadonlyArray<[name: NameOf<string>, label: string]>
+  ) =>
+    named.map(([name, label]) => (
+      <form.AppField key={name} name={name}>
+        {(f) => <f.TextField label={label} {...input} />}
+      </form.AppField>
+    ));
+  const numbers = (
+    input: Pick<ComponentProps<typeof Input>, "min" | "step">,
+    ...named: ReadonlyArray<[name: NameOf<number | undefined>, label: string]>
+  ) =>
+    named.map(([name, label]) => (
+      <form.AppField key={name} name={name}>
+        {(f) => <f.NumberField label={label} {...input} />}
+      </form.AppField>
+    ));
 
   useDirtyDialog(useFormDirty(form));
   return (
@@ -506,55 +432,41 @@ function MachineFormBody({
           ) : (
             <div />
           )}
-          <form.AppField name="description">
-            {(f) => <f.TextField label="Description" autoComplete="off" />}
-          </form.AppField>
-          <form.AppField name="operationCode">
-            {(f) => (
-              <f.SelectField
-                label="Operation"
-                className="sm:col-span-2"
-                options={codeOptions(operations)}
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="costCentreCode">
-            {(f) => (
-              <f.SelectField
-                label="Cost centre"
-                className="sm:col-span-2"
-                options={codeOptions(costCentres)}
-              />
-            )}
-          </form.AppField>
+          {texts({ autoComplete: "off" }, ["description", "Description"])}
+          {(
+            [
+              ["operationCode", "Operation", operations],
+              ["costCentreCode", "Cost centre", costCentres],
+            ] as const
+          ).map(([name, label, codes]) => (
+            <form.AppField key={name} name={name}>
+              {(f) => (
+                <f.SelectField
+                  label={label}
+                  className="sm:col-span-2"
+                  options={codeOptions(codes)}
+                />
+              )}
+            </form.AppField>
+          ))}
         </div>
 
         <FieldSet>
           <FieldLegend>Speed and crew</FieldLegend>
           <div className="grid gap-4 sm:grid-cols-3">
-            <form.AppField name="runSpeed">
-              {(f) => <f.NumberField label="Run speed (/h)" min={0} step="any" />}
-            </form.AppField>
-            <form.AppField name="setupMinutes">
-              {(f) => <f.NumberField label="Setup (min)" min={0} step={1} />}
-            </form.AppField>
-            <form.AppField name="operators">
-              {(f) => <f.NumberField label="Crew" min={0} step={1} />}
-            </form.AppField>
-            <form.AppField name="extraOperators">
-              {(f) => <f.NumberField label="Extra operators" min={0} step={1} />}
-            </form.AppField>
-            <form.AppField name="extraOperatorsWidth">
-              {(f) => (
-                <f.TextField label="On sheets wider than" reads="size" placeholder="inches" />
-              )}
-            </form.AppField>
-            <form.AppField name="extraOperatorsLength">
-              {(f) => <f.TextField label="Or longer than" reads="size" placeholder="inches" />}
-            </form.AppField>
-            <form.AppField name="dayStart">
-              {(f) => <f.TextField label="Day starts" type="time" />}
-            </form.AppField>
+            {numbers({ min: 0, step: "any" }, ["runSpeed", "Run speed (/h)"])}
+            {numbers(
+              { min: 0, step: 1 },
+              ["setupMinutes", "Setup (min)"],
+              ["operators", "Crew"],
+              ["extraOperators", "Extra operators"],
+            )}
+            {texts(
+              { reads: "size", placeholder: "inches" },
+              ["extraOperatorsWidth", "On sheets wider than"],
+              ["extraOperatorsLength", "Or longer than"],
+            )}
+            {texts({ type: "time" }, ["dayStart", "Day starts"])}
           </div>
           <p className="text-muted-foreground text-xs">
             Working hours come from the working week and calendar
@@ -583,36 +495,19 @@ function MachineFormBody({
             warns when a job's sheet is outside these and offers machines it fits.
           </p>
           <div className="grid gap-4 sm:grid-cols-4">
-            <form.AppField name="minSheetWidth">
-              {(f) => <f.TextField label="Width from" reads="size" />}
-            </form.AppField>
-            <form.AppField name="maxSheetWidth">
-              {(f) => <f.TextField label="Width to" reads="size" />}
-            </form.AppField>
-            <form.AppField name="minSheetLength">
-              {(f) => <f.TextField label="Length from" reads="size" />}
-            </form.AppField>
-            <form.AppField name="maxSheetLength">
-              {(f) => <f.TextField label="Length to" reads="size" />}
-            </form.AppField>
-            <form.AppField name="minPanel">
-              {(f) => <f.TextField label="Panel from" reads="size" />}
-            </form.AppField>
-            <form.AppField name="maxPanel">
-              {(f) => <f.TextField label="Panel to" reads="size" />}
-            </form.AppField>
-            <form.AppField name="minChop">
-              {(f) => <f.TextField label="Cut length from" reads="size" />}
-            </form.AppField>
-            <form.AppField name="maxChop">
-              {(f) => <f.TextField label="Cut length to" reads="size" />}
-            </form.AppField>
-            <form.AppField name="deckleTrim">
-              {(f) => <f.TextField label="Width trim" reads="size" />}
-            </form.AppField>
-            <form.AppField name="chopTrim">
-              {(f) => <f.TextField label="Length trim" reads="size" />}
-            </form.AppField>
+            {texts(
+              { reads: "size" },
+              ["minSheetWidth", "Width from"],
+              ["maxSheetWidth", "Width to"],
+              ["minSheetLength", "Length from"],
+              ["maxSheetLength", "Length to"],
+              ["minPanel", "Panel from"],
+              ["maxPanel", "Panel to"],
+              ["minChop", "Cut length from"],
+              ["maxChop", "Cut length to"],
+              ["deckleTrim", "Width trim"],
+              ["chopTrim", "Length trim"],
+            )}
           </div>
           <p className="text-muted-foreground text-xs">
             Panels are a box's length and width panels; the cut length is the sheet length it cuts
@@ -625,15 +520,12 @@ function MachineFormBody({
           <FieldSet>
             <FieldLegend>Hourly rates</FieldLegend>
             <div className="grid gap-4 sm:grid-cols-3">
-              <form.AppField name="labourRate">
-                {(f) => <f.NumberField label="Labour" step="any" />}
-              </form.AppField>
-              <form.AppField name="variableRate">
-                {(f) => <f.NumberField label="Variable overheads" step="any" />}
-              </form.AppField>
-              <form.AppField name="fixedRate">
-                {(f) => <f.NumberField label="Fixed overheads" step="any" />}
-              </form.AppField>
+              {numbers(
+                { step: "any" },
+                ["labourRate", "Labour"],
+                ["variableRate", "Variable overheads"],
+                ["fixedRate", "Fixed overheads"],
+              )}
             </div>
             <p className="text-muted-foreground text-sm">
               Labour is for one operator, everything included. Once a rate is entered, quotes cost
@@ -645,38 +537,26 @@ function MachineFormBody({
         <FieldSet>
           <FieldLegend>Minimums and waste</FieldLegend>
           <div className="grid gap-4 sm:grid-cols-3">
-            <form.AppField name="minOrderQty">
-              {(f) => <f.NumberField label="Minimum order quantity" min={0} step={1} />}
-            </form.AppField>
-            {seeCosts && (
-              <form.AppField name="minOrderPenalty">
-                {(f) => <f.NumberField label="Minimum order charge" step="any" />}
-              </form.AppField>
+            {numbers({ min: 0, step: 1 }, ["minOrderQty", "Minimum order quantity"])}
+            {seeCosts && numbers({ step: "any" }, ["minOrderPenalty", "Minimum order charge"])}
+            {numbers({ step: "any" }, ["boardWastePct", "Board waste (%)"])}
+            {texts(
+              { inputMode: "decimal" },
+              ["minBoardFt2", "Least board per order (ft²)"],
+              ["maxOrderQty", "Largest order quantity"],
             )}
-            <form.AppField name="boardWastePct">
-              {(f) => <f.NumberField label="Board waste (%)" step="any" />}
-            </form.AppField>
-            <form.AppField name="minBoardFt2">
-              {(f) => <f.TextField label="Least board per order (ft²)" inputMode="decimal" />}
-            </form.AppField>
-            <form.AppField name="maxOrderQty">
-              {(f) => <f.TextField label="Largest order quantity" inputMode="decimal" />}
-            </form.AppField>
           </div>
         </FieldSet>
 
         <FieldSet>
           <FieldLegend>Tooling</FieldLegend>
           <div className="grid gap-4 sm:grid-cols-3">
-            <form.AppField name="maxTools">
-              {(f) => <f.TextField label="Most tools" inputMode="decimal" />}
-            </form.AppField>
-            <form.AppField name="maxKnives">
-              {(f) => <f.TextField label="Most knives" inputMode="decimal" />}
-            </form.AppField>
-            <form.AppField name="maxReverseTools">
-              {(f) => <f.TextField label="Most reverse tools" inputMode="decimal" />}
-            </form.AppField>
+            {texts(
+              { inputMode: "decimal" },
+              ["maxTools", "Most tools"],
+              ["maxKnives", "Most knives"],
+              ["maxReverseTools", "Most reverse tools"],
+            )}
           </div>
           <p className="text-muted-foreground text-xs">
             Blank is no limit. A job needs a scoring tool for each cross score line, a reverse tool
@@ -708,48 +588,32 @@ function MachineFormBody({
                       >
                         <Choice
                           value={row.machineCode}
-                          onChange={(machineCode) =>
-                            set(rows.map((r, j) => (j === i ? { ...r, machineCode } : r)))
-                          }
-                          options={choices.map((m) => [
-                            m.code,
-                            m.description ? `${m.code} · ${m.description}` : m.code,
-                          ])}
+                          onChange={(machineCode) => set(rows.with(i, { ...row, machineCode }))}
+                          options={choices.map((m) => [m.code, nameOf(m)])}
                           placeholder="Machine"
                           className="w-full"
                           aria-label={`Alternate ${i + 1} machine`}
                         />
-                        <Input
-                          aria-label={`Alternate ${i + 1} width from`}
-                          placeholder="Width from"
-                          autoComplete="off"
-                          value={row.minWidth}
-                          onChange={(e) =>
-                            set(
-                              rows.map((r, j) =>
-                                j === i ? { ...r, minWidth: e.target.value } : r,
-                              ),
-                            )
-                          }
-                        />
-                        <Input
-                          aria-label={`Alternate ${i + 1} width to`}
-                          placeholder="Width to"
-                          autoComplete="off"
-                          value={row.maxWidth}
-                          onChange={(e) =>
-                            set(
-                              rows.map((r, j) =>
-                                j === i ? { ...r, maxWidth: e.target.value } : r,
-                              ),
-                            )
-                          }
-                        />
+                        {(
+                          [
+                            ["minWidth", "from"],
+                            ["maxWidth", "to"],
+                          ] as const
+                        ).map(([end, word]) => (
+                          <Input
+                            key={end}
+                            aria-label={`Alternate ${i + 1} width ${word}`}
+                            placeholder={`Width ${word}`}
+                            autoComplete="off"
+                            value={row[end]}
+                            onChange={(e) => set(rows.with(i, { ...row, [end]: e.target.value }))}
+                          />
+                        ))}
                         <Button
                           variant="ghost"
                           size="icon"
                           aria-label={`Remove alternate ${i + 1}`}
-                          onClick={() => set(rows.filter((_, j) => j !== i))}
+                          onClick={() => set(rows.toSpliced(i, 1))}
                         >
                           <XIcon />
                         </Button>
@@ -816,9 +680,7 @@ function MachineFormBody({
             <form.AppField name="planning">
               {(f) => <f.SelectField label="Planned on" options={planningOptions} />}
             </form.AppField>
-            <form.AppField name="planningSeq">
-              {(f) => <f.NumberField label="Board sequence" step={1} />}
-            </form.AppField>
+            {numbers({ step: 1 }, ["planningSeq", "Board sequence"])}
           </div>
         </FieldSet>
 
@@ -835,7 +697,7 @@ function MachineFormBody({
         )}
 
         {shared.notice}
-        <Refusal message={serverError} />
+        <Refusal message={create.error ?? update.error} />
       </div>
 
       <DialogButtons framed onCancel={onDone}>

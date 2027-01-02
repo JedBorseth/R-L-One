@@ -1,15 +1,16 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { OperatorAccount, ReferenceCode } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
+import { submits } from "@/components/dialog-parts";
 import { Section } from "@/components/page";
 import { ErrorMessage, QueryView } from "@/components/query-view";
+import { column, mono } from "@/components/setup/setup-parts";
 import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
+import { useSave } from "@/lib/use-save";
 import { operatorAccountKeys, operatorAccountsAtom, setOperatorAccountAtom } from "@/rpc/floor";
 import { operatorsAtom } from "@/rpc/production";
 
@@ -29,12 +30,8 @@ function Operators({ links }: { readonly links: ReadonlyArray<OperatorAccount> }
   const { canCall } = useAccess();
   const operators = AsyncResult.getOrElse(useAtomValue(operatorsAtom), () => []);
   const columns: ReadonlyArray<Column<ReferenceCode>> = [
-    {
-      header: "Code",
-      cell: (o) => <span className="font-mono">{o.code}</span>,
-      sort: (o) => o.code,
-    },
-    { header: "Operator", cell: (o) => o.description || "—", sort: (o) => o.description },
+    column("Code", (o) => o.code, mono),
+    column("Operator", (o) => o.description),
     {
       header: "Microsoft 365 account",
       cell: (o) => {
@@ -61,27 +58,12 @@ function AccountForm({
   readonly operator: ReferenceCode;
   readonly email: string | null;
 }) {
-  const save = useAtomSet(setOperatorAccountAtom, { mode: "promiseExit" });
+  const save = useSave(setOperatorAccountAtom, operatorAccountKeys);
   const [text, setText] = useState(email ?? "");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const send = async (next: string | null) => {
-    setPending(true);
-    setError(null);
-    const exit = await save({
-      payload: { operatorCode: operator.code, email: next },
-      reactivityKeys: operatorAccountKeys,
-    });
-    setPending(false);
-    if (Exit.isFailure(exit)) setError(describeExit(exit));
-  };
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    const value = text.trim().toLowerCase();
-    void send(value === "" ? null : value);
-  };
+  const typed = text.trim().toLowerCase();
+  const send = (next: string | null) => save.run({ operatorCode: operator.code, email: next });
   return (
-    <form onSubmit={submit} className="grid gap-1">
+    <form onSubmit={submits(() => send(typed || null))} className="grid gap-1">
       <div className="flex items-center gap-2">
         <StaffInput
           fill="email"
@@ -95,17 +77,17 @@ function AccountForm({
           type="submit"
           size="sm"
           variant="outline"
-          disabled={pending || text.trim().toLowerCase() === (email ?? "")}
+          disabled={save.busy || typed === (email ?? "")}
         >
           Save
         </Button>
         {email !== null && (
-          <Button size="sm" variant="ghost" disabled={pending} onClick={() => send(null)}>
+          <Button size="sm" variant="ghost" disabled={save.busy} onClick={() => send(null)}>
             Unlink
           </Button>
         )}
       </div>
-      {error && <ErrorMessage message={error} />}
+      {save.error && <ErrorMessage message={save.error} />}
     </form>
   );
 }

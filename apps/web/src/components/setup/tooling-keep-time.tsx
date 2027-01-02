@@ -1,79 +1,53 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { MAX_TOOLING_MONTHS, type ToolingSettings } from "@rl-one/domain";
-import { ClientOnly } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
-import { Labelled } from "@/components/field-box";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
+import { submits } from "@/components/dialog-parts";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { setToolingSettingsAtom, toolingSettingsAtom, toolingSettingsKey } from "@/rpc/tooling";
+import { Setting, SettingButton, useSettingSave } from "./setting-parts";
+import { LabelledInput } from "./setup-parts";
 
 /** How long a die or plate is kept after it last ran: what the disposal list lists. */
-export function ToolingKeepTimeForm() {
-  return (
-    <ClientOnly fallback={<Skeleton className="h-16 w-full" />}>
-      <LoadedForm />
-    </ClientOnly>
-  );
-}
-
-function LoadedForm() {
-  const result = useAtomValue(toolingSettingsAtom);
-  if (AsyncResult.isSuccess(result)) return <Form settings={result.value} />;
-  if (AsyncResult.isFailure(result)) {
-    return <p className="text-muted-foreground text-sm">The setting couldn't be loaded.</p>;
-  }
-  return <Skeleton className="h-16 w-full" />;
-}
+export const ToolingKeepTimeForm = () => (
+  <Setting atom={toolingSettingsAtom} failed="The setting couldn't be loaded.">
+    {(settings) => <Form settings={settings} />}
+  </Setting>
+);
 
 function Form({ settings }: { readonly settings: ToolingSettings }) {
   const id = useId();
   const canEdit = useAccess().canCall("setToolingSettings");
-  const save = useAtomSet(setToolingSettingsAtom, { mode: "promiseExit" });
+  const save = useSettingSave(setToolingSettingsAtom, [toolingSettingsKey], {
+    done: "Keep time saved",
+    failed: "Couldn't save the keep time",
+  });
   const [typed, setTyped] = useState(String(settings.keepMonths));
-  const [busy, setBusy] = useState(false);
   const keepMonths = Number(typed);
+  const submit = () =>
+    !Number.isInteger(keepMonths) || keepMonths < 1 || keepMonths > MAX_TOOLING_MONTHS
+      ? toast.error(`Enter whole months from 1 to ${MAX_TOOLING_MONTHS}`)
+      : save.run({ keepMonths });
   return (
     <form
       noValidate
       aria-label="Keeping dies and plates"
       className="flex flex-wrap items-end gap-4"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (!Number.isInteger(keepMonths) || keepMonths < 1 || keepMonths > MAX_TOOLING_MONTHS) {
-          toast.error(`Enter whole months from 1 to ${MAX_TOOLING_MONTHS}`);
-          return;
-        }
-        setBusy(true);
-        const exit = await save({
-          payload: { keepMonths },
-          reactivityKeys: [toolingSettingsKey],
-        });
-        setBusy(false);
-        if (Exit.isSuccess(exit)) toast.success("Keep time saved");
-        else toast.error("Couldn't save the keep time", { description: describeExit(exit) });
-      }}
+      onSubmit={submits(submit)}
     >
-      <Labelled tight id={id} label="Keep after last run (months)" className="w-48">
-        <Input
-          id={id}
-          inputMode="numeric"
-          disabled={!canEdit}
-          value={typed}
-          onChange={(e) => setTyped(e.target.value)}
-        />
-      </Labelled>
+      <LabelledInput
+        tight
+        id={id}
+        label="Keep after last run (months)"
+        className="w-48"
+        inputMode="numeric"
+        disabled={!canEdit}
+        value={typed}
+        onValue={setTyped}
+      />
       {canEdit && (
-        <Button type="submit" disabled={busy || keepMonths === settings.keepMonths}>
-          {busy && <Loader2Icon className="animate-spin" />}
+        <SettingButton busy={save.busy} disabled={keepMonths === settings.keepMonths}>
           Save keep time
-        </Button>
+        </SettingButton>
       )}
     </form>
   );
