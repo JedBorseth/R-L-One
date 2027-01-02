@@ -15,6 +15,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import { startJob } from "../production/jobCompletion.ts";
 import { isMaterialLine, WHOLE_ITEM_PO } from "../production/outworkSql.ts";
 import {
@@ -27,6 +28,7 @@ import { requireNoTimer } from "../production/runningTimers.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { boardNameSql } from "../shared/boardName.ts";
+import { ifGiven } from "../shared/given.ts";
 import { jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
@@ -60,7 +62,7 @@ const ItemRow = Schema.Struct({
 });
 const readItems = rowsAs(ItemRow);
 
-const StepRow = Schema.Struct({
+const readSteps = rowsOf({
   id: Schema.Int,
   woNo: Schema.Int,
   jobStatus: Schema.String,
@@ -81,9 +83,8 @@ const StepRow = Schema.Struct({
   colours: Schema.Array(Schema.String),
   quotedLabel: Schema.NullOr(Schema.String),
 });
-const readSteps = rowsAs(StepRow);
 
-const LineRow = Schema.Struct({
+const readLines = rowsOf({
   id: Schema.Int,
   status: Schema.String,
   woNo: Schema.NullOr(Schema.Int),
@@ -95,17 +96,13 @@ const LineRow = Schema.Struct({
   /** Live purchase orders for the job: its board, or steps done outside. */
   jobPoNos: Schema.Array(Schema.Int),
 });
-const readLines = rowsAs(LineRow);
 
-const PoLineRow = Schema.Struct({
+const readPoLines = rowsOf({
   id: Schema.Int,
   status: Schema.String,
   outwork: Schema.Boolean,
   woNo: Schema.NullOr(Schema.Int),
 });
-const readPoLines = rowsAs(PoLineRow);
-const readSent = rowsOf({ qty: Schema.Number });
-const readText = rowsOf({ description: Schema.String });
 
 const SEND_COLUMNS = `
   os.id, os.po_line_id AS "poLineId", os.quantity::float8 AS quantity,
@@ -180,8 +177,8 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
 
     const list = Effect.fn("OutworkRepo.list")(function* (input: ListOutworkInput) {
       const jobFilters = [
-        ...(input.woNo === undefined ? [] : [sql`w.wo_no = ${input.woNo}`]),
-        ...(input.orderNo === undefined ? [] : [sql`l.order_no = ${input.orderNo}`]),
+        ...ifGiven(input.woNo, (woNo) => sql`w.wo_no = ${woNo}`),
+        ...ifGiven(input.orderNo, (orderNo) => sql`l.order_no = ${orderNo}`),
       ];
       const openLine = input.openOnly ? [sql`pol.status IN ('open', 'part_received')`] : [];
       const rows = yield* sql`
@@ -256,7 +253,7 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
             SELECT o.id FROM job_operations o JOIN works_orders w ON w.wo_no = o.wo_no
             WHERE o.id = ${input.operationId}
             FOR UPDATE OF w, o
-          `.pipe(Effect.orDie);
+          `;
         const [step] = yield* sql`
             SELECT o.id, o.wo_no AS "woNo", w.status AS "jobStatus",
                    o.completed_at IS NOT NULL AS complete, o.outside_process_code AS "processCode",
@@ -320,12 +317,12 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
               SET outside_process_code = ${processCode}, planned_on = NULL, sequence_on_day = NULL,
                   date_locked = false
               WHERE id = ${step.id}
-            `.pipe(Effect.orDie);
+            `;
         }
         const [process] = yield* sql`
             SELECT coalesce(nullif(description, ''), code) AS description FROM reference_codes
             WHERE kind = 'outside_process' AND code = ${processCode}
-          `.pipe(readText);
+          `.pipe(rowsOf({ description: Schema.String }));
         // The line covers what is left of the step, whatever it is counted in: sheets that
         // make two boxes each, or one LOT.
         const covers = step.remainingQty > 0 ? step.remainingQty : step.plannedQty;
@@ -410,12 +407,12 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
         yield* sql`
             SELECT wo_no FROM works_orders WHERE sales_order_line_id = ${input.salesOrderLineId}
             FOR UPDATE
-          `.pipe(Effect.orDie);
+          `;
         // The line too, before it is read: a line with no job has no job row to lock, and a
         // PO raised for it while this waited would be missed by the read below.
         yield* sql`
             SELECT id FROM sales_order_lines WHERE id = ${input.salesOrderLineId} FOR UPDATE
-          `.pipe(Effect.orDie);
+          `;
         const [line] = yield* sql`
             SELECT l.id, l.status, w.wo_no AS "woNo", w.status AS "jobStatus",
                    EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no) AS "isKit",
@@ -450,23 +447,25 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
         if (line.buyingPoNos.length > 0) {
           return yield* lineState(`the line is on PO ${line.buyingPoNos.join(", ")}`);
         }
-        const hasJob = line.woNo !== null && line.jobStatus !== "cancelled";
-        if (hasJob && line.jobStatus === "complete") {
-          return yield* lineState(`job ${line.woNo} has already made it`);
-        }
-        if (hasJob && line.isKit) {
-          return yield* lineState("a kit is assembled from its components, not bought whole");
-        }
-        if (hasJob && line.started) {
-          return yield* lineState(
-            `job ${line.woNo} has started: send its remaining steps out instead`,
-          );
-        }
-        if (hasJob && line.woNo !== null) yield* requireNoTimer(sql, { woNo: line.woNo });
-        if (hasJob && line.jobPoNos.length > 0) {
-          return yield* lineState(
-            `job ${line.woNo} has material or a step on PO ${line.jobPoNos.join(", ")}: cancel those lines on the PO first`,
-          );
+        const woNo = line.jobStatus === "cancelled" ? null : line.woNo;
+        if (woNo !== null) {
+          if (line.jobStatus === "complete") {
+            return yield* lineState(`job ${woNo} has already made it`);
+          }
+          if (line.isKit) {
+            return yield* lineState("a kit is assembled from its components, not bought whole");
+          }
+          if (line.started) {
+            return yield* lineState(
+              `job ${woNo} has started: send its remaining steps out instead`,
+            );
+          }
+          yield* requireNoTimer(sql, { woNo });
+          if (line.jobPoNos.length > 0) {
+            return yield* lineState(
+              `job ${woNo} has material or a step on PO ${line.jobPoNos.join(", ")}: cancel those lines on the PO first`,
+            );
+          }
         }
         return yield* purchasing.createPurchaseOrder({
           type: "back_to_back",
@@ -481,7 +480,7 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
               dueOn: input.dueOn,
               ...(input.description?.trim() ? { description: input.description.trim() } : {}),
               ...(input.supplierRef?.trim() ? { supplierRef: input.supplierRef.trim() } : {}),
-              ...(hasJob && line.woNo !== null ? { worksOrderNo: line.woNo } : {}),
+              ...(woNo === null ? {} : { worksOrderNo: woNo }),
             },
           ],
         });
@@ -491,7 +490,7 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
     );
 
     const send = Effect.fn("OutworkRepo.send")(function* (input: RecordOutworkSendInput) {
-      const read = (where: ReturnType<typeof sql.and>) =>
+      const read = (where: Statement.Fragment) =>
         sql`SELECT ${sql.literal(SEND_COLUMNS)} FROM outwork_sends os WHERE ${where}`.pipe(
           readSends,
         );
@@ -506,9 +505,7 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
         return yield* notFound("PurchaseOrderLine", input.poLineId);
       }
       if (input.idempotencyKey !== undefined) {
-        const [existing] = yield* read(
-          sql.and([sql`os.idempotency_key = ${input.idempotencyKey}`]),
-        );
+        const [existing] = yield* read(sql`os.idempotency_key = ${input.idempotencyKey}`);
         if (existing) return existing;
       }
       if (!line.outwork) {
@@ -525,7 +522,7 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
       const [sent] = yield* sql`
             SELECT coalesce(sum(quantity), 0)::float8 AS qty FROM outwork_sends
             WHERE po_line_id = ${line.id}
-          `.pipe(readSent);
+          `.pipe(rowsOf({ qty: Schema.Number }));
       const sentQty = sent?.qty ?? 0;
       if (sentQty + input.quantity < 0) {
         return yield* invalid(`only ${sentQty} was sent, so no more than that can be taken back`);
@@ -540,7 +537,7 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
             RETURNING id
           `;
       if (line.woNo !== null && input.quantity > 0) yield* startJob(sql, line.woNo);
-      const [row] = yield* read(sql.and([sql`os.id = ${inserted[0]!.id}`]));
+      const [row] = yield* read(sql`os.id = ${inserted[0]!.id}`);
       return row!;
     }, atomic(sql));
 

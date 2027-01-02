@@ -3,8 +3,9 @@ import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { completeJob, startJob } from "../production/jobCompletion.ts";
 import { requireNoTimer } from "../production/runningTimers.ts";
+import { rowsOf } from "../shared/rows.ts";
 
-const StepRow = Schema.Struct({
+const readSteps = rowsOf({
   woNo: Schema.Int,
   jobOpen: Schema.Boolean,
   bookedQty: Schema.Number,
@@ -15,10 +16,10 @@ const StepRow = Schema.Struct({
   /** Another purchase order line for the step is still open. */
   moreToCome: Schema.Boolean,
 });
-const decodeSteps = Schema.decodeUnknownEffect(Schema.Array(StepRow));
-const decodeJobs = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ open: Schema.Boolean })),
-);
+const readJobs = rowsOf({ woNo: Schema.Int, status: Schema.String });
+
+const isOpen = (job: { readonly status: string }) =>
+  job.status === "open" || job.status === "in_progress";
 
 /**
  * Books work back from a supplier onto its job step, in the step's own quantity. With its
@@ -53,7 +54,7 @@ export const returnWork = Effect.fn("Outwork.returnWork")(
     FROM job_operations o JOIN works_orders w ON w.wo_no = o.wo_no
     WHERE o.id = ${input.operationId}
     FOR UPDATE OF o, w
-  `.pipe(Effect.flatMap(decodeSteps));
+  `.pipe(readSteps);
     if (!step) return;
     yield* sql`
     UPDATE job_operations
@@ -73,7 +74,7 @@ export const returnWork = Effect.fn("Outwork.returnWork")(
     yield* requireNoTimer(sql, { woNo: step.woNo });
     yield* completeJob(sql, step.woNo);
   },
-  Effect.catchTag(["SqlError", "SchemaError"], Effect.die),
+  Effect.catchTag("SqlError", Effect.die),
 );
 
 /**
@@ -85,19 +86,12 @@ export const returnWholeItem = Effect.fn("Outwork.returnWholeItem")(function* (
   input: { readonly woNo: number; readonly complete: boolean },
 ) {
   const [job] = yield* sql`
-    SELECT status IN ('open', 'in_progress') AS open FROM works_orders
-    WHERE wo_no = ${input.woNo} FOR UPDATE
-  `.pipe(Effect.flatMap(decodeJobs));
-  if (!job?.open) return;
+    SELECT wo_no AS "woNo", status FROM works_orders WHERE wo_no = ${input.woNo} FOR UPDATE
+  `.pipe(readJobs);
+  if (!job || !isOpen(job)) return;
   yield* startJob(sql, input.woNo);
   if (input.complete) yield* completeJob(sql, input.woNo);
 }, Effect.orDie);
-
-const TakeBackRow = Schema.Struct({
-  woNo: Schema.Int,
-  status: Schema.String,
-});
-const decodeTakeBacks = Schema.decodeUnknownEffect(Schema.Array(TakeBackRow));
 
 /**
  * Undoes `returnWork` for a goods receipt that is being cancelled: the work comes off the job
@@ -116,9 +110,9 @@ export const takeBackWork = Effect.fn("Outwork.takeBackWork")(
       FROM job_operations o JOIN works_orders w ON w.wo_no = o.wo_no
       WHERE o.id = ${input.operationId}
       FOR UPDATE OF o, w
-    `.pipe(Effect.flatMap(decodeTakeBacks));
+    `.pipe(readJobs);
     if (!step) return null;
-    if (step.status !== "open" && step.status !== "in_progress") return step;
+    if (!isOpen(step)) return step;
     yield* sql`
       UPDATE job_operations
       SET booked_qty = greatest(booked_qty - ${input.goodQty}, 0),
@@ -128,16 +122,16 @@ export const takeBackWork = Effect.fn("Outwork.takeBackWork")(
     `;
     return null;
   },
-  Effect.catchTag(["SqlError", "SchemaError"], Effect.die),
+  Effect.catchTag("SqlError", Effect.die),
 );
 
 /** The job a whole-item (back-to-back) line buys, when it is no longer open. */
-export const closedWholeItemJob = Effect.fn("Outwork.closedWholeItemJob")(
-  function* (sql: SqlClient.SqlClient, woNo: number) {
-    const [job] = yield* sql`
+export const closedWholeItemJob = Effect.fn("Outwork.closedWholeItemJob")(function* (
+  sql: SqlClient.SqlClient,
+  woNo: number,
+) {
+  const [job] = yield* sql`
       SELECT wo_no AS "woNo", status FROM works_orders WHERE wo_no = ${woNo} FOR UPDATE
-    `.pipe(Effect.flatMap(decodeTakeBacks));
-    return job && job.status !== "open" && job.status !== "in_progress" ? job : null;
-  },
-  Effect.catchTag(["SqlError", "SchemaError"], Effect.die),
-);
+    `.pipe(readJobs);
+  return job && !isOpen(job) ? job : null;
+});
