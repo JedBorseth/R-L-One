@@ -27,7 +27,7 @@ const PARAMS = {
   "returns/$returnNo": distinct("customer_returns", "id", "true", 2),
   "samples/$id": distinct("spec_samples", "id", "true", 1),
   "setup/styles/$styleId": distinct("styles", "id", "true", 2),
-  "specs/$specNo": `SELECT v FROM (SELECT s.spec_no AS v, row_number() OVER (PARTITION BY v.style_id, v.status ORDER BY s.spec_no) r FROM specs s JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version) t ORDER BY r, v LIMIT 6`,
+  "specs/$specNo": `SELECT v FROM (SELECT s.item_no AS v, row_number() OVER (PARTITION BY v.style_id, v.status ORDER BY s.item_no) r FROM specs s JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version) t ORDER BY r, v LIMIT 6`,
   "stock/$partId": distinct("parts", "id", "kind", 4),
   "stock/stocktakes/$stocktakeId": distinct("stocktakes", "id", "status", 2),
   "supplier-invoices/$id": distinct("purchase_invoices", "id", "status", 2),

@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { atStart, holdCalls, stillness } from "./page.mjs";
 import { routesOf } from "./routes.mjs";
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? fallback : (process.argv[i + 1]?.startsWith("--") || process.argv[i + 1] === undefined ? true : process.argv[i + 1]); };
@@ -70,14 +71,6 @@ const describe = () => {
   return lines.join("\n");
 };
 
-/** In the page: how long its text is, or -1 while it loads, goes to another page or has controls React hasn't taken over. */
-const stillness = () => {
-  const router = window.__TSR_ROUTER__?.state;
-  if (window.asking > 0 || (router && (router.isLoading || router.status === "pending"))) return -1;
-  if (document.querySelector('[aria-busy="true"], [data-slot="skeleton"]')) return -1;
-  for (const el of document.querySelectorAll("main button, main input, main a, [role=dialog] button")) if (!Object.keys(el).some((k) => k.startsWith("__react"))) return -1;
-  return document.body.innerHTML.length;
-};
 /** In the page: messages that were up before something is pressed are out of the picture. */
 const clearToasts = () => { for (const li of document.querySelectorAll("[data-sonner-toast]")) { li.seen = true; li.style.setProperty("display", "none", "important"); } };
 
@@ -127,11 +120,7 @@ let states = 0, opens = 0; const spent = {}; const timed = async (k, f) => { con
 
 async function worker() {
   const context = await browser.newContext({ storageState, viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", timezoneId: "America/Vancouver", locale: "en-CA", acceptDownloads: true, serviceWorkers: "block", baseURL: url });
-  await context.addInitScript(() => {
-    window.print = () => {}; window.open = () => null;
-    const real = window.fetch; window.asking = 0;
-    window.fetch = (...a) => { window.asking++; return real(...a).finally(() => setTimeout(() => window.asking--, 0)); };
-  });
+  await context.addInitScript(atStart);
   for (;;) {
     const unit = queue.shift();
     if (unit === undefined) { if (busy === 0) break; await new Promise((r) => setTimeout(r, 100)); continue; }
@@ -148,31 +137,24 @@ async function worker() {
     page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|ERR_FAILED/.test(m.text())) errors.push(m.text().slice(0, 300)); });
     page.on("dialog", (d) => d.accept().catch(() => {}));
     await page.clock.setFixedTime(fixedTime);
-    // Only the calls are held: with Playwright's own routing on, the browser caches nothing and compiles the app for every page.
     let sink = calls;
-    const cdp = await context.newCDPSession(page);
-    cdp.on("Fetch.requestPaused", async ({ requestId, networkId, request }) => {
+    await holdCalls(context, page, url, async ({ raw, requests, send, answer }) => {
       pending++; traffic++; const into = sink;
-      const reply = (status, type, body) => cdp.send("Fetch.fulfillRequest", { requestId, responseCode: status, responseHeaders: [{ name: "content-type", value: type }], body: Buffer.from(body).toString("base64") });
       try {
-        const raw = request.postData ?? (request.hasPostData ? (await cdp.send("Network.getRequestPostData", { requestId: networkId })).postData : "");
-        const lines = raw.trim().startsWith("[") ? JSON.parse(raw) : raw.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
-        const blocked = lines.filter((m) => m._tag === "Request" && writes.has(m.tag));
-        const rest = lines.filter((m) => !(m._tag === "Request" && writes.has(m.tag)));
+        const blocked = requests.filter((m) => m._tag === "Request" && writes.has(m.tag));
+        const rest = requests.filter((m) => !(m._tag === "Request" && writes.has(m.tag)));
         for (const m of blocked) { const k = portless(`WRITE ${m.tag} ${JSON.stringify(m.payload)}`); into.set(k, (into.get(k) ?? 0) + 1); }
         const fake = blocked.map((m) => JSON.stringify({ _tag: "Exit", requestId: m.id, exit: { _tag: "Failure", cause: [{ _tag: "Die", defect: { name: "Error", message: "Something went wrong on the server." } }] } }));
-        if (!rest.some((m) => m._tag === "Request")) return await reply(200, "application/ndjson", `${fake.join("\n")}\n`);
-        const answer = await fetch(request.url, { method: request.method, headers: { ...request.headers, cookie }, body: rest.length === 1 && !raw.includes("\n") ? raw : `${rest.map((m) => JSON.stringify(m)).join("\n")}\n` });
-        const body = await answer.text();
+        if (!rest.some((m) => m._tag === "Request")) return await answer(200, "application/ndjson", `${fake.join("\n")}\n`);
+        const { status, type, body } = await send(cookie, rest.length === 1 && !raw.includes("\n") ? raw : `${rest.map((m) => JSON.stringify(m)).join("\n")}\n`);
         const byId = new Map(rest.filter((m) => m._tag === "Request").map((m) => [String(m.id), m]));
         for (const m of body.trim().startsWith("[") ? JSON.parse(body) : body.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l))) {
           const q = byId.get(String(m.requestId));
           if (q && m._tag === "Exit") into.set(portless(`${q.tag} ${JSON.stringify(q.payload)}`), portless(JSON.stringify(m.exit)));
         }
-        await reply(answer.status, answer.headers.get("content-type") ?? "application/ndjson", fake.length ? `${body.trimEnd()}\n${fake.join("\n")}\n` : body);
-      } catch { await cdp.send("Fetch.failRequest", { requestId, errorReason: "Aborted" }).catch(() => {}); } finally { pending--; }
+        await answer(status, type, fake.length ? `${body.trimEnd()}\n${fake.join("\n")}\n` : body);
+      } finally { pending--; }
     });
-    await cdp.send("Fetch.enable", { patterns: [{ urlPattern: `${url}/rpc*` }] });
     const settle = async (max = 25000) => {
       const end = Date.now() + max;
       let quiet = 0, last = -1;

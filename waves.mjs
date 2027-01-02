@@ -3,6 +3,7 @@
 // Every answer is held back 400 ms, so calls made together land together.
 import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { atStart, holdCalls, stillness } from "./page.mjs";
 import { routesOf } from "./routes.mjs";
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? d : process.argv[i + 1]; };
 const require = createRequire(`${arg("checkout")}/apps/e2e/`);
@@ -14,19 +15,19 @@ const c0 = await browser.newContext();
 await c0.request.post(`${url}/api/test/sign-in`, { data: { email: "zz-crawl@rlpackaging.ca", roles: ["admin"] } });
 const storageState = await c0.storageState();
 const rows = [], queue = [...routes];
-const requests = (raw) => (raw.trim().startsWith("[") ? JSON.parse(raw) : raw.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l))).filter((m) => m._tag === "Request");
+const cookie = storageState.cookies.map((c) => `${c.name}=${c.value}`).join("; ");
 await Promise.all(Array.from({ length: Number(arg("workers", 4)) }, async () => {
   for (let route; (route = queue.shift()); ) {
     const context = await browser.newContext({ storageState, viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
+    await context.addInitScript(atStart);
     const page = await context.newPage();
     let calls = [], pending = 0;
-    await page.route((u) => /^\/rpc\/?$/.test(u.pathname), async (r) => {
+    await holdCalls(context, page, url, async ({ requests, send, answer }) => {
       const at = performance.now(), into = calls; pending++;
-      const asked = requests(r.request().postData() ?? "").map((m) => `${m.tag} ${JSON.stringify(m.payload)}`);
-      try { const a = await r.fetch(); await new Promise((f) => setTimeout(f, HOLD)); await r.fulfill({ response: a }); } catch { await r.abort().catch(() => {}); }
-      into.push({ asked, start: at, end: performance.now() }); pending--;
+      const asked = requests.filter((m) => m._tag === "Request").map((m) => `${m.tag} ${JSON.stringify(m.payload)}`);
+      try { const { status, type, body } = await send(cookie); await new Promise((f) => setTimeout(f, HOLD)); await answer(status, type, body); } finally { into.push({ asked, start: at, end: performance.now() }); pending--; }
     });
-    const settle = async () => { for (let quiet = 0, n = 0; quiet < 7 && n < 120; n++) { await page.waitForTimeout(100); quiet = pending === 0 ? quiet + 1 : 0; } };
+    const settle = async () => { for (let quiet = 0, n = 0; quiet < 6 && n < 250; n++) { await page.waitForTimeout(100); quiet = pending === 0 && (await page.evaluate(stillness).catch(() => -1)) >= 0 ? quiet + 1 : 0; } };
     // The longest chain of calls, each begun after another had been answered.
     const waves = (from) => {
       const mine = calls.filter((c) => !c.asked.every((a) => /^(listNotifications|getMyPreferences|listPageEditors)/.test(a))).sort((a, b) => a.start - b.start);
