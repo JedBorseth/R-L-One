@@ -2,16 +2,15 @@ import { expect } from "@effect/vitest";
 import { BRIEF_NOTE_LENGTH, BriefRpcs, type IsoDate, staffUserWithRoles } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
-import * as SqlClient from "effect/sql/SqlClient";
 import { addDays } from "../src/production/Calendar.ts";
+import { callOff, newItem, newSpec } from "./records.ts";
 import {
   as,
   asRoles,
-  firstId,
+  type Columns,
   fixtures,
   insert,
   rpc,
-  sql,
   suite,
   testUser,
   update,
@@ -39,7 +38,7 @@ interface Step {
   readonly booked?: number;
 }
 
-/** An order line (or none) and its job, made of `board`, with `steps` in order. */
+/** An order line for 1,000 (or none) and its job, made of `board`, with `steps` in order. */
 const job = (options: {
   readonly due: IsoDate;
   readonly steps?: ReadonlyArray<Step>;
@@ -49,83 +48,62 @@ const job = (options: {
   readonly forStock?: boolean;
 }) =>
   Effect.gen(function* () {
-    const customerCode = yield* fixtures.customer();
-    const { specVersionId, specNo } = yield* fixtures.spec(customerCode);
+    const { due: dueOn, status = "open" } = options;
     const board = yield* fixtures.boardPart();
     const supplierCode = yield* fixtures.supplier();
-    if (options.board === "stock") {
-      yield* update("spec_versions", { id: specVersionId }, { stockBoardPartId: board.partId });
-    } else if (options.board === "mill") {
-      const id = yield* fixtures.supplies(supplierCode, board.materialId);
-      yield* update("spec_versions", { id: specVersionId }, { supplierMaterialId: id });
-    }
-    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+    const item = yield* newItem({
+      version:
+        options.board === "stock"
+          ? { stockBoardPartId: board.partId }
+          : options.board === "mill"
+            ? { supplierMaterialId: yield* fixtures.supplies(supplierCode, board.materialId) }
+            : {},
+    });
+    const { customerCode, partId } = item;
+    const made = { partId, quantity: 1000, dueOn };
     let orderNo: number | null = null;
     let lineId: number | null = null;
     if (!options.forStock) {
       orderNo = number();
       yield* insert("sales_orders", { orderNo, customerCode, customerPo: "ZZ-PO-1" });
-      lineId = yield* firstId(sql`
-        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
-        VALUES (${orderNo}, 1, ${partId}, 'sales_and_works', 1000, 2, ${options.due}) RETURNING id
-      `);
+      const line = { orderNo, lineNo: 1, orderType: "sales_and_works", price: 2, ...made };
+      lineId = yield* insert("sales_order_lines", line);
     }
     const woNo = number();
-    yield* sql`
-      INSERT INTO works_orders (wo_no, part_id, sales_order_line_id, quantity, due_on, status,
-                                job_sheet_printed_at)
-      VALUES (${woNo}, ${partId}, ${lineId}, 1000, ${options.due}, ${options.status ?? "open"},
-              ${options.printed === false ? null : new Date()})
-    `;
-    let seq = 0;
-    for (const step of options.steps ?? []) {
-      seq += 10;
+    const jobSheetPrintedAt = options.printed === false ? null : new Date();
+    const order = { woNo, salesOrderLineId: lineId, status, jobSheetPrintedAt };
+    yield* insert("works_orders", { ...order, ...made });
+    for (const [i, step] of (options.steps ?? []).entries()) {
       if (step.outside) yield* fixtures.referenceCode("outside_process", "ZZOUT");
-      yield* sql`
-        INSERT INTO job_operations (wo_no, seq, machine_code, planned_on, setup_minutes, planned_qty,
-                                    booked_qty, completed_at, outside_process_code)
-        VALUES (${woNo}, ${seq}, ${step.machine}, ${step.on}, ${(step.hours ?? 1) * 60}, 1000,
-                ${step.booked ?? 0}, ${step.done ? new Date() : null},
-                ${step.outside ? "ZZOUT" : null})
-      `;
+      yield* insert("job_operations", {
+        woNo,
+        seq: 10 * (i + 1),
+        machineCode: step.machine,
+        plannedOn: step.on,
+        setupMinutes: (step.hours ?? 1) * 60,
+        plannedQty: 1000,
+        bookedQty: step.booked ?? 0,
+        completedAt: step.done ? new Date() : null,
+        outsideProcessCode: step.outside ? "ZZOUT" : null,
+      });
     }
-    return { woNo, orderNo, lineId, partId, customerCode, specNo, supplierCode, board };
-  }).pipe(Effect.orDie);
+    return { ...item, woNo, orderNo, lineId, supplierCode, board };
+  });
 
-/** A PO of `type` with one line, due on `due`. */
-const purchase = (options: {
-  readonly supplierCode: string;
-  readonly due: IsoDate;
-  readonly type?: string;
-  readonly category?: string;
-  readonly partId?: number;
-  readonly woNo?: number;
-  readonly lineId?: number | null;
-  readonly received?: number;
-  readonly status?: string;
-  readonly orderStatus?: string;
-  readonly acknowledged?: boolean;
-}) =>
+/** A PO for board, unless `order` says otherwise, with one line of 600 due on `dueOn`. */
+const purchase = (supplierCode: string, dueOn: IsoDate, line: Columns = {}, order: Columns = {}) =>
   Effect.gen(function* () {
     const poNo = number();
-    yield* sql`
-      INSERT INTO purchase_orders (po_no, type, category, supplier_code, status)
-      VALUES (${poNo}, ${options.type ?? "board"}, ${options.category ?? "raw_material"},
-              ${options.supplierCode}, ${options.orderStatus ?? "open"})
-    `;
-    yield* sql`
-      INSERT INTO purchase_order_lines (po_no, line_no, part_id, description, quantity, price,
-                                        due_on, works_order_no, sales_order_line_id, received_qty,
-                                        status, acknowledged_at)
-      VALUES (${poNo}, 1, ${options.partId ?? null}, 'ZZ line', 600, 1.5, ${options.due},
-              ${options.woNo ?? null}, ${options.lineId ?? null}, ${options.received ?? 0},
-              ${options.status ?? "open"}, ${options.acknowledged ? new Date() : null})
-    `;
+    const type = { type: "board", category: "raw_material" };
+    yield* insert("purchase_orders", { poNo, supplierCode, ...type, ...order });
+    const ordered = { poNo, lineNo: 1, description: "ZZ line", quantity: 600, price: 1.5, dueOn };
+    yield* insert("purchase_order_lines", { ...ordered, ...line });
     return poNo;
-  }).pipe(Effect.orDie);
+  });
+const BOUGHT_IN = { type: "back_to_back", category: "bought_in" };
 
-const pallet = (partId: number, quantity: number, woNo: number | null = null) =>
-  SqlClient.SqlClient.use((sql) => insert("pallets", { partId, quantity, worksOrderNo: woNo }));
+const pallet = (partId: number, quantity: number, worksOrderNo: number | null = null) =>
+  insert("pallets", { partId, quantity, worksOrderNo });
 
 const brief = (asOf: IsoDate) =>
   RpcTest.makeClient(BriefRpcs).pipe(Effect.flatMap((client) => client.operationsBrief({ asOf })));
@@ -155,18 +133,20 @@ suite("operations brief", (it) => {
         { id: testUser.id, email: email.toUpperCase(), name: "ZZ Me" },
         ["sales"],
       );
-      const customerCode = yield* fixtures.customer();
-      const { specId, specNo } = yield* fixtures.spec(customerCode);
+      const { customerCode, specId, specNo } = yield* newSpec();
       const type = yield* fixtures.referenceCode("crm_task_type", "ZZCALL");
       const asOf = "2026-06-10" as IsoDate;
       const task = (due: string, completedAt: string | null = null, assignedTo = email) =>
-        firstId(sql`
-          INSERT INTO crm_tasks (customer_code, spec_id, task_type_code, assigned_to, due_on,
-                                 notes, completed_at, completion_note)
-          VALUES (${customerCode}, ${specId}, ${type}, ${assignedTo}, ${due}, 'ZZ ring them',
-                  ${completedAt}::timestamptz, ${completedAt ? "ZZ done" : ""})
-          RETURNING id
-        `);
+        insert("crm_tasks", {
+          customerCode,
+          specId,
+          taskTypeCode: type,
+          assignedTo,
+          dueOn: due,
+          notes: "ZZ ring them",
+          completedAt: completedAt && new Date(completedAt),
+          completionNote: completedAt ? "ZZ done" : "",
+        });
       const yesterday = yield* task("2026-06-09");
       const oldest = yield* task("2026-05-01");
       const today = yield* task("2026-06-10");
@@ -208,7 +188,7 @@ suite("operations brief", (it) => {
       });
 
       // `limit` shortens the rows, not the count; a long note is cut.
-      yield* sql`UPDATE crm_tasks SET notes = repeat('z', 2000) WHERE id = ${oldest}`;
+      yield* update("crm_tasks", { id: oldest }, { notes: "z".repeat(2000) });
       const short = (yield* rpc.operationsBrief({ asOf, limit: 1 }).pipe(as(me))).tasks!;
       expect(ids(short.overdue)).toEqual({ count: 2, ids: [oldest] });
       expect(short.overdue.rows[0]!.notes).toBe(`${"z".repeat(BRIEF_NOTE_LENGTH)}…`);
@@ -302,13 +282,7 @@ suite("operations brief", (it) => {
       ],
     });
     const bought = yield* job({ due, steps: [{ machine: a, on: after(5) }] });
-    yield* purchase({
-      supplierCode: bought.supplierCode,
-      due,
-      type: "back_to_back",
-      category: "bought_in",
-      woNo: bought.woNo,
-    });
+    yield* purchase(bought.supplierCode, due, { worksOrderNo: bought.woNo }, BOUGHT_IN);
     yield* job({ due, status: "complete", steps: [{ machine: a, on: after(5) }] });
     yield* job({ due, steps: [{ machine: a, on: null }] });
 
@@ -347,8 +321,9 @@ suite("operations brief", (it) => {
       const tuesday = addDays(FUTURE, 1);
       const saturday = addDays(FUTURE, 5);
       const lastDay = addDays(FUTURE, 13);
-      yield* sql`INSERT INTO calendar_days (machine_code, day, hours)
-                   VALUES (${other}, ${lastDay}, 2), (${other}, ${addDays(FUTURE, 14)}, 2)`;
+      for (const day of [lastDay, addDays(FUTURE, 14)]) {
+        yield* insert("calendar_days", { machineCode: other, day, hours: 2 });
+      }
       yield* job({
         due,
         steps: [
@@ -422,11 +397,9 @@ suite("operations brief", (it) => {
       job({ due, status, steps: [{ machine, on }], ...(board ? { board } : {}) });
 
     const onOrder = yield* planned(friday, "mill");
-    const poNo = yield* purchase({
-      supplierCode: onOrder.supplierCode,
-      due: addDays(friday, -1),
+    const poNo = yield* purchase(onOrder.supplierCode, addDays(friday, -1), {
       partId: onOrder.board.partId,
-      woNo: onOrder.woNo,
+      worksOrderNo: onOrder.woNo,
     });
     // The last day looked at, its stock sheet one short.
     const short = yield* planned(tuesday, "stock");
@@ -442,8 +415,8 @@ suite("operations brief", (it) => {
     yield* pallet(held.board.partId, 1000, held.woNo);
     const issued = yield* planned(friday, "mill");
     const palletId = yield* pallet(issued.board.partId, 0);
-    yield* sql`INSERT INTO material_issues (wo_no, pallet_id, part_id, quantity)
-                   VALUES (${issued.woNo}, ${palletId}, ${issued.board.partId}, 10)`;
+    const { woNo, board } = issued;
+    yield* insert("material_issues", { woNo, palletId, partId: board.partId, quantity: 10 });
     // Its next step ran here before: the one planned Friday is not the first to do.
     yield* job({
       due,
@@ -502,9 +475,8 @@ suite("operations brief", (it) => {
           yield* update("customers", { code: j.customerCode }, { deliveryMethod: options.method });
         }
         if (options.supplierShips) {
-          yield* sql`
-                UPDATE spec_versions SET bought_in = true, bought_in_type = 'supplier_despatch'
-                WHERE id = (SELECT spec_version_id FROM parts WHERE id = ${j.partId})`;
+          const ships = { boughtIn: true, boughtInType: "supplier_despatch" };
+          yield* update("spec_versions", { id: j.specVersionId }, ships);
         }
         return j;
       });
@@ -518,9 +490,8 @@ suite("operations brief", (it) => {
     // Called off: a row for the instalment of the week, its stock measured as the delivery
     // schedule does, against the whole line.
     const calledOff = yield* delivery({ due: day(60), stock: 400, onTrip: true });
-    yield* sql`
-          INSERT INTO sales_order_call_offs (sales_order_line_id, seq, quantity, due_on)
-          VALUES (${calledOff.lineId}, 1, 400, ${day(6)}), (${calledOff.lineId}, 2, 600, ${day(60)})`;
+    yield* callOff(calledOff.lineId!, 1, day(6), 400);
+    yield* callOff(calledOff.lineId!, 2, day(60), 600);
     // Covered and on a trip, or never on one of ours; outside the week; shipped or closed.
     yield* delivery({ due: day(2), stock: 1000, onTrip: true });
     yield* delivery({ due: day(2), stock: 1000, method: "carrier" });
@@ -577,39 +548,30 @@ suite("operations brief", (it) => {
   it.rolledBack("lists overdue purchase order lines", function* () {
     const late = addDays(PAST, -2);
     const j = yield* job({ due: addDays(PAST, 20) });
-    const { supplierCode } = j;
-    const board = yield* purchase({
-      supplierCode,
-      due: late,
+    const { supplierCode, woNo, orderNo } = j;
+    const board = yield* purchase(supplierCode, late, {
       partId: j.board.partId,
-      woNo: j.woNo,
-      received: 100,
+      worksOrderNo: woNo,
+      receivedQty: 100,
       status: "part_received",
-      acknowledged: true,
+      acknowledgedAt: new Date(),
     });
     // Bought for the order line: its job and order are the same.
-    const forLine = yield* purchase({
+    const forLine = yield* purchase(
       supplierCode,
-      due: addDays(PAST, -9),
-      type: "back_to_back",
-      category: "bought_in",
-      partId: j.partId,
-      lineId: j.lineId,
-    });
-    const sundry = yield* purchase({
-      supplierCode,
-      due: addDays(PAST, -1),
-      type: "sundry",
-      category: "sundries",
-    });
-    yield* purchase({ supplierCode, due: PAST });
-    yield* purchase({ supplierCode, due: late, status: "complete", received: 600 });
-    yield* purchase({ supplierCode, due: late, status: "cancelled" });
-    yield* purchase({ supplierCode, due: late, orderStatus: "cancelled" });
+      addDays(PAST, -9),
+      { partId: j.partId, salesOrderLineId: j.lineId },
+      BOUGHT_IN,
+    );
+    const sundries = { type: "sundry", category: "sundries" };
+    const sundry = yield* purchase(supplierCode, addDays(PAST, -1), {}, sundries);
+    yield* purchase(supplierCode, PAST);
+    yield* purchase(supplierCode, late, { status: "complete", receivedQty: 600 });
+    yield* purchase(supplierCode, late, { status: "cancelled" });
+    yield* purchase(supplierCode, late, {}, { status: "cancelled" });
 
     const overdue = (yield* brief(PAST)).overduePurchaseOrders!;
     expect(overdue.count).toBe(3);
-    const { woNo, orderNo } = j;
     expect(overdue.rows.map((r) => [r.poNo, r.kind, r.woNo, r.orderNo, r.daysLate])).toEqual([
       [forLine, "finished", woNo, orderNo, 9],
       [board, "board", woNo, orderNo, 2],

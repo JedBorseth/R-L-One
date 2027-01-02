@@ -1,8 +1,11 @@
 import { describe, expect } from "@effect/vitest";
 import {
+  businessDate,
+  type CustomerCode,
   carriedOver,
   type DowntimeLine,
   efficiencyOf,
+  type IsoDate,
   notOnTimeText,
   onTimeRate,
   onTimeStarted,
@@ -12,17 +15,28 @@ import { it as plain } from "vitest";
 import { addDays } from "../src/production/Calendar.ts";
 import { Sequences } from "../src/shared/index.ts";
 import { weekDowntime } from "../src/summaries/MorningNumbersRepo.ts";
+import { draftInvoice } from "./office-records.ts";
+import {
+  callOff,
+  creditLines,
+  issuedInvoice,
+  jobToBook,
+  marchOf,
+  newItem,
+  salesOrder,
+} from "./records.ts";
 import {
   asRoles,
+  type Columns,
   day,
   deliveredAsShipped,
   fixtures,
   inSnapshot,
+  insert,
   rpc,
   sql,
   suite,
   update,
-  zz,
 } from "./support.ts";
 
 let year = 1970;
@@ -30,11 +44,7 @@ let year = 1970;
  * The reports cover every booking, so each test books in a year no other test does; a past one,
  * as a booking can't be dated in the future.
  */
-const freshYear = () => String(year++);
-
-/** 10:00 on a business day (Vancouver, PST in March). */
-const at = (date: string, hour = 10) =>
-  new Date(`${date}T${String(hour).padStart(2, "0")}:00:00-08:00`);
+const freshYear = () => year++;
 
 const downLine = (patch: Partial<DowntimeLine>): DowntimeLine => ({
   day: day("2300-03-07"),
@@ -80,48 +90,47 @@ describe("weekDowntime", () => {
   });
 });
 
-/** An order line for `partId` due on `dueOn`; returns its id. */
-const orderLine = (customerCode: string, partId: number, dueOn: string) =>
+/** Somebody's boxes: order lines for them, and BOLs that ship them on days of the test's choosing. */
+const boxes = (taxPct?: number) =>
   Effect.gen(function* () {
-    const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code, order_date, status)
-      VALUES (${orderNo}, ${customerCode}, ${dueOn}::date - 30, 'open')
-    `;
-    const rows = yield* sql<{ id: number }>`
-      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                     due_on)
-      VALUES (${orderNo}, 1, ${partId}, 'sales_only', 100, 1, ${dueOn}::date)
-      RETURNING id
-    `;
-    return rows[0]!.id;
-  }).pipe(Effect.orDie);
+    const item = yield* newItem({ machines: 2, taxPct: taxPct ?? 0 });
+    const { customerCode, partId } = item;
+    /** An order line due on `dueOn`; returns its id. */
+    const due = (dueOn: string) =>
+      salesOrder(customerCode, [{ partId, orderType: "sales_only", dueOn }], {
+        orderDate: addDays(dueOn, -30),
+      }).pipe(Effect.map(({ lineId }) => lineId));
+    /** A BOL on `date` shipping 10 of each line (or instalment) given. */
+    const ship = (
+      despatchDate: string,
+      lines: ReadonlyArray<readonly [lineId: number, callOffId?: number]>,
+      columns: Columns = {},
+    ) =>
+      Effect.gen(function* () {
+        const despatchNo = yield* (yield* Sequences).next("bol");
+        yield* insert("despatch_notes", { despatchNo, customerCode, despatchDate, ...columns });
+        for (const [salesOrderLineId, callOffId = null] of lines) {
+          const line = { despatchNo, salesOrderLineId, callOffId, partId, quantity: 10 };
+          yield* insert("despatch_lines", line);
+        }
+        return despatchNo;
+      });
+    /** A line of its own, shipped in full on a day. */
+    const shipped = (
+      deliveryMethod: "own_truck" | "pickup" | "carrier",
+      shipsOn: string,
+      dueOn: string,
+    ) =>
+      Effect.gen(function* () {
+        const lineId = yield* due(dueOn);
+        const despatchNo = yield* ship(shipsOn, [[lineId]], { deliveryMethod });
+        yield* update("sales_order_lines", { id: lineId }, { despatchedQty: 100 });
+        return { lineId, despatchNo };
+      });
+    return { ...item, due, ship, shipped };
+  });
 
-/** A despatch note on `date` shipping 10 of each line (or instalment) given. */
-const despatch = (
-  customerCode: string,
-  partId: number,
-  date: string,
-  lines: ReadonlyArray<{ readonly lineId: number; readonly callOffId?: number }>,
-  status: "confirmed" | "cancelled" = "confirmed",
-) =>
-  Effect.gen(function* () {
-    const [note] = yield* sql<{ despatchNo: number }>`
-      INSERT INTO despatch_notes (despatch_no, customer_code, despatch_date, status)
-      VALUES (next_number('bol'), ${customerCode}, ${date}::date, ${status})
-      RETURNING despatch_no AS "despatchNo"
-    `;
-    for (const line of lines) {
-      yield* sql`
-        INSERT INTO despatch_lines (despatch_no, sales_order_line_id, part_id, quantity,
-                                    call_off_id)
-        VALUES (${note!.despatchNo}, ${line.lineId}, ${partId}, 10, ${line.callOffId ?? null})
-      `;
-    }
-    return note!.despatchNo;
-  }).pipe(Effect.orDie);
-
-/** A quote with break totals, decided (won or lost) at 10:00 on `decidedOn`. */
+/** A quote with break totals, decided (won or lost) on `decidedOn`. */
 const quote = (
   customerCode: string,
   status: "won" | "lost" | "sent",
@@ -129,135 +138,94 @@ const quote = (
   totals: ReadonlyArray<number>,
 ) =>
   Effect.gen(function* () {
-    const [row] = yield* sql<{ id: number }>`
-      INSERT INTO quotes (quote_no, quote_type, customer_code, status, decided_at)
-      VALUES (next_number('quote'), 'custom', ${customerCode}, ${status},
-              ${status === "sent" ? null : at(decidedOn)})
-      RETURNING id
-    `;
+    const decidedAt = status === "sent" ? null : new Date(`${decidedOn}T10:00:00-08:00`);
+    const quoteNo = yield* (yield* Sequences).next("quote");
+    const row = { quoteNo, quoteType: "custom", customerCode, status, decidedAt };
+    const quoteId = yield* insert("quotes", row);
     for (const [i, total] of totals.entries()) {
-      yield* sql`
-        INSERT INTO quote_breaks (quote_id, seq, quantity, total)
-        VALUES (${row!.id}, ${i + 1}, ${(i + 1) * 1000}, ${total})
-      `;
+      yield* insert("quote_breaks", { quoteId, seq: i + 1, quantity: (i + 1) * 1000, total });
     }
-  }).pipe(Effect.orDie);
+  });
+
+/** So many days from today. */
+const fromToday = (days: number) => day(addDays(businessDate(), days));
 
 suite("morning numbers RPC", (it) => {
   it("works out on-time shipping, downtime, quotes won, efficiency and revenue", function* () {
     const y = freshYear();
-    let m = 8;
-    while (new Date(Date.UTC(Number(y), 2, m)).getUTCDay() !== 1) m++;
-    const mon = `${y}-03-${String(m).padStart(2, "0")}`;
-    const [tue, wed, thu, fri] = [1, 2, 3, 4].map((d) => addDays(mon, d));
-    const asOf = thu!;
-    const march = (d: number) => `${y}-03-${String(d).padStart(2, "0")}`;
-
-    const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 10 });
-    const customerCode = yield* fixtures.customer(zz("C"), { taxCode });
-    const m1 = yield* fixtures.machine();
-    const m2 = yield* fixtures.machine();
-    const spec = yield* fixtures.spec(customerCode, { machines: [m1, m2] });
-    const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+    const { mon, at } = marchOf(y);
+    const [tue, wed, thu, fri] = [1, 2, 3, 4].map((n) => addDays(mon, n)) as [
+      IsoDate,
+      IsoDate,
+      IsoDate,
+      IsoDate,
+    ];
+    const asOf = thu;
+    const first = day(`${y}-03-01`);
+    const { customerCode, partId, machines, due, ship } = yield* boxes(10);
+    const [m1, m2] = machines as [string, string];
     // The quote list cannot read a quote without its inputs: leave none behind.
     yield* Effect.addFinalizer(() => sql`DELETE FROM quotes WHERE customer_code = ${customerCode}`);
 
     // Deliveries: this week, on time (L1, both instalments of L6) and late (L2; L4 at its
     // latest despatch); earlier this month, on time (L3). L5's only despatch was cancelled,
     // and L7 ships after asOf.
-    const l1 = yield* orderLine(customerCode, partId, tue!);
-    const l2 = yield* orderLine(customerCode, partId, mon);
-    const l3 = yield* orderLine(customerCode, partId, march(3));
-    const l4 = yield* orderLine(customerCode, partId, mon);
-    const l5 = yield* orderLine(customerCode, partId, mon);
-    const l6 = yield* orderLine(customerCode, partId, addDays(mon, 20));
-    const l7 = yield* orderLine(customerCode, partId, fri!);
-    const callOffs = yield* sql<{ id: number }>`
-      INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
-      VALUES (${l6}, 1, ${tue!}::date, 50), (${l6}, 2, ${addDays(mon, 10)}::date, 50)
-      RETURNING id
-    `;
-    yield* despatch(customerCode, partId, march(2), [{ lineId: l3 }, { lineId: l4 }]);
-    yield* despatch(customerCode, partId, tue!, [
-      { lineId: l1 },
-      { lineId: l6, callOffId: callOffs[0]!.id },
-    ]);
-    yield* despatch(customerCode, partId, wed!, [{ lineId: l2 }]);
-    yield* despatch(customerCode, partId, wed!, [{ lineId: l5 }], "cancelled");
-    yield* despatch(customerCode, partId, thu!, [
-      { lineId: l4 },
-      { lineId: l6, callOffId: callOffs[1]!.id },
-    ]);
-    yield* despatch(customerCode, partId, fri!, [{ lineId: l7 }]);
+    const l1 = yield* due(tue);
+    const l2 = yield* due(mon);
+    const l3 = yield* due(addDays(first, 2));
+    const l4 = yield* due(mon);
+    const l5 = yield* due(mon);
+    const l6 = yield* due(addDays(mon, 20));
+    const l7 = yield* due(fri);
+    yield* ship(addDays(first, 1), [[l3], [l4]]);
+    yield* ship(tue, [[l1], [l6, yield* callOff(l6, 1, tue, 50)]]);
+    yield* ship(wed, [[l2]]);
+    yield* ship(wed, [[l5]], { status: "cancelled" });
+    yield* ship(thu, [[l4], [l6, yield* callOff(l6, 2, addDays(mon, 10), 50)]]);
+    yield* ship(fri, [[l7]]);
     // Shipped before the month: L8 not at all since, so it is not counted; L9 again on
     // Wednesday, so it counts once, late; of L10's instalments only the one shipped this
     // week counts, on time.
-    const february = `${y}-02-25`;
-    const l8 = yield* orderLine(customerCode, partId, `${y}-02-20`);
-    const l9 = yield* orderLine(customerCode, partId, mon);
-    const l10 = yield* orderLine(customerCode, partId, fri!);
-    const l10CallOffs = yield* sql<{ id: number }>`
-        INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
-        VALUES (${l10}, 1, ${`${y}-02-20`}::date, 50), (${l10}, 2, ${fri!}::date, 50)
-        RETURNING id
-      `;
-    yield* despatch(customerCode, partId, february, [
-      { lineId: l8 },
-      { lineId: l9 },
-      { lineId: l10, callOffId: l10CallOffs[0]!.id },
-    ]);
-    yield* despatch(customerCode, partId, wed!, [
-      { lineId: l9 },
-      { lineId: l10, callOffId: l10CallOffs[1]!.id },
-    ]);
+    const l8 = yield* due(`${y}-02-20`);
+    const l9 = yield* due(mon);
+    const l10 = yield* due(fri);
+    yield* ship(`${y}-02-25`, [[l8], [l9], [l10, yield* callOff(l10, 1, `${y}-02-20`, 50)]]);
+    yield* ship(wed, [[l9], [l10, yield* callOff(l10, 2, fri, 50)]]);
     // All of them went in full but L5, which is late with nothing shipped, and L11, late with
     // the rest of it still here: each counts as late once, whatever it shipped this week.
-    const l11 = yield* orderLine(customerCode, partId, tue!);
-    yield* despatch(customerCode, partId, mon, [{ lineId: l11 }]);
+    const l11 = yield* due(tue);
+    yield* ship(mon, [[l11]]);
     yield* deliveredAsShipped(customerCode);
-    yield* sql`
-      UPDATE sales_order_lines SET despatched_qty = CASE WHEN id = ${l11} THEN 10 ELSE quantity END
-      WHERE part_id = ${partId} AND id <> ${l5}
-    `;
+    yield* update("sales_order_lines", { partId }, { despatchedQty: 100 });
+    yield* update("sales_order_lines", { id: l5 }, { despatchedQty: 0 });
+    yield* update("sales_order_lines", { id: l11 }, { despatchedQty: 10 });
 
     // Quotes won this week (largest break 1200) and earlier this month (300); one lost.
-    yield* quote(customerCode, "won", wed!, [500, 1200]);
-    yield* quote(customerCode, "won", march(2), [300]);
-    yield* quote(customerCode, "lost", wed!, [900]);
-    yield* quote(customerCode, "sent", wed!, [700]);
+    yield* quote(customerCode, "won", wed, [500, 1200]);
+    yield* quote(customerCode, "won", addDays(first, 1), [300]);
+    yield* quote(customerCode, "lost", wed, [900]);
+    yield* quote(customerCode, "sent", wed, [700]);
 
     // Revenue this month: 1000 issued, less a 200 credit issued; 500 still pending.
-    const manual = (invoiceDate: string, quantity: number) =>
-      rpc.createManualInvoice({
-        customerCode,
-        invoiceDate: day(invoiceDate),
-        lines: [{ description: "ZZ boxes", quantity, price: 100 }],
-      });
-    const issued = yield* manual(march(2), 10);
-    yield* manual(march(3), 5);
-    yield* rpc.issueInvoices({ invoiceNos: [issued.invoiceNo] });
-    const credit = yield* rpc.createCreditNote({
-      invoiceNo: issued.invoiceNo,
-      narrative: "ZZ damaged",
-      goodsBack: "not_returned",
-      lines: [{ invoiceLineId: issued.lines[0]!.id, quantity: 2 }],
-    });
-    yield* rpc.issueInvoices({ invoiceNos: [credit.invoiceNo] });
-    yield* update("invoices", { invoiceNo: credit.invoiceNo }, { invoiceDate: march(4) });
+    const ofBoxes = (quantity: number) => [{ description: "ZZ boxes", quantity, price: 100 }];
+    const invoiceDate = day(addDays(first, 1));
+    const issued = yield* issuedInvoice(customerCode, ofBoxes(10), { invoiceDate });
+    yield* draftInvoice(customerCode, ofBoxes(5), { invoiceDate: day(addDays(first, 2)) });
+    const { invoiceNo } = yield* creditLines(issued.invoiceNo, [[issued.lines[0]!.id, 2]]);
+    yield* rpc.issueInvoices({ invoiceNos: [invoiceNo] });
+    yield* update("invoices", { invoiceNo }, { invoiceDate: addDays(first, 3) });
 
     // Bookings: the first step finished on Tuesday (standard 0.5 h setup + 1000 at 1000 an
     // hour against 2 h booked), the second still running (0.5 h + 400 made, against 0.5 h);
     // 1.5 h down in all.
-    const job = yield* rpc.createStockWorksOrder({
+    const { woNo } = yield* rpc.createStockWorksOrder({
       partId,
       quantity: 1000,
       dueOn: day(addDays(mon, 20)),
     });
-    const op1 = job.operations.find((o) => o.machineCode === m1)!.id;
-    const op2 = job.operations.find((o) => o.machineCode === m2)!.id;
-    const operatorCode = yield* fixtures.referenceCode("operator", zz("OP"));
+    const { op, operatorCode } = yield* jobToBook(woNo);
     yield* rpc.bookProduction({
-      operationId: op1,
+      operationId: op(m1),
       operatorCode,
       goodQty: 1000,
       setupHours: 0.5,
@@ -265,27 +233,27 @@ suite("morning numbers RPC", (it) => {
       downHours: 1,
       downtimeReasonCode: "MACHINE",
       completeOperation: true,
-      bookedAt: at(tue!),
+      bookedAt: at(tue),
     });
     yield* rpc.bookProduction({
-      operationId: op2,
+      operationId: op(m2),
       operatorCode,
       goodQty: 400,
       runHours: 0.5,
       downHours: 0.5,
       downtimeReasonCode: "FORKLIFT",
-      bookedAt: at(wed!),
+      bookedAt: at(wed),
     });
 
-    const numbers = yield* rpc.morningNumbers({ asOf: day(asOf) });
+    const numbers = yield* rpc.morningNumbers({ asOf });
     expect(numbers.onTime).toEqual({
       week: { from: mon, delivered: 7, onTime: 4, overdue: 2, carriedOver: 0, rate: 0.4444 },
-      month: { from: march(1), delivered: 8, onTime: 5, overdue: 2, carriedOver: 0, rate: 0.5 },
+      month: { from: first, delivered: 8, onTime: 5, overdue: 2, carriedOver: 0, rate: 0.5 },
     });
     // The report the tile opens lists the same deliveries, each once, the late lines with some
     // still to ship among them.
     for (const figure of [numbers.onTime!.week, numbers.onTime!.month]) {
-      const listed = yield* rpc.onTimeDeliveries({ from: figure.from, to: day(asOf) });
+      const listed = yield* rpc.onTimeDeliveries({ from: figure.from, to: asOf });
       const counted = (result: string) => listed.filter((l) => l.result === result).length;
       expect(listed.length).toBe(figure.delivered + figure.overdue);
       expect(new Set(listed.map((l) => `${l.salesOrderLineId}/${l.callOffId}`)).size).toBe(
@@ -293,7 +261,7 @@ suite("morning numbers RPC", (it) => {
       );
       expect([counted("on_time"), counted("not_shipped")]).toEqual([figure.onTime, figure.overdue]);
     }
-    const week = yield* rpc.onTimeDeliveries({ from: day(mon), to: day(asOf) });
+    const week = yield* rpc.onTimeDeliveries({ from: mon, to: asOf });
     const of = (lineId: number) =>
       week
         .filter((l) => l.salesOrderLineId === lineId)
@@ -304,13 +272,8 @@ suite("morning numbers RPC", (it) => {
     expect(of(l11)).toEqual([["not_shipped", null, 90, 2]]);
     expect(of(l6).length).toBe(2);
     expect(of(l8)).toEqual([]);
-    expect(
-      yield* rpc.onTimeDeliveries({
-        from: day(mon),
-        to: day(asOf),
-        customerCode: yield* fixtures.customer(),
-      }),
-    ).toEqual([]);
+    const nobodys = { from: mon, to: asOf, customerCode: yield* fixtures.customer() };
+    expect(yield* rpc.onTimeDeliveries(nobodys)).toEqual([]);
     expect(numbers.downtime).toEqual({
       from: mon,
       hours: 1.5,
@@ -320,7 +283,7 @@ suite("morning numbers RPC", (it) => {
     });
     expect(numbers.quotesWon).toEqual({
       week: { from: mon, count: 1, value: 1200 },
-      month: { from: march(1), count: 2, value: 1500 },
+      month: { from: first, count: 2, value: 1500 },
     });
     expect(numbers.efficiency).toEqual({
       from: addDays(asOf, -6),
@@ -337,23 +300,24 @@ suite("morning numbers RPC", (it) => {
     });
     expect(efficiencyOf(report.lines).rate).toBe(numbers.efficiency.rate);
     expect(numbers.revenuePerLabourHour).toMatchObject({
-      from: march(1),
+      from: first,
       revenue: 800,
       labourHours: 4,
       value: 200,
     });
 
     // A planner sees hours but no sales figures; a reader with no despatch view no on-time.
-    const planner = yield* rpc.morningNumbers({ asOf: day(asOf) }).pipe(asRoles(["production"]));
+    const planner = yield* rpc.morningNumbers({ asOf }).pipe(asRoles(["production"]));
     expect(planner).toMatchObject({ quotesWon: null, revenuePerLabourHour: null });
     expect(planner.onTime).not.toBeNull();
     expect(planner.efficiency).toEqual(numbers.efficiency);
-    const floor = yield* rpc.morningNumbers({ asOf: day(asOf) }).pipe(asRoles(["shopfloor"]));
+    const floor = yield* rpc.morningNumbers({ asOf }).pipe(asRoles(["shopfloor"]));
     expect(floor.revenuePerLabourHour).toBeNull();
     expect(floor.downtime).toEqual(numbers.downtime);
 
     // A late line counts as late until it ships, however far off the week.
-    const late = yield* rpc.morningNumbers({ asOf: day(`${Number(y) + 1}-03-12`) });
+    const nextYear = rpc.morningNumbers({ asOf: day(`${y + 1}-03-12`) });
+    const late = yield* nextYear;
     expect(late.onTime?.week).toMatchObject({
       delivered: 0,
       overdue: 2,
@@ -362,7 +326,7 @@ suite("morning numbers RPC", (it) => {
     });
     yield* update("sales_order_lines", { partId }, { status: "complete" });
     // Nothing at all in another far-off week: no rates, no shares.
-    const empty = yield* rpc.morningNumbers({ asOf: day(`${Number(y) + 1}-03-12`) });
+    const empty = yield* nextYear;
     expect(empty.onTime?.week).toMatchObject({ delivered: 0, rate: null });
     expect(empty.downtime).toMatchObject({ hours: 0, topReason: null, worstMachine: null });
     expect(empty.efficiency).toMatchObject({ operations: 0, actualHours: 0, rate: null });
@@ -374,23 +338,9 @@ suite("morning numbers RPC", (it) => {
   it.within(inSnapshot)(
     "counts the same loads in the tile, the report and over the shipped lines",
     function* () {
-      const y = freshYear();
-      let m = 8;
-      while (new Date(Date.UTC(Number(y), 2, m)).getUTCDay() !== 1) m++;
-      const mon = `${y}-03-${String(m).padStart(2, "0")}`;
+      const { mon } = marchOf(freshYear());
       const asOf = day(addDays(mon, 3));
-      const customerCode = yield* fixtures.customer();
-      const spec = yield* fixtures.spec(customerCode);
-      const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
-      /** A line shipped in full on Monday, due then or a long way off. */
-      const shipped = (method: "own_truck" | "pickup" | "carrier", dueOn: string) =>
-        Effect.gen(function* () {
-          const lineId = yield* orderLine(customerCode, partId, dueOn);
-          const despatchNo = yield* despatch(customerCode, partId, mon, [{ lineId }]);
-          yield* update("despatch_notes", { despatchNo }, { deliveryMethod: method });
-          yield* sql`UPDATE sales_order_lines SET despatched_qty = quantity WHERE id = ${lineId}`;
-          return { lineId, despatchNo };
-        }).pipe(Effect.orDie);
+      const { customerCode, due, shipped } = yield* boxes();
       /**
        * The rows the report lists of these lines, once it and the share over the shipped lines
        * agree with the tile's two figures.
@@ -410,11 +360,8 @@ suite("morning numbers RPC", (it) => {
             counted: figure.delivered + figure.overdue,
           });
         }
-        const rows = yield* rpc.onTimeDeliveries({
-          from: onTime!.week.from,
-          to: asOf,
-          customerCode,
-        });
+        const { from } = onTime!.week;
+        const rows = yield* rpc.onTimeDeliveries({ from, to: asOf, customerCode });
         return {
           delivered: onTime!.week.delivered,
           onTime: onTime!.week.onTime,
@@ -425,13 +372,13 @@ suite("morning numbers RPC", (it) => {
 
       // Nobody else ships in this year. Ours, not due yet, and nobody has said they arrived.
       const far = "2300-03-01";
-      const driven = yield* shipped("own_truck", far);
-      yield* shipped("pickup", far);
+      const driven = yield* shipped("own_truck", mon, far);
+      yield* shipped("pickup", mon, far);
       expect(yield* listed).toEqual({ delivered: 0, onTime: 0, rows: new Map(), whys: [] });
 
       // Once due, such a load is late in both; a carrier's counts by its ship date.
-      const overdue = yield* shipped("own_truck", mon);
-      const carried = yield* shipped("carrier", mon);
+      const overdue = yield* shipped("own_truck", mon, mon);
+      const carried = yield* shipped("carrier", mon, mon);
       expect(yield* listed).toEqual({
         delivered: 2,
         onTime: 1,
@@ -443,24 +390,27 @@ suite("morning numbers RPC", (it) => {
       });
 
       // One due and never shipped counts against all three, on no BOL.
-      const waiting = yield* orderLine(customerCode, partId, mon);
+      const waiting = yield* due(mon);
       const short = yield* listed;
       expect(short).toMatchObject({ delivered: 2, onTime: 1 });
       expect(short.rows.get(waiting)).toEqual(["not_shipped", null]);
       // Of one order the share is that order's; of one BOL, or the late ones alone, there is none.
       const shareOf = (input: { lateOnly?: true; despatchNo?: number }) =>
         rpc
-          .despatchTimingCounts({ customerCode, from: day(mon), to: asOf, ...input })
+          .despatchTimingCounts({
+            customerCode: customerCode as CustomerCode,
+            from: mon,
+            to: asOf,
+            ...input,
+          })
           .pipe(Effect.map((counts) => counts.share));
       expect(yield* shareOf({})).toMatchObject({ onTime: 1, counted: 3 });
       expect(yield* shareOf({ lateOnly: true })).toBeNull();
       expect(yield* shareOf({ despatchNo: carried.despatchNo })).toBeNull();
 
       // Signed for, the first is on time in both.
-      yield* sql`
-        UPDATE despatch_notes SET proof_on_file_at = now()
-        WHERE despatch_no = ${driven.despatchNo}
-      `;
+      const { despatchNo } = driven;
+      yield* update("despatch_notes", { despatchNo }, { proofOnFileAt: new Date() });
       const signed = yield* listed;
       expect(signed).toMatchObject({ delivered: 3, onTime: 2 });
       expect(signed.rows.get(driven.lineId)).toEqual(["on_time", mon]);
@@ -468,27 +418,15 @@ suite("morning numbers RPC", (it) => {
   );
 
   it.within(inSnapshot)("counts up to today when asked for days still to come", function* () {
-    const [{ today } = { today: "" }] = yield* sql<{ today: string }>`
-      SELECT current_date::text AS today
-    `;
-    const on = (days: number) => day(addDays(today, days));
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode);
-    const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
-    const shipped = (method: "own_truck" | "carrier", shipsOn: string, dueOn: string) =>
-      Effect.gen(function* () {
-        const lineId = yield* orderLine(customerCode, partId, dueOn);
-        const despatchNo = yield* despatch(customerCode, partId, shipsOn, [{ lineId }]);
-        yield* update("despatch_notes", { despatchNo }, { deliveryMethod: method });
-        yield* sql`UPDATE sales_order_lines SET despatched_qty = quantity WHERE id = ${lineId}`;
-        return lineId;
-      }).pipe(Effect.orDie);
+    const on = fromToday;
+    const { due, shipped, ...item } = yield* boxes();
+    const customerCode = item.customerCode as CustomerCode;
     // Settled by today: one on time, and one due yesterday with nothing shipped.
-    const arrived = yield* shipped("carrier", on(-1), on(-1));
-    const short = yield* orderLine(customerCode, partId, on(-1));
+    const { lineId: arrived } = yield* shipped("carrier", on(-1), on(-1));
+    const short = yield* due(on(-1));
     // Due within the days asked for, but not by today: on our truck, not shipped, dated ahead.
     yield* shipped("own_truck", on(0), on(3));
-    yield* orderLine(customerCode, partId, on(3));
+    yield* due(on(3));
     yield* shipped("carrier", on(5), on(3));
 
     for (const to of [on(0), on(9)]) {
@@ -512,14 +450,10 @@ suite("morning numbers RPC", (it) => {
   it.within(inSnapshot)(
     "gives no share for days that haven't started, and still lists what is late",
     function* () {
-      const [{ today } = { today: "" }] = yield* sql<{ today: string }>`
-        SELECT current_date::text AS today
-      `;
-      const on = (days: number) => day(addDays(today, days));
-      const customerCode = yield* fixtures.customer();
-      const spec = yield* fixtures.spec(customerCode);
-      const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
-      const short = yield* orderLine(customerCode, partId, on(-1));
+      const on = fromToday;
+      const { due, ...item } = yield* boxes();
+      const customerCode = item.customerCode as CustomerCode;
+      const short = yield* due(on(-1));
 
       // From today on there is a share, with one late and none on time; from tomorrow there is none.
       for (const [from, started] of [
@@ -543,10 +477,8 @@ suite("morning numbers RPC", (it) => {
   it.within(inSnapshot)("doesn't open a new month at 0% for what was late before it", function* () {
     const y = freshYear();
     const [first, second] = [day(`${y}-01-01`), day(`${y}-01-02`)];
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode);
-    const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
-    yield* orderLine(customerCode, partId, addDays(first, -2));
+    const { due, shipped } = yield* boxes();
+    yield* due(addDays(first, -2));
 
     /** The month's rate on the 2nd, once the tile, the report and the shipped lines agree on it. */
     const january = Effect.gen(function* () {
@@ -575,10 +507,7 @@ suite("morning numbers RPC", (it) => {
     expect(empty).toMatchObject({ onTime: 0, counted: empty.carriedOver, rate: null });
 
     // Once January has a delivery of its own there is a figure, and they count against it.
-    const lineId = yield* orderLine(customerCode, partId, first);
-    const despatchNo = yield* despatch(customerCode, partId, first, [{ lineId }]);
-    yield* update("despatch_notes", { despatchNo }, { deliveryMethod: "carrier" });
-    yield* sql`UPDATE sales_order_lines SET despatched_qty = quantity WHERE id = ${lineId}`;
+    yield* shipped("carrier", first, first);
     expect(yield* january).toEqual({
       onTime: 1,
       counted: empty.carriedOver + 1,
@@ -587,7 +516,7 @@ suite("morning numbers RPC", (it) => {
     });
 
     // One due in January and not shipped is January's own.
-    yield* orderLine(customerCode, partId, first);
+    yield* due(first);
     expect(yield* january).toMatchObject({
       counted: empty.carriedOver + 2,
       carriedOver: empty.carriedOver,

@@ -282,14 +282,14 @@ layer(
       priceReason: "ZZ agreed",
       orderDate: EFFECTIVE,
     });
-    const rollBack = (reason: string, ...lines: ReadonlyArray<{ readonly id: number }>) =>
-      rpc.rollBackOrderLinePrices({ lineIds: lines.map((l) => l.id), reason });
+    const rollBack = (reason: string, ...lineIds: [number, ...Array<number>]) =>
+      rpc.rollBackOrderLinePrices({ lineIds, reason });
 
-    yield* rollBack("  ", a).pipe(refusedAs("ValidationFailed"));
-    yield* rollBack("ZZ deal", a, manual).pipe(refusedAs("InvalidState"));
+    yield* rollBack("  ", a.id).pipe(refusedAs("ValidationFailed"));
+    yield* rollBack("ZZ deal", a.id, manual.id).pipe(refusedAs("InvalidState"));
 
     // Several orders at once.
-    const lines = yield* rollBack("ZZ agreed to hold the price", a, b);
+    const lines = yield* rollBack("ZZ agreed to hold the price", a.id, b.id);
     expect(lines.map((l) => [l.price, l.rolledBackFrom])).toEqual([
       [2, 2.2],
       [1.5, 1.65],
@@ -302,7 +302,7 @@ layer(
       preIncreasePrice: null,
       rolledBackAt: expect.any(Date),
     });
-    yield* rollBack("ZZ again", a).pipe(refusedAs("InvalidState"));
+    yield* rollBack("ZZ again", a.id).pipe(refusedAs("InvalidState"));
 
     // The increase's lines: priced at it or rolled back from it.
     const atIncrease = yield* rpc.listOrderLines({ priceIncreaseId: increase.id });

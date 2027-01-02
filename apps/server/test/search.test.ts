@@ -2,94 +2,65 @@ import { expect } from "@effect/vitest";
 import { type GlobalSearchInput, SEARCH_KINDS, type SearchKind } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
-import { asRoles, fixtures, insert, rpc, sql, suite, update, zz } from "./support.ts";
+import { jobWithoutSteps, newItem, newSpec, purchaseOrder, salesOrder } from "./records.ts";
+import { asRoles, type Columns, fixtures, insert, rpc, sql, suite, update, zz } from "./support.ts";
+import { newTruck } from "./transport-records.ts";
 
 /** The hits for `query`, as "kind key" in order. */
 const keys = (input: GlobalSearchInput) =>
-  Effect.gen(function* () {
-    const { hits } = yield* rpc.globalSearch(input);
-    return hits.map((h) => `${h.kind} ${h.key}`);
-  });
+  rpc.globalSearch(input).pipe(Effect.map(({ hits }) => hits.map((h) => `${h.kind} ${h.key}`)));
 
 /** A word no other record has. */
 const word = () => zz("W").toLowerCase();
 const number = (sequence: string) =>
-  Effect.gen(function* () {
-    const rows = yield* sql<{ n: number }>`SELECT next_number(${sequence}) AS n`;
-    return rows[0]!.n;
-  }).pipe(Effect.orDie);
+  sql<{ n: number }>`SELECT next_number(${sequence}) AS n`.pipe(Effect.map(([row]) => row!.n));
 
 /** A sales order with no lines. */
-const order = (
-  customer: string,
-  fields: { customerPo?: string; status?: string; orderDate?: string } = {},
-) =>
-  Effect.gen(function* () {
-    const orderNo = yield* number("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code, customer_po, status, order_date)
-      VALUES (${orderNo}, ${customer}, ${fields.customerPo ?? ""}, ${fields.status ?? "open"},
-              coalesce(${fields.orderDate ?? null}::date, current_date))
-    `;
-    return orderNo;
-  }).pipe(Effect.orDie);
+const order = (customer: string, columns: Columns = {}) =>
+  salesOrder(customer, [], { customerPo: "", ...columns }).pipe(
+    Effect.map(({ orderNo }) => orderNo),
+  );
 
-const orderLine = (
-  orderNo: number,
-  partId: number,
-  description: string,
-  fields: { lineNo?: number; customerPo?: string } = {},
-) =>
-  Effect.gen(function* () {
-    const rows = yield* sql<{ id: number }>`
-      INSERT INTO sales_order_lines (order_no, line_no, part_id, description, order_type, quantity,
-                                     price, price_unit_code, due_on, customer_po)
-      VALUES (${orderNo}, ${fields.lineNo ?? 1}, ${partId}, ${description}, 'sales_and_works', 100,
-              1, 'EAC', current_date, ${fields.customerPo ?? ""})
-      RETURNING id
-    `;
-    return rows[0]!.id;
-  }).pipe(Effect.orDie);
+const orderLine = (orderNo: number, partId: number, description: string, lineNo = 1) =>
+  insert("sales_order_lines", {
+    orderNo,
+    lineNo,
+    partId,
+    description,
+    orderType: "sales_and_works",
+    quantity: 100,
+    price: 1,
+    priceUnitCode: "EAC",
+    dueOn: "2026-04-01",
+  });
 
-const job = (lineId: number, partId: number) =>
-  Effect.gen(function* () {
-    const woNo = yield* number("job");
-    yield* sql`
-      INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
-      VALUES (${woNo}, ${lineId}, ${partId}, 100, current_date)
-    `;
-    return woNo;
-  }).pipe(Effect.orDie);
+const job = (salesOrderLineId: number, partId: number) =>
+  jobWithoutSteps(partId, { salesOrderLineId });
 
 // A real quote type: other tests list quotes while these are there.
-const quote = (customer: string, title: string) =>
+const quote = (customerCode: string, title: string) =>
   Effect.gen(function* () {
     const quoteNo = yield* number("quote");
-    yield* sql`
-      INSERT INTO quotes (quote_no, quote_type, quote_code, customer_code, title)
-      VALUES (${quoteNo}, 'custom', 'ZZT', ${customer}, ${title})
-    `;
+    const row = { quoteNo, quoteType: "custom", quoteCode: "ZZT", customerCode, title };
+    yield* insert("quotes", row);
     return { quoteNo, reference: `ZZT${String(quoteNo).padStart(4, "0")}` };
-  }).pipe(Effect.orDie);
+  });
+
+const contact = (customerCode: string, columns: Columns = {}) =>
+  insert("contacts", { customerCode, surname: "Zzperson", ...columns });
 
 /**
  * More live customers than a search reads newest first (250), all older than now, so a
  * record made after them is the newest and an inactive one is behind them all.
  */
-const liveCustomers = Effect.gen(function* () {
-  yield* sql`
-    INSERT INTO customers (code, name, created_at)
-    SELECT ${zz("F").slice(0, 7)} || lpad(i::text, 3, '0'), 'Test filler', now() - interval '1 hour'
-    FROM generate_series(1, 260) i
-  `;
-});
+const liveCustomers = sql`
+  INSERT INTO customers (code, name, created_at)
+  SELECT ${zz("F").slice(0, 7)} || lpad(i::text, 3, '0'), 'Test filler', now() - interval '1 hour'
+  FROM generate_series(1, 260) i
+`;
 
 const inactiveCustomer = (code: string, name = "Test Customer") =>
-  Effect.gen(function* () {
-    yield* fixtures.customer(code, { name });
-    yield* update("customers", { code }, { inactive: true });
-    return code;
-  });
+  fixtures.customer(code, { name, inactive: true });
 
 suite("global search", (it) => {
   it("needs every word, in any order and any case", function* () {
@@ -107,12 +78,9 @@ suite("global search", (it) => {
   });
 
   it("finds a pallet by the number on its tag, and says where it is", function* () {
-    const customer = yield* fixtures.customer();
-    const { specVersionId } = yield* fixtures.spec(customer);
-    const partId = yield* fixtures.finishedPart(specVersionId, customer);
+    const { partId } = yield* newItem();
     const at = yield* fixtures.referenceCode("location", zz("L"));
-    const palletId = yield* insert("pallets", { partId, locationCode: at, quantity: 40 });
-    const id = palletId;
+    const id = yield* insert("pallets", { partId, locationCode: at, quantity: 40 });
     for (const query of [String(id), `#${id}`, `P${id}`, `p${id}`]) {
       const { hits } = yield* rpc.globalSearch({ query });
       expect(hits.find((h) => h.kind === "pallet")).toMatchObject({
@@ -133,12 +101,10 @@ suite("global search", (it) => {
 
   it("tells one record from another without naming a price", function* () {
     const name = `Test ${word()}`;
-    const customer = yield* fixtures.customer(undefined, { name });
-    const { specVersionId } = yield* fixtures.spec(customer);
-    const partId = yield* fixtures.finishedPart(specVersionId, customer);
+    const { customerCode: customer, partId } = yield* newItem({ customer: { name } });
     const orderNo = yield* order(customer, { customerPo: "4471", orderDate: "2026-03-02" });
     yield* orderLine(orderNo, partId, "Printed RSC");
-    yield* orderLine(orderNo, partId, "Pad", { lineNo: 2 });
+    yield* orderLine(orderNo, partId, "Pad", 2);
     yield* sql`UPDATE sales_order_lines SET due_on = date '2026-04-01' + line_no
                  WHERE order_no = ${orderNo}`;
     const soonest = "2026-04-02";
@@ -160,10 +126,7 @@ suite("global search", (it) => {
   });
 
   it.rolledBack("finds a board PO by the number on its load tag, item code and all", function* () {
-    const supplier = yield* fixtures.supplier();
-    const poNo = yield* number("purchase");
-    yield* sql`INSERT INTO purchase_orders (po_no, type, category, supplier_code, currency_code)
-                 VALUES (${poNo}, 'board', 'raw_material', ${supplier}, 'CAD')`;
+    const { poNo } = yield* purchaseOrder(yield* fixtures.supplier(), []);
     // Trello card 120: the supplier's PO reference is the PO number, a dash and the code.
     for (const query of [`${poNo}-Z1014A`, ` ${poNo} - z1014a `, String(poNo)]) {
       expect((yield* keys({ query, kinds: ["purchase_order"] }))[0]).toBe(`purchase_order ${poNo}`);
@@ -268,32 +231,23 @@ suite("global search", (it) => {
     const customer = yield* fixtures.customer();
     const last = String(Math.floor(Math.random() * 1e7)).padStart(7, "0");
     const digits = `778${last}`;
-    const phone = `778-${last.slice(0, 3)}-${last.slice(3)}`;
-    const contacts = yield* sql<{ id: number }>`
-      INSERT INTO contacts (customer_code, surname, mobile) VALUES (${customer}, 'Zzperson', ${phone})
-      RETURNING id
-    `;
+    const mobile = `778-${last.slice(0, 3)}-${last.slice(3)}`;
     const orderNo = yield* order(customer, { customerPo: digits });
-    const contact = `contact ${contacts[0]!.id}`;
+    const person = `contact ${yield* contact(customer, { mobile })}`;
 
     // Punctuated, it is a phone number, which orders don't hold.
-    expect(yield* keys({ query: `(778) ${last.slice(0, 3)} ${last.slice(3)}` })).toEqual([contact]);
+    expect(yield* keys({ query: `(778) ${last.slice(0, 3)} ${last.slice(3)}` })).toEqual([person]);
     // As bare digits, it is also a number anything may hold.
-    expect(new Set(yield* keys({ query: digits }))).toEqual(new Set([contact, `order ${orderNo}`]));
+    expect(new Set(yield* keys({ query: digits }))).toEqual(new Set([person, `order ${orderNo}`]));
   });
 
   it.rolledBack("finds a trip by its number and by who and what is on it", function* () {
     const name = word();
-    const customer = yield* fixtures.customer(undefined, { name });
-    const { specVersionId } = yield* fixtures.spec(customer);
-    const partId = yield* fixtures.finishedPart(specVersionId, customer);
-    const orderNo = yield* order(customer);
-    const lineId = yield* orderLine(orderNo, partId, "Carton");
+    const { customerCode: customer, partId } = yield* newItem({ customer: { name } });
+    const { orderNo, lineId } = yield* salesOrder(customer, [{ partId }]);
     const tripNo = yield* number("trip");
-    const truck = zz("K");
-    yield* insert("trucks", { code: truck, name: "ZZ Truck", floorSpots: 10, maxWeightLb: 1000 });
-    yield* sql`INSERT INTO trips (trip_no, trip_date, truck_code)
-                 VALUES (${tripNo}, current_date, ${truck})`;
+    const { code: truck } = yield* newTruck();
+    yield* insert("trips", { tripNo, tripDate: "2026-05-01", truckCode: truck });
     yield* insert("trip_order_lines", { tripNo, seq: 1, salesOrderLineId: lineId });
     for (const query of [`rt-${tripNo}`, String(tripNo), name, `${truck} ${orderNo}`]) {
       expect((yield* keys({ query, kinds: ["trip"] }))[0], query).toBe(`trip ${tripNo}`);
@@ -333,14 +287,10 @@ suite("global search", (it) => {
   });
 
   it("finds sizes and phone numbers however they are written", function* () {
-    const customer = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customer);
-    const code = customer.toLowerCase();
     // 21 3/8 x 38 x 2, in sixteenths.
-    yield* sql`
-      UPDATE spec_versions SET length_16ths = 342, width_16ths = 608, depth_16ths = 32
-      WHERE id = ${spec.specVersionId}
-    `;
+    const size = { length16ths: 342, width16ths: 608, depth16ths: 32 };
+    const { customerCode: customer, ...spec } = yield* newSpec({ version: size });
+    const code = customer.toLowerCase();
     for (const size of [
       "21 3/8x38x2",
       "21-3/8x38",
@@ -407,29 +357,20 @@ suite("global search", (it) => {
   });
 
   it("finds a supplier's invoice by its number, our reference and the PO it bills", function* () {
-    const supplier = yield* fixtures.supplier();
+    const supplierCode = yield* fixtures.supplier();
     const [invoiceNo, internalRef] = [zz("INV"), zz("REF")];
-    const poNo = yield* number("purchase");
+    const { poNo, lineId } = yield* purchaseOrder(supplierCode, [{ quantity: 5, price: 1 }]);
     const grnNo = yield* number("grn");
-    yield* Effect.all([
-      sql`INSERT INTO purchase_orders (po_no, type, category, supplier_code, currency_code)
-            VALUES (${poNo}, 'sundry', 'sundries', ${supplier}, 'CAD')`,
-      sql`INSERT INTO purchase_order_lines (po_no, line_no, description, quantity, unit_code, price)
-            VALUES (${poNo}, 1, 'Tape', 5, 'EAC', 1)`,
-      sql`INSERT INTO goods_receipts (grn_no, po_no) VALUES (${grnNo}, ${poNo})`,
-      sql`INSERT INTO goods_receipt_lines (grn_no, po_line_id, quantity)
-            SELECT ${grnNo}, id, 5 FROM purchase_order_lines WHERE po_no = ${poNo}`,
-      sql`INSERT INTO purchase_invoices (supplier_code, invoice_no, internal_ref, invoice_date,
-                                           currency_code)
-            VALUES (${supplier}, ${invoiceNo}, ${internalRef}, current_date, 'CAD')`,
-      sql`INSERT INTO purchase_invoice_lines (invoice_id, grn_line_id, quantity, value)
-            SELECT pi.id, gl.id, 5, 5 FROM purchase_invoices pi, goods_receipt_lines gl
-            WHERE pi.supplier_code = ${supplier} AND gl.grn_no = ${grnNo}`,
-    ]).pipe(Effect.orDie);
+    yield* insert("goods_receipts", { grnNo, poNo });
+    const received = { grnNo, poLineId: lineId, quantity: 5 };
+    const grnLineId = yield* insert("goods_receipt_lines", received);
+    const bill = { supplierCode, invoiceNo, internalRef, invoiceDate: "2026-05-01" };
+    const invoiceId = yield* insert("purchase_invoices", { ...bill, currencyCode: "CAD" });
+    yield* insert("purchase_invoice_lines", { invoiceId, grnLineId, quantity: 5, value: 5 });
     const found = (query: string) => rpc.globalSearch({ query, kinds: ["supplier_invoice"] });
-    for (const query of [invoiceNo, internalRef, `${supplier} ${poNo}`]) {
+    for (const query of [invoiceNo, internalRef, `${supplierCode} ${poNo}`]) {
       expect((yield* found(query)).hits, query).toMatchObject([
-        { number: invoiceNo, accountCode: supplier, status: "entered", isOpen: true },
+        { number: invoiceNo, accountCode: supplierCode, status: "entered", isOpen: true },
       ]);
     }
     // Its screen shows costs, which sales can't see.
@@ -438,12 +379,10 @@ suite("global search", (it) => {
 
   it("leaves out kinds the caller may not open", function* () {
     const shared = word();
-    const customer = yield* fixtures.customer(undefined, { name: `Test ${shared}` });
-    yield* order(customer);
-    const supplier = yield* fixtures.supplier();
-    yield* update("suppliers", { code: supplier }, { name: `Test ${shared}` });
-    const { specVersionId } = yield* fixtures.spec(customer);
-    yield* fixtures.finishedPart(specVersionId, customer);
+    const customer = { name: `Test ${shared}` };
+    const { customerCode } = yield* newItem({ customer });
+    yield* order(customerCode);
+    yield* update("suppliers", { code: yield* fixtures.supplier() }, customer);
 
     const kindsFor = (query: string, role?: "shopfloor") =>
       rpc.globalSearch({ query }).pipe(
@@ -497,22 +436,18 @@ suite("global search", (it) => {
   it("follows a customer's new name and code to everything that shows them", function* () {
     const before = word();
     const after = word();
-    const code = yield* fixtures.customer(undefined, { name: `Test ${before}` });
-    const { specNo, specVersionId } = yield* fixtures.spec(code);
-    const partId = yield* fixtures.finishedPart(specVersionId, code);
+    const item = yield* newItem({ customer: { name: `Test ${before}` } });
+    const { customerCode: code, specNo, partId } = item;
     const orderNo = yield* order(code);
     const woNo = yield* job(yield* orderLine(orderNo, partId, "Carton"), partId);
     const { quoteNo } = yield* quote(code, "Tray");
-    const contacts = yield* sql<{ id: number }>`
-      INSERT INTO contacts (customer_code, surname) VALUES (${code}, 'Zzperson') RETURNING id
-    `;
     const records = [
       `order ${orderNo}`,
       `job ${woNo}`,
       `quote ${quoteNo}`,
       `spec ${specNo}`,
       `part ${partId}`,
-      `contact ${contacts[0]!.id}`,
+      `contact ${yield* contact(code)}`,
     ];
     expect(yield* keys({ query: before })).toEqual([`customer ${code}`, ...records]);
 
@@ -542,9 +477,7 @@ suite("global search", (it) => {
   });
 
   it("follows lines and contacts as they are added, changed and deleted", function* () {
-    const customer = yield* fixtures.customer();
-    const { specVersionId } = yield* fixtures.spec(customer);
-    const partId = yield* fixtures.finishedPart(specVersionId, customer);
+    const { customerCode: customer, specVersionId, partId } = yield* newItem();
     const orderNo = yield* order(customer);
     const found = [`order ${orderNo}`];
     const [goods, changed, reference, surname, email] = [word(), word(), word(), word(), word()];
@@ -560,10 +493,7 @@ suite("global search", (it) => {
     yield* sql`DELETE FROM sales_order_lines WHERE id = ${lineId}`;
     expect(yield* keys({ query: changed, kinds: ["order"] })).toEqual([]);
 
-    const contacts = yield* sql<{ id: number }>`
-      INSERT INTO contacts (customer_code, surname) VALUES (${customer}, ${surname}) RETURNING id
-    `;
-    const { id } = contacts[0]!;
+    const id = yield* contact(customer, { surname });
     expect(yield* keys({ query: surname })).toEqual([`contact ${id}`]);
     yield* update("contacts", { id }, { email: `${email}@example.com` });
     expect(yield* keys({ query: email })).toEqual([`contact ${id}`]);
@@ -573,17 +503,13 @@ suite("global search", (it) => {
 
   it("keeps both changes when two people change one order at once", function* () {
     const sql = yield* SqlClient.SqlClient;
-    const customer = yield* fixtures.customer();
-    const { specVersionId } = yield* fixtures.spec(customer);
-    const partId = yield* fixtures.finishedPart(specVersionId, customer);
+    const { customerCode: customer, partId } = yield* newItem();
     const orderNo = yield* order(customer);
     const words = Array.from({ length: 8 }, word);
     yield* Effect.all(
       words.map((w, i) =>
         sql.withTransaction(
-          orderLine(orderNo, partId, w, { lineNo: i + 1 }).pipe(
-            Effect.andThen(sql`SELECT pg_sleep(0.02)`),
-          ),
+          orderLine(orderNo, partId, w, i + 1).pipe(Effect.andThen(sql`SELECT pg_sleep(0.02)`)),
         ),
       ),
       { concurrency: "unbounded" },
@@ -593,10 +519,9 @@ suite("global search", (it) => {
 
   it("keeps every document as its definition says, through a spread of changes", function* () {
     const sql = yield* SqlClient.SqlClient;
-    const [customer, other] = [yield* fixtures.customer(), yield* fixtures.customer()];
+    const { customerCode: customer, specId, specVersionId, partId } = yield* newItem();
+    const other = yield* fixtures.customer();
     const supplier = yield* fixtures.supplier();
-    const { specId, specVersionId } = yield* fixtures.spec(customer);
-    const partId = yield* fixtures.finishedPart(specVersionId, customer);
     const orderNo = yield* order(customer, { customerPo: "ZZ-1" });
     const lineId = yield* orderLine(orderNo, partId, "Carton");
     const woNo = yield* job(lineId, partId);
