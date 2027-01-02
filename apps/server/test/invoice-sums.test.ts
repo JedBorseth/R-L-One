@@ -124,15 +124,15 @@ const expectNetsToNothing = (invoice: InvoiceDetail, credits: typeof Credits.Typ
     }));
     let tax = cents(invoice.taxTotal!);
     for (const { by, percent } of [...credits.parts, { by: credits.rest, percent: 100 }]) {
-      const lines = left.flatMap((l) => {
+      const lines = left.flatMap((l): ReadonlyArray<readonly [number, number, number?]> => {
         if (by === "quantity") {
           const quantity = Math.ceil((l.quantity * percent) / 100);
-          return quantity > 0 ? [[l.id, quantity] as const] : [];
+          return quantity > 0 ? [[l.id, quantity]] : [];
         }
         const goods = Math.ceil((l.goods * percent) / 100);
         // One, at the price that makes it `goods`.
         const price = (goods / 100) * (PER[l.unit] || 1);
-        return goods > 0 ? [[l.id, 1, price] as const] : [];
+        return goods > 0 ? [[l.id, 1, price]] : [];
       });
       if (lines.length === 0) continue;
       const note = yield* creditLines(invoice.invoiceNo, lines);
