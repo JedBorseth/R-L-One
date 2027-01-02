@@ -7,24 +7,28 @@ import { readTyped } from "@/lib/typed-number";
 /** The intake as typed: a text box each. */
 export type IntakeDraft = { readonly [K in keyof Required<QuoteIntake>]: string };
 
-const NUMBERS = ["length", "width", "depth", "firstQuantity", "futureQuantity"] as const;
+const SIZES: ReadonlyArray<string> = ["length", "width", "depth"];
+const QUANTITIES: ReadonlyArray<string> = ["firstQuantity", "futureQuantity"];
+/** How a box's number is read; undefined for one that holds words. */
+const readsAs = (key: string) =>
+  SIZES.includes(key) ? "size" : QUANTITIES.includes(key) ? "whole" : undefined;
 
 export const intakeDraftOf = (intake: QuoteIntake): IntakeDraft => {
-  const text = (v: string | number | undefined) => (v === undefined ? "" : String(v));
+  const text = (key: keyof QuoteIntake) => String(intake[key] ?? "");
   return {
-    length: text(intake.length),
-    width: text(intake.width),
-    depth: text(intake.depth),
-    board: text(intake.board),
-    firstQuantity: text(intake.firstQuantity),
-    futureQuantity: text(intake.futureQuantity),
-    print: text(intake.print),
-    use: text(intake.use),
-    weight: text(intake.weight),
-    deliveryLimits: text(intake.deliveryLimits),
-    budget: text(intake.budget),
-    currentPrice: text(intake.currentPrice),
-    repeat: text(intake.repeat),
+    length: text("length"),
+    width: text("width"),
+    depth: text("depth"),
+    board: text("board"),
+    firstQuantity: text("firstQuantity"),
+    futureQuantity: text("futureQuantity"),
+    print: text("print"),
+    use: text("use"),
+    weight: text("weight"),
+    deliveryLimits: text("deliveryLimits"),
+    budget: text("budget"),
+    currentPrice: text("currentPrice"),
+    repeat: text("repeat"),
   };
 };
 
@@ -36,12 +40,13 @@ export const intakeOf = (
   for (const [key, raw] of Object.entries(draft)) {
     const typed = raw.trim();
     if (typed === "") continue;
-    if (!(NUMBERS as ReadonlyArray<string>).includes(key)) {
+    const reads = readsAs(key);
+    if (reads === undefined) {
       out[key] = typed;
       continue;
     }
-    const isSize = key === "length" || key === "width" || key === "depth";
-    const n = readTyped(typed, isSize ? "size" : "whole")?.value ?? 0;
+    const isSize = reads === "size";
+    const n = readTyped(typed, reads)?.value ?? 0;
     if (!(n > 0) || (isSize && n > 1000)) {
       return {
         error: isSize
@@ -70,13 +75,7 @@ export function IntakeFields({
       key={key}
       id={`${id}-${key}`}
       label={label}
-      reads={
-        !(NUMBERS as ReadonlyArray<string>).includes(key)
-          ? undefined
-          : key.endsWith("Quantity")
-            ? "whole"
-            : "size"
-      }
+      reads={readsAs(key)}
       autoComplete="off"
       value={value[key]}
       maxLength={maxLength}

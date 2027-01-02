@@ -5,6 +5,7 @@ import { StatusBadge as Badge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
+import { column } from "@/components/setup/setup-parts";
 import { StatusBadge } from "@/components/status-badge";
 import { date, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -42,12 +43,14 @@ const columns: ReadonlyArray<Column<DesignRequest>> = [
     ),
     sort: (r) => r.requestNo,
   },
-  {
-    header: "What to draw",
-    cell: (r) => <OneLine fill>{r.title}</OneLine>,
-    sort: (r) => r.title,
-    className: fillColumn,
-  },
+  column(
+    "What to draw",
+    (r) => r.title,
+    (title) => <OneLine fill>{title}</OneLine>,
+    {
+      className: fillColumn,
+    },
+  ),
   {
     header: "Rush",
     cell: (r) => (r.rush ? <RushBadge /> : ""),
@@ -76,12 +79,12 @@ const columns: ReadonlyArray<Column<DesignRequest>> = [
   },
   { header: "Due", cell: (r) => <DesignDue request={r} />, sort: (r) => r.dueOn },
   { header: "CAD number", cell: (r) => r.cadNo, sort: (r) => r.cadNo, priority: 1 },
-  {
-    header: "Sent by",
-    cell: (r) => r.createdByName ?? "",
-    sort: (r) => r.createdByName,
-    priority: 2,
-  },
+  column(
+    "Sent by",
+    (r) => r.createdByName,
+    (name) => name ?? "",
+    { priority: 2 },
+  ),
   { header: "Files", cell: (r) => r.files, sort: (r) => r.files, numeric: true, priority: 3 },
   {
     header: "Comments",

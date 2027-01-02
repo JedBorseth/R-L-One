@@ -1,20 +1,15 @@
-import { useAtomSet } from "@effect/atom-react";
 import { DESIGN_REQUEST_DETAILS_MAX, type DesignRequest, type IsoDate } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { CustomerPicker } from "@/components/customers/customer-picker";
 import { ChosenFiles, useChosenFiles } from "@/components/design-requests/request-files";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
-import { Refusal } from "@/components/refusal";
+import { AreaField, RequestFrame } from "@/components/quote-requests/request-parts";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { describeExit } from "@/lib/errors";
 import { todayIso, weekAhead } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import {
   createDesignRequestAtom,
   designRequestChanged,
@@ -63,15 +58,15 @@ export function DesignRequestDialog({
 }) {
   const id = useId();
   const navigate = useNavigate();
-  const create = useAtomSet(createDesignRequestAtom, { mode: "promiseExit" });
-  const update = useAtomSet(updateDesignRequestAtom, { mode: "promiseExit" });
+  const create = useSave(createDesignRequestAtom, designRequestChanged);
+  const update = useSave(updateDesignRequestAtom, designRequestChanged);
+  const save = request ? update : create;
   // What the form opened with: an edit sends only what was retyped since.
   const [opened, setOpened] = useState(() => draftOf(request));
   const [draft, setDraft] = useState(opened);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const files = useChosenFiles();
   const [sending, setSending] = useState<number | null>(null);
+  const busy = save.busy || sending !== null;
   const set = (patch: Partial<Draft>) => setDraft((prev) => ({ ...prev, ...patch }));
   const changed = (Object.keys(opened) as Array<keyof Draft>).filter((k) => draft[k] !== opened[k]);
 
@@ -84,38 +79,31 @@ export function DesignRequestDialog({
   }, [open]);
 
   const run = async () => {
-    if (draft.title.trim() === "") return setError("Say what to draw, in a line.");
+    if (draft.title.trim() === "") return save.refuse("Say what to draw, in a line.");
     const all = {
       ...draft,
       itemNo: draft.itemNo.trim() === "" ? null : draft.itemNo.trim(),
       dueOn: draft.dueOn === "" ? null : (draft.dueOn as IsoDate),
     };
-    setBusy(true);
-    setError(null);
-    const exit = request
-      ? await update({
-          payload: {
-            requestNo: request.requestNo,
-            ...(Object.fromEntries(changed.map((k) => [k, all[k]])) as Partial<typeof all>),
-          },
-          reactivityKeys: designRequestChanged,
-        })
-      : await create({ payload: all, reactivityKeys: designRequestChanged });
-    if (Exit.isFailure(exit)) {
-      setBusy(false);
-      return setError(describeExit(exit));
-    }
-    // The request is sent by now, so a picture that fails is said on its page, not here: pressing
-    // Send again would make a second request.
-    const failed = request ? [] : await files.upload(exit.value.requestNo, setSending);
-    setSending(null);
-    setBusy(false);
-    onOpenChange(false);
     if (request) {
+      const saved = await update.run({
+        requestNo: request.requestNo,
+        ...(Object.fromEntries(changed.map((k) => [k, all[k]])) as Partial<typeof all>),
+      });
+      if (!saved) return;
+      onOpenChange(false);
       toast.success(`Design request ${request.requestNo} saved`);
       return;
     }
-    toast.success(`Design request ${exit.value.requestNo} sent to the designer`);
+    const sent = await create.run(all);
+    if (!sent) return;
+    const { requestNo } = sent.value;
+    // The request is sent by now, so a picture that fails is said on its page, not here: pressing
+    // Send again would make a second request.
+    const failed = await files.upload(requestNo, setSending);
+    setSending(null);
+    onOpenChange(false);
+    toast.success(`Design request ${requestNo} sent to the designer`);
     if (failed.length > 0) {
       toast.error("Not everything was added. Try again on the Documents tab.", {
         description: failed.join(" "),
@@ -124,139 +112,126 @@ export function DesignRequestDialog({
     }
     void navigate({
       to: "/design-requests/$requestNo",
-      params: { requestNo: String(exit.value.requestNo) },
+      params: { requestNo: String(requestNo) },
     });
   };
 
   return (
-    <Dialog
+    <RequestFrame
       open={open}
-      onOpenChange={(next) => {
-        if (busy) return;
-        setError(null);
-        onOpenChange(next);
-      }}
-    >
-      <DialogContent
-        className="max-h-[92vh] overflow-y-auto sm:max-w-2xl"
-        dirty={changed.length > 0 || files.chosen.length > 0}
-        {...(request ? {} : files.formProps)}
-      >
-        <DialogHead
-          title={request ? `Edit design request ${request.requestNo}` : "New design request"}
-        >
+      onOpenChange={onOpenChange}
+      dirty={changed.length > 0 || files.chosen.length > 0}
+      {...(request ? {} : files.formProps)}
+      title={request ? `Edit design request ${request.requestNo}` : "New design request"}
+      about={
+        <>
           The designer is outside the company and reads all of this: leave out prices and costs.
           {request && " Its pictures and files are on the Documents tab."}
-        </DialogHead>
-        <div className="grid gap-4">
-          <InputField
-            id={`${id}-title`}
-            label="What to draw"
-            value={draft.title}
-            maxLength={200}
-            placeholder="e.g. Tray for 12 jars"
-            onValue={(value) => set({ title: value })}
+        </>
+      }
+      busy={busy}
+      save={save}
+      label={
+        request
+          ? "Save"
+          : sending === null
+            ? "Send request"
+            : `Adding ${sending + 1} of ${files.chosen.length}`
+      }
+      onSave={run}
+    >
+      <InputField
+        id={`${id}-title`}
+        label="What to draw"
+        value={draft.title}
+        maxLength={200}
+        placeholder="e.g. Tray for 12 jars"
+        onValue={(title) => set({ title })}
+      />
+      {!request && <ChosenFiles files={files} disabled={busy} />}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <FieldBox id={`${id}-customer`} label="Customer or prospect">
+          <CustomerPicker
+            id={`${id}-customer`}
+            value={draft.customerCode}
+            fallbackName={request?.customerCode ? request.company : undefined}
+            onChange={(customerCode) => set({ customerCode })}
+            placeholder="Not on file"
+            noneLabel="Not on file"
           />
-          {!request && <ChosenFiles files={files} disabled={busy} />}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <FieldBox id={`${id}-customer`} label="Customer or prospect">
-              <CustomerPicker
-                id={`${id}-customer`}
-                value={draft.customerCode}
-                fallbackName={request?.customerCode ? request.company : undefined}
-                onChange={(customerCode) => set({ customerCode })}
-                placeholder="Not on file"
-                noneLabel="Not on file"
-              />
-            </FieldBox>
-            {draft.customerCode === null && (
-              <InputField
-                id={`${id}-company`}
-                label="Company"
-                value={draft.company}
-                maxLength={120}
-                placeholder="As it goes on the drawing"
-                onValue={(value) => set({ company: value })}
-              />
-            )}
-            <InputField
-              id={`${id}-item`}
-              label="Item number"
-              value={draft.itemNo}
-              maxLength={40}
-              placeholder="If it is on file"
-              onValue={(value) => set({ itemNo: value })}
-            />
-            {BOX_FIELDS.map(([key, label, placeholder, maxLength]) => (
-              <InputField
-                key={key}
-                id={`${id}-${key}`}
-                label={label}
-                value={draft[key]}
-                maxLength={maxLength}
-                placeholder={placeholder}
-                onValue={(value) => set({ [key]: value })}
-              />
-            ))}
-          </div>
-          <FieldBox id={`${id}-details`} label="Details">
-            <Textarea
-              id={`${id}-details`}
-              rows={5}
-              value={draft.details}
-              maxLength={DESIGN_REQUEST_DETAILS_MAX}
-              placeholder="What goes in it, what it has to fit, which machine it runs on, which drawing to start from"
-              onChange={(e) => set({ details: e.target.value })}
-            />
-          </FieldBox>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <InputField
-              id={`${id}-due`}
-              label="Drawing due by"
-              type="date"
-              value={draft.dueOn}
-              onValue={(value) => set({ dueOn: value })}
-            />
-            <InputField
-              id={`${id}-cad`}
-              label="CAD number"
-              value={draft.cadNo}
-              maxLength={120}
-              placeholder="Blank for a new one"
-              onValue={(value) => set({ cadNo: value })}
-            />
-          </div>
-          <div className="flex flex-wrap gap-x-6 gap-y-2">
-            {(
-              [
-                ["rush", "Rush"],
-                ["sampleNeeded", "We will cut a sample from it"],
-              ] as const
-            ).map(([key, label]) => (
-              <Label key={key} className="font-normal">
-                <Checkbox
-                  checked={draft[key]}
-                  onCheckedChange={(checked) => set({ [key]: checked === true })}
-                />
-                {label}
-              </Label>
-            ))}
-          </div>
-        </div>
-        <Refusal message={error} />
-        <DialogButtons
-          onCancel={() => onOpenChange(false)}
-          save={
-            request
-              ? "Save"
-              : sending === null
-                ? "Send request"
-                : `Adding ${sending + 1} of ${files.chosen.length}`
-          }
-          busy={busy}
-          onSave={run}
+        </FieldBox>
+        {draft.customerCode === null && (
+          <InputField
+            id={`${id}-company`}
+            label="Company"
+            value={draft.company}
+            maxLength={120}
+            placeholder="As it goes on the drawing"
+            onValue={(company) => set({ company })}
+          />
+        )}
+        <InputField
+          id={`${id}-item`}
+          label="Item number"
+          value={draft.itemNo}
+          maxLength={40}
+          placeholder="If it is on file"
+          onValue={(itemNo) => set({ itemNo })}
         />
-      </DialogContent>
-    </Dialog>
+        {BOX_FIELDS.map(([key, label, placeholder, maxLength]) => (
+          <InputField
+            key={key}
+            id={`${id}-${key}`}
+            label={label}
+            value={draft[key]}
+            maxLength={maxLength}
+            placeholder={placeholder}
+            onValue={(value) => set({ [key]: value })}
+          />
+        ))}
+      </div>
+      <AreaField
+        id={`${id}-details`}
+        label="Details"
+        rows={5}
+        value={draft.details}
+        maxLength={DESIGN_REQUEST_DETAILS_MAX}
+        placeholder="What goes in it, what it has to fit, which machine it runs on, which drawing to start from"
+        onValue={(details) => set({ details })}
+      />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <InputField
+          id={`${id}-due`}
+          label="Drawing due by"
+          type="date"
+          value={draft.dueOn}
+          onValue={(dueOn) => set({ dueOn })}
+        />
+        <InputField
+          id={`${id}-cad`}
+          label="CAD number"
+          value={draft.cadNo}
+          maxLength={120}
+          placeholder="Blank for a new one"
+          onValue={(cadNo) => set({ cadNo })}
+        />
+      </div>
+      <div className="flex flex-wrap gap-x-6 gap-y-2">
+        {(
+          [
+            ["rush", "Rush"],
+            ["sampleNeeded", "We will cut a sample from it"],
+          ] as const
+        ).map(([key, label]) => (
+          <Label key={key} className="font-normal">
+            <Checkbox
+              checked={draft[key]}
+              onCheckedChange={(checked) => set({ [key]: checked === true })}
+            />
+            {label}
+          </Label>
+        ))}
+      </div>
+    </RequestFrame>
   );
 }

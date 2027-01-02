@@ -1,4 +1,3 @@
-import { useAtomSet } from "@effect/atom-react";
 import {
   type IsoDate,
   QUOTE_REQUEST_DETAILS_MAX,
@@ -6,7 +5,6 @@ import {
   StaffEmail,
 } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
@@ -18,46 +16,36 @@ import { Refusal } from "@/components/refusal";
 import { StaffInput } from "@/components/staff-input";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
+import { useSave } from "@/lib/use-save";
 import {
   createQuoteRequestAtom,
   quoteRequestsKey,
   updateQuoteRequestAtom,
 } from "@/rpc/quote-requests";
-import { type IntakeDraft, IntakeFields, intakeDraftOf, intakeOf } from "./intake-fields";
+import { IntakeFields, intakeDraftOf, intakeOf } from "./intake-fields";
+import { AreaField, RequestFrame } from "./request-parts";
 
 const isStaffEmail = Schema.is(StaffEmail);
 
-interface Draft {
-  readonly customerCode: string | null;
-  readonly company: string;
-  readonly contactId: number | null;
-  readonly contactName: string;
-  readonly contactEmail: string;
-  readonly contactPhone: string;
-  readonly title: string;
-  readonly details: string;
-  readonly intake: IntakeDraft;
-  readonly dueOn: string;
-  readonly assignedTo: string;
-}
-
-const draftOf = (r: QuoteRequest | undefined, customerCode: string | null): Draft => ({
-  customerCode: r === undefined ? customerCode : r.customerCode,
-  company: r !== undefined && r.customerCode === null ? r.company : "",
-  contactId: r?.contactId ?? null,
+const draftOf = (r: QuoteRequest | undefined, customerCode: string | null) => {
   // With a contact picked, the request's name, email and phone are the contact's.
-  contactName: r?.contactId === null ? r.contactName : "",
-  contactEmail: r?.contactId === null ? r.contactEmail : "",
-  contactPhone: r?.contactId === null ? r.contactPhone : "",
-  title: r?.title ?? "",
-  details: r?.details ?? "",
-  intake: intakeDraftOf(r?.intake ?? {}),
-  dueOn: r?.dueOn ?? "",
-  assignedTo: r?.assignedTo ?? "",
-});
+  const typed = r?.contactId === null ? r : undefined;
+  return {
+    customerCode: r === undefined ? customerCode : (r.customerCode as string | null),
+    company: r !== undefined && r.customerCode === null ? r.company : "",
+    contactId: r?.contactId ?? null,
+    contactName: typed?.contactName ?? "",
+    contactEmail: typed?.contactEmail ?? "",
+    contactPhone: typed?.contactPhone ?? "",
+    title: r?.title ?? "",
+    details: r?.details ?? "",
+    intake: intakeDraftOf(r?.intake ?? {}),
+    dueOn: (r?.dueOn ?? "") as string,
+    assignedTo: (r?.assignedTo ?? "") as string,
+  };
+};
+type Draft = ReturnType<typeof draftOf>;
 
 /** Record a quote request, or change one. A new one opens its page, where files are added. */
 export function QuoteRequestDialog({
@@ -75,11 +63,10 @@ export function QuoteRequestDialog({
   const id = useId();
   const navigate = useNavigate();
   const seesContacts = useAccess().can("contacts.view");
-  const create = useAtomSet(createQuoteRequestAtom, { mode: "promiseExit" });
-  const update = useAtomSet(updateQuoteRequestAtom, { mode: "promiseExit" });
+  const create = useSave(createQuoteRequestAtom, [quoteRequestsKey]);
+  const update = useSave(updateQuoteRequestAtom, [quoteRequestsKey]);
+  const save = request ? update : create;
   const [draft, setDraft] = useState(() => draftOf(request, customerCode));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<Draft>) => setDraft((prev) => ({ ...prev, ...patch }));
   const opened = draftOf(request, customerCode);
   const changed = (Object.keys(opened) as Array<keyof Draft>).filter((k) =>
@@ -95,13 +82,13 @@ export function QuoteRequestDialog({
 
   const run = async () => {
     const assignedTo = draft.assignedTo.trim().toLowerCase();
-    if (draft.title.trim() === "") return setError("Say what is wanted, in a line.");
+    if (draft.title.trim() === "") return save.refuse("Say what is wanted, in a line.");
     if (draft.customerCode === null && draft.company.trim() === "")
-      return setError("Pick the customer, or type the company's name.");
+      return save.refuse("Pick the customer, or type the company's name.");
     if (assignedTo !== "" && !isStaffEmail(assignedTo))
-      return setError("Assign it to one of our own people, by work email, or leave it blank.");
+      return save.refuse("Assign it to one of our own people, by work email, or leave it blank.");
     const asked = intakeOf(draft.intake);
-    if ("error" in asked) return setError(asked.error);
+    if ("error" in asked) return save.refuse(asked.error);
     const all = {
       customerCode: draft.customerCode as QuoteRequest["customerCode"],
       company: draft.customerCode === null ? draft.company.trim() : "",
@@ -115,158 +102,139 @@ export function QuoteRequestDialog({
       dueOn: draft.dueOn === "" ? null : (draft.dueOn as IsoDate),
       assignedTo: assignedTo === "" ? null : assignedTo,
     };
-    setBusy(true);
-    setError(null);
-    // An edit sends only what was retyped: contact details may be hidden from this person, and
-    // sending them back as shown would lose them.
-    const exit = request
-      ? await update({
-          payload: {
-            requestNo: request.requestNo,
-            ...(Object.fromEntries(changed.map((k) => [k, all[k]])) as Partial<typeof all>),
-          },
-          reactivityKeys: [quoteRequestsKey],
-        })
-      : await create({ payload: all, reactivityKeys: [quoteRequestsKey] });
-    setBusy(false);
-    if (Exit.isFailure(exit)) return setError(describeExit(exit));
-    onOpenChange(false);
     if (request) {
+      // Only what was retyped: contact details may be hidden from this person, and sending them
+      // back as shown would lose them.
+      const saved = await update.run({
+        requestNo: request.requestNo,
+        ...(Object.fromEntries(changed.map((k) => [k, all[k]])) as Partial<typeof all>),
+      });
+      if (!saved) return;
+      onOpenChange(false);
       toast.success(`Quote request ${request.requestNo} saved`);
       return;
     }
-    toast.success(`Quote request ${exit.value.requestNo} recorded`);
+    const added = await create.run(all);
+    if (!added) return;
+    const { requestNo } = added.value;
+    onOpenChange(false);
+    toast.success(`Quote request ${requestNo} recorded`);
     void navigate({
       to: "/quote-requests/$requestNo",
-      params: { requestNo: String(exit.value.requestNo) },
+      params: { requestNo: String(requestNo) },
     });
   };
 
   return (
-    <Dialog
+    <RequestFrame
       open={open}
-      onOpenChange={(next) => {
-        if (busy) return;
-        setError(null);
-        onOpenChange(next);
-      }}
+      onOpenChange={onOpenChange}
+      dirty={changed.length > 0}
+      title={request ? `Edit quote request ${request.requestNo}` : "New quote request"}
+      about={
+        request
+          ? "Quotes already started from it stay as they are."
+          : "Add drawings, photos and emails on its page once it is recorded."
+      }
+      busy={save.busy}
+      save={save}
+      label={request ? "Save" : "Record request"}
+      onSave={run}
     >
-      <DialogContent
-        className="max-h-[92vh] overflow-y-auto sm:max-w-2xl"
-        dirty={changed.length > 0}
-      >
-        <DialogHead
-          title={request ? `Edit quote request ${request.requestNo}` : "New quote request"}
-        >
-          {request
-            ? "Quotes already started from it stay as they are."
-            : "Add drawings, photos and emails on its page once it is recorded."}
-        </DialogHead>
-        <div className="grid gap-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <FieldBox id={`${id}-customer`} label="Customer or prospect">
-              <CustomerPicker
-                id={`${id}-customer`}
-                value={draft.customerCode}
-                fallbackName={request?.customerCode ? request.company : undefined}
-                onChange={(next) => set({ customerCode: next, contactId: null })}
-                placeholder="Not on file"
-                noneLabel="Not on file"
-              />
-            </FieldBox>
-            {draft.customerCode === null ? (
-              <InputField
-                id={`${id}-company`}
-                label="Company"
-                value={draft.company}
-                maxLength={120}
-                onValue={(value) => set({ company: value })}
-              />
-            ) : (
-              <Field>
-                <FieldLabel>Contact</FieldLabel>
-                <ContactSelect
-                  customerCode={draft.customerCode}
-                  value={draft.contactId}
-                  onChange={(contactId) => set({ contactId })}
-                  disabled={false}
-                />
-              </Field>
-            )}
-          </div>
-          {seesContacts && draft.contactId === null && (
-            <div className="grid gap-3 sm:grid-cols-3">
-              {(
-                [
-                  ["contactName", "Who asked", 120],
-                  ["contactEmail", "Their email", 200],
-                  ["contactPhone", "Their phone", 60],
-                ] as const
-              ).map(([key, label, maxLength]) => (
-                <InputField
-                  key={key}
-                  id={`${id}-${key}`}
-                  label={label}
-                  value={draft[key]}
-                  maxLength={maxLength}
-                  placeholder="Optional"
-                  onValue={(value) => set({ [key]: value })}
-                />
-              ))}
-            </div>
-          )}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <FieldBox id={`${id}-customer`} label="Customer or prospect">
+          <CustomerPicker
+            id={`${id}-customer`}
+            value={draft.customerCode}
+            fallbackName={request?.customerCode ? request.company : undefined}
+            onChange={(next) => set({ customerCode: next, contactId: null })}
+            placeholder="Not on file"
+            noneLabel="Not on file"
+          />
+        </FieldBox>
+        {draft.customerCode === null ? (
           <InputField
-            id={`${id}-title`}
-            label="What is wanted"
-            value={draft.title}
-            maxLength={200}
-            placeholder="e.g. Shipper for 12 × 750 ml"
-            onValue={(value) => set({ title: value })}
+            id={`${id}-company`}
+            label="Company"
+            value={draft.company}
+            maxLength={120}
+            onValue={(company) => set({ company })}
           />
-          <FieldBox id={`${id}-details`} label="Details">
-            <Textarea
-              id={`${id}-details`}
-              rows={5}
-              value={draft.details}
-              maxLength={QUOTE_REQUEST_DETAILS_MAX}
-              placeholder="Anything else they said"
-              onChange={(e) => set({ details: e.target.value })}
+        ) : (
+          <Field>
+            <FieldLabel>Contact</FieldLabel>
+            <ContactSelect
+              customerCode={draft.customerCode}
+              value={draft.contactId}
+              onChange={(contactId) => set({ contactId })}
+              disabled={false}
             />
-          </FieldBox>
-          <IntakeFields
-            value={draft.intake}
-            onChange={(patch) =>
-              setDraft((prev) => ({ ...prev, intake: { ...prev.intake, ...patch } }))
-            }
-          />
-          <div className="grid gap-3 sm:grid-cols-2">
-            <FieldBox id={`${id}-assigned`} label="Assigned to">
-              <StaffInput
-                id={`${id}-assigned`}
-                fill="email"
-                value={draft.assignedTo}
-                placeholder="Nobody yet"
-                onChange={(assignedTo) => set({ assignedTo })}
-              />
-            </FieldBox>
+          </Field>
+        )}
+      </div>
+      {seesContacts && draft.contactId === null && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          {(
+            [
+              ["contactName", "Who asked", 120],
+              ["contactEmail", "Their email", 200],
+              ["contactPhone", "Their phone", 60],
+            ] as const
+          ).map(([key, label, maxLength]) => (
             <InputField
-              id={`${id}-due`}
-              label="Price due by"
-              type="date"
-              value={draft.dueOn}
-              onValue={(value) => set({ dueOn: value })}
+              key={key}
+              id={`${id}-${key}`}
+              label={label}
+              value={draft[key]}
+              maxLength={maxLength}
+              placeholder="Optional"
+              onValue={(value) => set({ [key]: value })}
             />
-          </div>
+          ))}
         </div>
-        <Refusal message={error} />
-        <DialogButtons
-          onCancel={() => onOpenChange(false)}
-          save={request ? "Save" : "Record request"}
-          busy={busy}
-          onSave={run}
+      )}
+      <InputField
+        id={`${id}-title`}
+        label="What is wanted"
+        value={draft.title}
+        maxLength={200}
+        placeholder="e.g. Shipper for 12 × 750 ml"
+        onValue={(title) => set({ title })}
+      />
+      <AreaField
+        id={`${id}-details`}
+        label="Details"
+        rows={5}
+        value={draft.details}
+        maxLength={QUOTE_REQUEST_DETAILS_MAX}
+        placeholder="Anything else they said"
+        onValue={(details) => set({ details })}
+      />
+      <IntakeFields
+        value={draft.intake}
+        onChange={(patch) =>
+          setDraft((prev) => ({ ...prev, intake: { ...prev.intake, ...patch } }))
+        }
+      />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <FieldBox id={`${id}-assigned`} label="Assigned to">
+          <StaffInput
+            id={`${id}-assigned`}
+            fill="email"
+            value={draft.assignedTo}
+            placeholder="Nobody yet"
+            onChange={(assignedTo) => set({ assignedTo })}
+          />
+        </FieldBox>
+        <InputField
+          id={`${id}-due`}
+          label="Price due by"
+          type="date"
+          value={draft.dueOn}
+          onValue={(dueOn) => set({ dueOn })}
         />
-      </DialogContent>
-    </Dialog>
+      </div>
+    </RequestFrame>
   );
 }
 
@@ -281,42 +249,38 @@ export function CloseQuoteRequestDialog({
   readonly onOpenChange: (open: boolean) => void;
 }) {
   const id = useId();
-  const update = useAtomSet(updateQuoteRequestAtom, { mode: "promiseExit" });
+  const save = useSave(updateQuoteRequestAtom, [quoteRequestsKey]);
   const [closeNote, setCloseNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const run = async () => {
-    setBusy(true);
-    const exit = await update({
-      payload: { requestNo: request.requestNo, closed: true, closeNote: closeNote.trim() },
-      reactivityKeys: [quoteRequestsKey],
+    const closed = await save.run({
+      requestNo: request.requestNo,
+      closed: true,
+      closeNote: closeNote.trim(),
     });
-    setBusy(false);
-    if (Exit.isFailure(exit)) return setError(describeExit(exit));
+    if (!closed) return;
     toast.success(`Quote request ${request.requestNo} closed`);
     onOpenChange(false);
   };
   return (
-    <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
+    <Dialog open={open} onOpenChange={(next) => !save.busy && onOpenChange(next)}>
       <DialogContent className="sm:max-w-md">
         <DialogHead title={<>Close quote request {request.requestNo}?</>}>
           It leaves the queue and can be opened again. Its quotes are not changed.
         </DialogHead>
-        <FieldBox id={`${id}-note`} label="Why">
-          <Textarea
-            id={`${id}-note`}
-            rows={3}
-            maxLength={1000}
-            value={closeNote}
-            placeholder="Optional"
-            onChange={(e) => setCloseNote(e.target.value)}
-          />
-        </FieldBox>
-        <Refusal message={error} />
+        <AreaField
+          id={`${id}-note`}
+          label="Why"
+          rows={3}
+          maxLength={1000}
+          value={closeNote}
+          placeholder="Optional"
+          onValue={setCloseNote}
+        />
+        <Refusal message={save.error} />
         <DialogButtons
           onCancel={() => onOpenChange(false)}
           save="Close request"
-          busy={busy}
+          busy={save.busy}
           onSave={run}
         />
       </DialogContent>

@@ -10,6 +10,7 @@ import {
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as Atom from "effect/reactivity/Atom";
 import { ArrowLeftIcon, CalculatorIcon, ShoppingCartIcon, XIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -17,8 +18,9 @@ import { Page as AppPage, PageHeader, Panel } from "@/components/app/page";
 import { KeepOpen } from "@/components/confirm";
 import { kindLabel, RequestStatusBadge } from "@/components/customer-requests/model";
 import { DetailList } from "@/components/detail-list";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
+import { isDay } from "@/components/finance/closed-date";
 import { CustomerLink, OrderLink, QuoteLink, SpecLink } from "@/components/links";
 import {
   ClosedDayHint,
@@ -29,10 +31,10 @@ import {
 } from "@/components/orders/po-warnings";
 import { DetailPageSkeleton, QueryView } from "@/components/query-view";
 import { QuoteTypePicker } from "@/components/quotes/type-picker";
+import { LabelledInput } from "@/components/setup/setup-parts";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -76,7 +78,11 @@ function RequestView({ request: r }: { readonly request: CustomerRequest }) {
   const { canCall } = useAccess();
   const [dialog, setDialog] = useState<"accept" | "decline" | null>(null);
   const canAccept = canCall(r.kind === "quote" ? "acceptQuoteRequest" : "acceptOrderRequest");
-  const onStop = r.creditStatus === "on_stop";
+  const dialogProps = (name: "accept" | "decline") => ({
+    request: r,
+    open: dialog === name,
+    onOpenChange: (open: boolean) => setDialog(open ? name : null),
+  });
   return (
     <AppPage>
       <PageHeader
@@ -128,7 +134,7 @@ function RequestView({ request: r }: { readonly request: CustomerRequest }) {
             ["Through link", `/s/${r.statusLinkHint}…`],
           ]}
         />
-        {onStop && r.status === "new" && (
+        {r.creditStatus === "on_stop" && r.status === "new" && (
           <p role="note" className="text-warning-ink mt-3 text-sm">
             The account is on stop: an order can't be raised until Accounts lift the stop.
           </p>
@@ -162,23 +168,11 @@ function RequestView({ request: r }: { readonly request: CustomerRequest }) {
         </Panel>
       )}
       {r.kind === "quote" ? (
-        <AcceptQuoteDialog
-          request={r}
-          open={dialog === "accept"}
-          onOpenChange={(open) => setDialog(open ? "accept" : null)}
-        />
+        <AcceptQuoteDialog {...dialogProps("accept")} />
       ) : (
-        <AcceptOrderDialog
-          request={r}
-          open={dialog === "accept"}
-          onOpenChange={(open) => setDialog(open ? "accept" : null)}
-        />
+        <AcceptOrderDialog {...dialogProps("accept")} />
       )}
-      <DeclineDialog
-        request={r}
-        open={dialog === "decline"}
-        onOpenChange={(open) => setDialog(open ? "decline" : null)}
-      />
+      <DeclineDialog {...dialogProps("decline")} />
     </AppPage>
   );
 }
@@ -214,6 +208,41 @@ const orderItems = (r: CustomerRequest) =>
     ["Notes", text(r.notes)],
   ] as const;
 
+interface DecisionDialog {
+  readonly request: CustomerRequest;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}
+
+/**
+ * Decides a request and answers with the number of what it made (`madeNo`), or null when it was
+ * refused, which it says under `failed`.
+ */
+function useDecision<Payload, E>(
+  atom: Atom.AtomResultFn<
+    { readonly payload: Payload; readonly reactivityKeys?: ReadonlyArray<unknown> | undefined },
+    CustomerRequest,
+    E
+  >,
+  madeNo: (decided: CustomerRequest) => number | null,
+  failed: string,
+) {
+  const decide = useAtomSet(atom, { mode: "promiseExit" });
+  const [pending, setPending] = useState(false);
+  const run = async (payload: Payload) => {
+    setPending(true);
+    const exit = await decide({ payload, reactivityKeys: decideKeys });
+    setPending(false);
+    const made = Exit.isSuccess(exit) ? madeNo(exit.value) : null;
+    if (made === null) toast.error(failed, { description: describeExit(exit) });
+    return made;
+  };
+  return { pending, run };
+}
+
+/** The reply to send along, left out when there is none. */
+const replyOf = (reply: string) => (reply.trim() ? { reply: reply.trim() } : {});
+
 function ReplyField({
   value,
   onChange,
@@ -242,33 +271,22 @@ function ReplyField({
   );
 }
 
-function AcceptQuoteDialog({
-  request,
-  open,
-  onOpenChange,
-}: {
-  readonly request: CustomerRequest;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  const accept = useAtomSet(acceptQuoteRequestAtom, { mode: "promiseExit" });
+function AcceptQuoteDialog({ request, open, onOpenChange }: DecisionDialog) {
+  const accept = useDecision(
+    acceptQuoteRequestAtom,
+    (decided) => decided.quoteNo,
+    "Couldn't start the quote",
+  );
   const navigate = useNavigate();
   const [reply, setReply] = useState("");
-  const [pending, setPending] = useState<QuoteTypeId | null>(null);
+  const [picked, setPicked] = useState<QuoteTypeId | null>(null);
   const pick = async (quoteType: QuoteTypeId) => {
-    setPending(quoteType);
-    const exit = await accept({
-      payload: { id: request.id, quoteType, ...(reply.trim() ? { reply: reply.trim() } : {}) },
-      reactivityKeys: decideKeys,
-    });
-    setPending(null);
-    if (Exit.isSuccess(exit) && exit.value.quoteNo !== null) {
-      toast.success(`Quote ${exit.value.quoteNo} started`);
-      onOpenChange(false);
-      await navigate({ to: "/quotes/$quoteNo", params: { quoteNo: String(exit.value.quoteNo) } });
-      return;
-    }
-    toast.error("Couldn't start the quote", { description: describeExit(exit) });
+    setPicked(quoteType);
+    const quoteNo = await accept.run({ id: request.id, quoteType, ...replyOf(reply) });
+    if (quoteNo === null) return;
+    toast.success(`Quote ${quoteNo} started`);
+    onOpenChange(false);
+    await navigate({ to: "/quotes/$quoteNo", params: { quoteNo: String(quoteNo) } });
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -279,7 +297,7 @@ function AcceptQuoteDialog({
         </DialogHead>
         <CarriedOver request={request} />
         <ReplyField value={reply} onChange={setReply} />
-        <QuoteTypePicker onPick={pick} pending={pending} />
+        <QuoteTypePicker onPick={pick} pending={accept.pending ? picked : null} />
       </DialogContent>
     </Dialog>
   );
@@ -307,16 +325,12 @@ function CarriedOver({ request }: { readonly request: CustomerRequest }) {
   );
 }
 
-function AcceptOrderDialog({
-  request,
-  open,
-  onOpenChange,
-}: {
-  readonly request: CustomerRequest;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  const accept = useAtomSet(acceptOrderRequestAtom, { mode: "promiseExit" });
+function AcceptOrderDialog({ request, open, onOpenChange }: DecisionDialog) {
+  const accept = useDecision(
+    acceptOrderRequestAtom,
+    (decided) => decided.orderNo,
+    "Couldn't enter the order",
+  );
   const navigate = useNavigate();
   const id = useId();
   const [quantity, setQuantity] = useState(String(request.quantities[0] ?? ""));
@@ -330,84 +344,70 @@ function AcceptOrderDialog({
   );
   const customer = AsyncResult.isSuccess(account) ? account.value : null;
   const [reply, setReply] = useState("");
-  const [pending, setPending] = useState(false);
   const qtyValue = Number(quantity);
-  const valid = Number.isInteger(qtyValue) && qtyValue > 0 && /^\d{4}-\d{2}-\d{2}$/.test(dueOn);
+  const valid = Number.isInteger(qtyValue) && qtyValue > 0 && isDay(dueOn);
   const submit = async () => {
     if (!valid) return;
-    setPending(true);
-    const exit = await accept({
-      payload: {
-        id: request.id,
-        quantity: qtyValue,
-        dueOn: dueOn as IsoDate,
-        customerPo: customerPo.trim(),
-        ...(reply.trim() ? { reply: reply.trim() } : {}),
-      },
-      reactivityKeys: decideKeys,
+    const orderNo = await accept.run({
+      id: request.id,
+      quantity: qtyValue,
+      dueOn: dueOn as IsoDate,
+      customerPo: customerPo.trim(),
+      ...replyOf(reply),
     });
-    setPending(false);
-    if (Exit.isSuccess(exit) && exit.value.orderNo !== null) {
-      toast.success(`Order ${exit.value.orderNo} entered`);
-      onOpenChange(false);
-      await navigate({ to: "/orders/$orderNo", params: { orderNo: String(exit.value.orderNo) } });
-      return;
-    }
-    toast.error("Couldn't enter the order", { description: describeExit(exit) });
+    if (orderNo === null) return;
+    toast.success(`Order ${orderNo} entered`);
+    onOpenChange(false);
+    await navigate({ to: "/orders/$orderNo", params: { orderNo: String(orderNo) } });
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        <KeepOpen while={pending} />
+        <KeepOpen while={accept.pending} />
         <DialogHead title={<>Create an order from request {request.id}</>}>
           Enters a sales order for {request.customerName}: item {request.specNo} at its price on
           file, with a job, as order entry does. Accounts on stop, unapproved items and lines below
           the minimum order value are refused as usual.
         </DialogHead>
-        <form
-          className="grid gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!pending) void submit();
-          }}
-        >
+        <form className="grid gap-4" onSubmit={submits(() => !accept.pending && submit())}>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Labelled tight id={`${id}-qty`} label="Quantity">
-              <Input
-                reads="quantity"
-                id={`${id}-qty`}
-                inputMode="numeric"
-                value={quantity}
-                onChange={(e) => setQuantity(e.target.value)}
-              />
-            </Labelled>
-            <Labelled tight id={`${id}-due`} label="Due">
-              <Input
-                id={`${id}-due`}
-                type="date"
-                value={dueOn}
-                onChange={(e) => setDueOn(e.target.value)}
-              />
-            </Labelled>
+            <LabelledInput
+              tight
+              id={`${id}-qty`}
+              label="Quantity"
+              reads="quantity"
+              inputMode="numeric"
+              value={quantity}
+              onValue={setQuantity}
+            />
+            <LabelledInput
+              tight
+              id={`${id}-due`}
+              label="Due"
+              type="date"
+              value={dueOn}
+              onValue={setDueOn}
+            />
           </div>
           <PastDueWarning dueOn={dueOn} />
           <ClosedDayHint dueOn={dueOn} />
-          <Labelled tight id={`${id}-po`} label="Customer PO">
-            <Input
-              id={`${id}-po`}
-              value={customerPo}
-              maxLength={30}
-              onChange={(e) => setCustomerPo(e.target.value)}
-            />
+          <LabelledInput
+            tight
+            id={`${id}-po`}
+            label="Customer PO"
+            value={customerPo}
+            maxLength={30}
+            onValue={setCustomerPo}
+          >
             <RequiredPoWarning customer={customer} customerPo={customerPo} />
             <DuplicatePoWarning customerCode={request.customerCode} customerPo={customerPo} />
-          </Labelled>
+          </LabelledInput>
           <ReplyField value={reply} onChange={setReply} />
           <DialogButtons
             onCancel={() => onOpenChange(false)}
-            locked={pending}
-            save={pending ? "Entering…" : "Enter order"}
-            disabled={pending || !valid}
+            locked={accept.pending}
+            save={accept.pending ? "Entering…" : "Enter order"}
+            disabled={accept.pending || !valid}
           />
         </form>
       </DialogContent>
@@ -415,31 +415,17 @@ function AcceptOrderDialog({
   );
 }
 
-function DeclineDialog({
-  request,
-  open,
-  onOpenChange,
-}: {
-  readonly request: CustomerRequest;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  const decline = useAtomSet(declineCustomerRequestAtom, { mode: "promiseExit" });
+function DeclineDialog({ request, open, onOpenChange }: DecisionDialog) {
+  const decline = useDecision(
+    declineCustomerRequestAtom,
+    (decided) => decided.id,
+    "Couldn't decline the request",
+  );
   const [reply, setReply] = useState("");
-  const [pending, setPending] = useState(false);
   const submit = async () => {
-    setPending(true);
-    const exit = await decline({
-      payload: { id: request.id, reply: reply.trim() },
-      reactivityKeys: decideKeys,
-    });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success("Request declined");
-      onOpenChange(false);
-      return;
-    }
-    toast.error("Couldn't decline the request", { description: describeExit(exit) });
+    if ((await decline.run({ id: request.id, reply: reply.trim() })) === null) return;
+    toast.success("Request declined");
+    onOpenChange(false);
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -451,11 +437,11 @@ function DeclineDialog({
         <ReplyField value={reply} onChange={setReply} required />
         <DialogButtons
           onCancel={() => onOpenChange(false)}
-          locked={pending}
+          locked={decline.pending}
           cancel="Keep it"
-          save={pending ? "Declining…" : "Decline request"}
+          save={decline.pending ? "Declining…" : "Decline request"}
           destructive
-          disabled={pending || reply.trim() === ""}
+          disabled={decline.pending || reply.trim() === ""}
           onSave={submit}
         />
       </DialogContent>

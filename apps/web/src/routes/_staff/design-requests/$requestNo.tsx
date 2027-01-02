@@ -16,20 +16,18 @@ import { RecordFiles } from "@/components/app/record-files";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { CommentThread } from "@/components/comments/comment-thread";
 import { MoveButtons } from "@/components/design-requests/move";
-
 import { RequestPictures } from "@/components/design-requests/request-files";
 import { DesignDue, RushBadge } from "@/components/design-requests/request-list";
 import { DetailList } from "@/components/detail-list";
-import { CustomerLink, SpecLink } from "@/components/links";
+import { SpecLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
-import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
+import { forWhom, longText, RequestPage, whenBy } from "@/components/quote-requests/request-parts";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { dateTime, text } from "@/lib/format";
+import { text } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
-import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { attachmentsKey, attachmentsQuery, copyAttachmentsMutation } from "@/rpc/attachments";
 import { designRequestAtom } from "@/rpc/design-requests";
@@ -45,21 +43,10 @@ export const Route = createFileRoute("/_staff/design-requests/$requestNo")({
 
 function DesignRequestPage() {
   const { requestNo } = Route.useParams();
-  const no = recordNo(requestNo);
-  if (!Number.isInteger(no) || no <= 0) {
-    return (
-      <Page title="Design request">
-        <ErrorMessage message={`"${requestNo}" is not a design request number.`} />
-      </Page>
-    );
-  }
   return (
-    <QueryView
-      atom={designRequestAtom(no)}
-      loading={<DetailPageSkeleton title={`Design request ${no}`} fields={8} />}
-    >
+    <RequestPage noun="design request" requestNo={requestNo} atom={designRequestAtom}>
       {(request) => <RequestView request={request} />}
-    </QueryView>
+    </RequestPage>
   );
 }
 
@@ -142,16 +129,7 @@ function Details({ request: r }: { readonly request: DesignRequest }) {
       <DetailList
         items={[
           ["What to draw", r.title],
-          [
-            "Customer",
-            r.customerCode === null ? (
-              text(r.company)
-            ) : (
-              <span key="c">
-                <CustomerLink code={r.customerCode} /> {r.company}
-              </span>
-            ),
-          ],
+          ["Customer", forWhom(r, text(r.company))],
           [
             "Item",
             r.itemNo === null ? (
@@ -170,22 +148,12 @@ function Details({ request: r }: { readonly request: DesignRequest }) {
           ["Finished sheet size", text(r.sheetSize)],
           ["Print", text(r.print)],
           ["Sample", r.sampleNeeded ? "We will cut one from the drawing" : "Not needed"],
-          [
-            "Details",
-            <span key="d" className="whitespace-pre-line">
-              {text(r.details)}
-            </span>,
-          ],
+          ["Details", longText(r.details)],
           ["Drawing due by", <DesignDue key="due" request={r} />],
-          ["Sent", `${dateTime(r.createdAt)}${r.createdByName ? ` by ${r.createdByName}` : ""}`],
+          ["Sent", whenBy(r.createdAt, r.createdByName)],
           ...(r.status === "new"
             ? []
-            : [
-                [
-                  "Last moved",
-                  `${dateTime(r.movedAt)}${r.movedByName ? ` by ${r.movedByName}` : ""}`,
-                ] as const,
-              ]),
+            : [["Last moved", whenBy(r.movedAt, r.movedByName)] as const]),
         ]}
       />
     </Section>

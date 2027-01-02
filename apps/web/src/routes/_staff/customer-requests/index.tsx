@@ -11,6 +11,7 @@ import { CustomerLink, OrderLink, QuoteLink, SpecLink } from "@/components/links
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
+import { column, oneLine } from "@/components/setup/setup-parts";
 import { statusText } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { date, dateTime, qty } from "@/lib/format";
@@ -25,6 +26,8 @@ export const Route = createFileRoute("/_staff/customer-requests/")({
   }),
   component: CustomerRequestsPage,
 });
+
+const asked = (r: CustomerRequest) => (r.kind === "quote" ? r.description : r.itemDescription);
 
 const columns: ReadonlyArray<Column<CustomerRequest>> = [
   {
@@ -41,12 +44,8 @@ const columns: ReadonlyArray<Column<CustomerRequest>> = [
     numeric: true,
     sort: (r) => r.id,
   },
-  {
-    header: "Received",
-    cell: (r) => dateTime(r.createdAt),
-    sort: (r) => r.createdAt,
-  },
-  { header: "Kind", cell: (r) => kindLabel[r.kind], sort: (r) => kindLabel[r.kind] },
+  column("Received", (r) => r.createdAt, dateTime),
+  column("Kind", (r) => kindLabel[r.kind]),
   {
     header: "Customer",
     cell: (r) => (
@@ -62,22 +61,22 @@ const columns: ReadonlyArray<Column<CustomerRequest>> = [
       { header: "Customer", value: (r) => r.customerName },
     ],
   },
-  {
-    header: "From",
-    priority: 2,
-    cell: (r) => <OneLine className="max-w-32">{r.contactName}</OneLine>,
-    sort: (r) => r.contactName,
-  },
+  column(
+    "From",
+    (r) => r.contactName,
+    (name) => <OneLine className="max-w-32">{name}</OneLine>,
+    { priority: 2 },
+  ),
   // What was asked for: something new in the customer's words, or an item to order again.
-  {
-    header: "Item",
-    cell: (r) => (r.specNo ? <SpecLink specNo={r.specNo} /> : "—"),
-    sort: (r) => r.specNo,
-  },
+  column(
+    "Item",
+    (r) => r.specNo,
+    (specNo) => (specNo ? <SpecLink specNo={specNo} /> : "—"),
+  ),
   {
     header: "What",
-    cell: (r) => <OneLine fill>{r.kind === "quote" ? r.description : r.itemDescription}</OneLine>,
-    csv: (r) => (r.kind === "quote" ? r.description : r.itemDescription),
+    cell: (r) => <OneLine fill>{asked(r)}</OneLine>,
+    csv: asked,
     className: fillColumn,
   },
   {
@@ -90,18 +89,8 @@ const columns: ReadonlyArray<Column<CustomerRequest>> = [
     sort: (r) => r.quantities[0],
     csv: (r) => (r.quantities.length > 1 ? r.quantities.join(" / ") : r.quantities[0]),
   },
-  {
-    header: "Wanted by",
-    priority: 2,
-    cell: (r) => date(r.wantedOn),
-    sort: (r) => r.wantedOn,
-  },
-  {
-    header: "Their PO",
-    priority: 2,
-    cell: (r) => <OneLine>{r.customerPo}</OneLine>,
-    sort: (r) => r.customerPo,
-  },
+  column("Wanted by", (r) => r.wantedOn, date, { priority: 2 }),
+  column("Their PO", (r) => r.customerPo, oneLine, { priority: 2 }),
   {
     header: "Status",
     cell: (r) => <RequestStatusBadge status={r.status} />,
