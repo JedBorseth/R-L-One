@@ -517,6 +517,7 @@ const decodeParts = Schema.decodeUnknownEffect(Schema.Array(PartRow));
 const LineLockRow = Schema.Struct({
   id: Schema.Int,
   orderNo: Schema.Int,
+  lineNo: Schema.Int,
   status: Schema.String,
   quantity: Schema.Number,
   despatchedQty: Schema.Number,
@@ -530,6 +531,17 @@ const decodeLineLocks = Schema.decodeUnknownEffect(Schema.Array(LineLockRow));
 
 /** An order holds lines 1..99: works orders are numbered order x 100 + line. */
 const MAX_LINES = 99;
+
+/** An order that is complete or cancelled, and what that stops: "nothing can be added to it". */
+export const orderNotOpen = (
+  order: { readonly orderNo: number; readonly status: string },
+  so: string,
+) =>
+  new InvalidState({
+    entity: "SalesOrder",
+    key: String(order.orderNo),
+    message: `Order ${order.orderNo} is ${order.status}, so ${so}`,
+  });
 
 const listLimit = (limit: number | undefined) => Math.min(limit ?? 100, 500);
 
@@ -1072,7 +1084,7 @@ export class SalesOrderRepo extends Context.Service<
           return yield* new InvalidState({
             entity: "Customer",
             key: code,
-            message: "a prospect cannot order; convert it to a customer first",
+            message: `Customer ${code} is a prospect and cannot order; convert it to a customer first`,
           });
         }
         if (customer.houseAccount) {
@@ -1080,7 +1092,7 @@ export class SalesOrderRepo extends Context.Service<
             entity: "Customer",
             key: code,
             message:
-              "the house account holds stock items and does not order; order them for a customer, or raise a stock job",
+              "The house account holds stock items and does not order; order them for a customer, or raise a stock job",
           });
         }
         if (
@@ -1090,7 +1102,7 @@ export class SalesOrderRepo extends Context.Service<
           return yield* new InvalidState({
             entity: "Customer",
             key: code,
-            message: "the account is on stop",
+            message: `Customer ${code}'s account is on stop`,
           });
         }
         return customer;
@@ -1110,16 +1122,8 @@ export class SalesOrderRepo extends Context.Service<
         return row;
       });
 
-      const requireOpenOrder = (order: { orderNo: number; status: string }) =>
-        order.status === "open"
-          ? Effect.void
-          : Effect.fail(
-              new InvalidState({
-                entity: "SalesOrder",
-                key: String(order.orderNo),
-                message: `order is ${order.status}`,
-              }),
-            );
+      const requireOpenOrder = (order: { orderNo: number; status: string }, so: string) =>
+        order.status === "open" ? Effect.void : Effect.fail(orderNotOpen(order, so));
 
       const checkDeliveryAddress = Effect.fn("SalesOrderRepo.checkDeliveryAddress")(function* (
         id: number,
@@ -1132,7 +1136,7 @@ export class SalesOrderRepo extends Context.Service<
         if (!row) return yield* new NotFound({ entity: "DeliveryAddress", key: String(id) });
         if (row.customerCode !== customerCode) {
           return yield* new ValidationFailed({
-            message: `delivery address ${id} belongs to another customer`,
+            message: "That delivery address belongs to another customer",
           });
         }
       });
@@ -1147,7 +1151,7 @@ export class SalesOrderRepo extends Context.Service<
         if (!row) return yield* new NotFound({ entity: "Contact", key: String(id) });
         if (row.customerCode !== customerCode) {
           return yield* new ValidationFailed({
-            message: `contact ${id} belongs to another customer`,
+            message: "That contact belongs to another customer",
           });
         }
       });
@@ -1173,7 +1177,7 @@ export class SalesOrderRepo extends Context.Service<
               new InvalidState({
                 entity: "SpecVersion",
                 key: itemNumber(spec.specNo, spec.versionNo),
-                message: `item is ${state}; only an approved or live item can be ordered`,
+                message: `${itemNumber(spec.specNo, spec.versionNo)} is ${state}; only an approved or live item can be ordered`,
               }),
             );
       };
@@ -1208,7 +1212,7 @@ export class SalesOrderRepo extends Context.Service<
         const lineNo = next[0]?.value ?? 1;
         if (lineNo > MAX_LINES) {
           return yield* new ValidationFailed({
-            message: `an order holds at most ${MAX_LINES} lines`,
+            message: `Order ${input.orderNo} already has ${MAX_LINES} lines, the most an order holds`,
           });
         }
         const insert = sql`
@@ -1453,10 +1457,10 @@ export class SalesOrderRepo extends Context.Service<
         let orderDeliveryAddressId: number | null;
         if (existing !== null) {
           const order = existing;
-          yield* requireOpenOrder(order);
+          yield* requireOpenOrder(order, "nothing can be added to it");
           if (order.customerCode !== customer.code) {
             return yield* new ValidationFailed({
-              message: `order ${order.orderNo} belongs to another customer`,
+              message: `Order ${order.orderNo} belongs to another customer`,
             });
           }
           orderNo = order.orderNo;
@@ -1540,7 +1544,7 @@ export class SalesOrderRepo extends Context.Service<
             : yield* pricing.price(query));
         if (asked === null) {
           return yield* new ValidationFailed({
-            message: "price required: the item has no price on file",
+            message: "Price required: the item has no price on file",
           });
         }
         const settled = yield* settlePrice(
@@ -1695,7 +1699,7 @@ export class SalesOrderRepo extends Context.Service<
         const lineId = yield* Effect.gen(function* () {
           yield* holdNumbers(sql, "job");
           const order = yield* lockOrder(input.orderNo);
-          yield* requireOpenOrder(order);
+          yield* requireOpenOrder(order, "nothing can be added to it");
           yield* customerCanOrder(order.customerCode, order.orderNo);
           const parts = yield* sql`
             SELECT id, kind, customer_code AS "customerCode",
@@ -1712,7 +1716,7 @@ export class SalesOrderRepo extends Context.Service<
           ) {
             return yield* new ValidationFailed({
               message:
-                "a repeat order needs a finished part of the order's customer, or a stock item",
+                "A repeat order needs a finished part of the order's customer, or a stock item",
             });
           }
           const versions = yield* sql`
@@ -1746,7 +1750,7 @@ export class SalesOrderRepo extends Context.Service<
               : yield* pricing.price(query);
           if (asked === null) {
             return yield* new ValidationFailed({
-              message: "price required: the item has no price on file",
+              message: "Price required: the item has no price on file",
             });
           }
           const settled = yield* settlePrice(
@@ -1983,7 +1987,7 @@ export class SalesOrderRepo extends Context.Service<
           return yield* new InvalidState({
             entity: "SalesOrder",
             key: String(order.orderNo),
-            message: `invoice ${billed} bills it, so its lines can't be re-priced`,
+            message: `Invoice ${billed} bills order ${order.orderNo}, so its lines can't be re-priced`,
           });
         }
         const lines = yield* sql`
@@ -2027,7 +2031,7 @@ export class SalesOrderRepo extends Context.Service<
           const order = yield* input.orderDate === undefined
             ? lockOrder(input.orderNo)
             : lockWithLines(input.orderNo);
-          if (order.status === "cancelled") yield* requireOpenOrder(order);
+          if (order.status === "cancelled") yield* requireOpenOrder(order, "it can't be changed");
           if (input.opened !== undefined) {
             yield* refuseChanged(
               { entity: "SalesOrder", key: String(order.orderNo) },
@@ -2056,7 +2060,7 @@ export class SalesOrderRepo extends Context.Service<
               return yield* new InvalidState({
                 entity: "SalesOrder",
                 key: String(order.orderNo),
-                message: "part of the order has shipped, so its date can't change",
+                message: `Part of order ${order.orderNo} has shipped, so its date can't change`,
               });
             }
             patch.order_date = orderDate;
@@ -2094,8 +2098,8 @@ export class SalesOrderRepo extends Context.Service<
 
       const lockLine = Effect.fn("SalesOrderRepo.lockLine")(function* (lineId: number) {
         const rows = yield* sql`
-          SELECT l.id, l.order_no AS "orderNo", l.status, l.quantity::float8 AS quantity,
-                 l.despatched_qty::float8 AS "despatchedQty", l.part_id AS "partId",
+          SELECT l.id, l.order_no AS "orderNo", l.line_no AS "lineNo", l.status,
+                 l.quantity::float8 AS quantity, l.despatched_qty::float8 AS "despatchedQty", l.part_id AS "partId",
                  p.spec_version_id AS "specVersionId", w.wo_no AS "woNo", w.status AS "woStatus",
                  -- Outwork for its job, unless cancelled or closed unused. An item bought in
                  -- whole is dealt with on cancelling (cancelBoughtInLines).
@@ -2159,7 +2163,10 @@ export class SalesOrderRepo extends Context.Service<
         yield* Effect.gen(function* () {
           const current = yield* lockLine(input.lineId);
           if (current.status !== "open") {
-            return yield* lineState(current.id, `line is ${current.status}`);
+            return yield* lineState(
+              current.id,
+              `Line ${current.lineNo} of order ${current.orderNo} is ${current.status}, so it can't be changed`,
+            );
           }
           if (input.opened !== undefined) {
             yield* refuseChanged(
@@ -2170,7 +2177,7 @@ export class SalesOrderRepo extends Context.Service<
           }
           if (input.quantity !== undefined && input.quantity < current.despatchedQty) {
             return yield* new ValidationFailed({
-              message: `quantity cannot go below the ${current.despatchedQty} shipped`,
+              message: `The quantity cannot go below the ${current.despatchedQty} shipped`,
             });
           }
           if (input.quantity !== undefined) {
@@ -2181,7 +2188,7 @@ export class SalesOrderRepo extends Context.Service<
             `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
             if (scheduled?.value != null && input.quantity < scheduled.value) {
               return yield* new ValidationFailed({
-                message: `quantity cannot go below the ${scheduled.value} in its call-off schedule`,
+                message: `The quantity cannot go below the ${scheduled.value} in its call-off schedule`,
               });
             }
           }
@@ -2248,12 +2255,15 @@ export class SalesOrderRepo extends Context.Service<
         yield* Effect.gen(function* () {
           const current = yield* lockLine(lineId);
           if (current.status !== "open") {
-            return yield* lineState(current.id, `line is ${current.status}`);
+            return yield* lineState(
+              current.id,
+              `Line ${current.lineNo} of order ${current.orderNo} is ${current.status}, so ${current.status === "cancelled" ? "there is nothing to cancel" : "it can't be cancelled"}`,
+            );
           }
           if (current.despatchedQty > 0) {
             return yield* lineState(
               current.id,
-              "part of the line has been shipped: amend its quantity down to what was shipped instead",
+              "Part of the line has been shipped: amend its quantity down to what was shipped instead",
             );
           }
           // The job first, as bookings, issues, receipts and timers lock it.
@@ -2261,7 +2271,7 @@ export class SalesOrderRepo extends Context.Service<
           if (current.outworkPoNos.length > 0) {
             return yield* lineState(
               current.id,
-              `a supplier is doing it on PO ${current.outworkPoNos.join(", ")}: cancel its line on the PO first`,
+              `A supplier is doing it on PO ${current.outworkPoNos.join(", ")}: cancel its line on the PO first`,
             );
           }
           // An item bought in whole is cancelled on its PO with the line, when asked to.
@@ -2319,7 +2329,10 @@ export class SalesOrderRepo extends Context.Service<
       ) {
         yield* Effect.gen(function* () {
           const order = yield* lockWithLines(input.orderNo);
-          yield* requireOpenOrder(order);
+          yield* requireOpenOrder(
+            order,
+            order.status === "cancelled" ? "there is nothing to cancel" : "it can't be cancelled",
+          );
           const open = yield* sql<{ id: number; lineNo: number }>`
             SELECT id, line_no AS "lineNo" FROM sales_order_lines
             WHERE order_no = ${order.orderNo} AND status = 'open' ORDER BY line_no
@@ -2332,10 +2345,10 @@ export class SalesOrderRepo extends Context.Service<
                   ? new InvalidState({
                       entity: error.entity,
                       key: error.key,
-                      message: `line ${lineNo}: ${error.message}`,
+                      message: `Line ${lineNo}: ${error.message}`,
                     })
                   : error._tag === "ValidationFailed"
-                    ? new ValidationFailed({ message: `line ${lineNo}: ${error.message}` })
+                    ? new ValidationFailed({ message: `Line ${lineNo}: ${error.message}` })
                     : error,
               ),
             );
@@ -2352,10 +2365,10 @@ export class SalesOrderRepo extends Context.Service<
           new InvalidState({ entity: "SalesOrder", key: String(orderNo), message });
         yield* Effect.gen(function* () {
           const order = yield* lockWithLines(orderNo);
-          yield* requireOpenOrder(order);
+          yield* requireOpenOrder(order, "its customer can't change");
           if (order.customerCode === customerCode) {
             return yield* new ValidationFailed({
-              message: `the order is already for ${customerCode}`,
+              message: `Order ${orderNo} is already for ${customerCode}`,
             });
           }
           const lines = yield* sql`
@@ -2384,17 +2397,21 @@ export class SalesOrderRepo extends Context.Service<
             ORDER BY l.line_no
           `.pipe(Effect.flatMap(decodeMovingLines), Effect.orDie);
           if (lines.some((l) => l.shipped)) {
-            return yield* refuse("part of the order has shipped, so its customer can't change");
+            return yield* refuse(
+              `Part of order ${orderNo} has shipped, so its customer can't change`,
+            );
           }
           const drafted = lines.find((l) => l.drafted);
           if (drafted) {
             return yield* refuse(
-              `line ${drafted.lineNo} is on a draft BOL: cancel the draft first`,
+              `Line ${drafted.lineNo} is on a draft BOL: cancel the draft first`,
             );
           }
           const billed = yield* billedOn(orderNo);
           if (billed !== undefined) {
-            return yield* refuse(`invoice ${billed} bills it, so its customer can't change`);
+            return yield* refuse(
+              `Invoice ${billed} bills order ${orderNo}, so its customer can't change`,
+            );
           }
           // A complaint and the order it names are the same customer's (`ComplaintRepo`).
           const [complaint] = yield* sql<{ complaintNo: number }>`
@@ -2409,19 +2426,19 @@ export class SalesOrderRepo extends Context.Service<
           `;
           if (complaint) {
             return yield* refuse(
-              `complaint ${complaint.complaintNo} names it, so its customer can't change`,
+              `Complaint ${complaint.complaintNo} names order ${orderNo}, so its customer can't change`,
             );
           }
           const customer = yield* customerCanOrder(customerCode, orderNo);
           if (customer.currencyCode !== order.currencyCode) {
             return yield* new ValidationFailed({
-              message: `the order is in ${order.currencyCode} and ${customerCode} buys in ${customer.currencyCode}: cancel it and enter it again for them`,
+              message: `Order ${orderNo} is in ${order.currencyCode} and ${customerCode} buys in ${customer.currencyCode}: cancel it and enter it again for them`,
             });
           }
           const theirs = lines.find((l) => !l.house && l.owner !== customerCode);
           if (theirs) {
             return yield* new ValidationFailed({
-              message: `line ${theirs.lineNo} is for ${theirs.partNo}, an item of ${theirs.owner ?? "nobody"}: put the line on an item of ${customerCode} or a stock item`,
+              message: `Line ${theirs.lineNo} is for ${theirs.partNo}, an item of ${theirs.owner ?? "nobody"}: put the line on an item of ${customerCode} or a stock item`,
             });
           }
           const deliveryAddressId = input.deliveryAddressId ?? null;
@@ -2515,7 +2532,8 @@ export class SalesOrderRepo extends Context.Service<
             });
           }
           const order = yield* lockOrder(input.orderNo);
-          if (order.status === "cancelled") yield* requireOpenOrder(order);
+          if (order.status === "cancelled")
+            yield* requireOpenOrder(order, "no payment can be recorded on it");
           yield* sql`
             INSERT INTO order_payments (order_no, received_on, amount, releases, reference, note,
                                         created_by)
@@ -2551,7 +2569,8 @@ export class SalesOrderRepo extends Context.Service<
       ) {
         yield* Effect.gen(function* () {
           const order = yield* lockOrder(orderNo);
-          if (reason !== null && order.status === "cancelled") yield* requireOpenOrder(order);
+          if (reason !== null && order.status === "cancelled")
+            yield* requireOpenOrder(order, "it can't be put on a price hold");
           yield* sql`
             UPDATE sales_orders SET ${sql.update({
               price_hold_reason: reason ?? "",
@@ -2576,7 +2595,10 @@ export class SalesOrderRepo extends Context.Service<
         // an open order, whose customer changes only with its lines locked (`changeCustomer`).
         const current = yield* lockLine(input.lineId);
         if (current.status !== "open") {
-          return yield* lineState(current.id, `line is ${current.status}`);
+          return yield* lineState(
+            current.id,
+            `line ${current.lineNo} of order ${current.orderNo} is ${current.status}`,
+          );
         }
         const [old] = yield* sql<{
           partNo: string;
@@ -2995,7 +3017,8 @@ export class SalesOrderRepo extends Context.Service<
       ) {
         yield* Effect.gen(function* () {
           const order = yield* lockOrder(input.orderNo);
-          if (order.status === "cancelled") yield* requireOpenOrder(order);
+          if (order.status === "cancelled")
+            yield* requireOpenOrder(order, "its charges can't be changed");
           const refuse = (message: string) =>
             new InvalidState({ entity: "SalesOrder", key: String(order.orderNo), message });
           // The charges a despatch has not billed yet; the order lock keeps despatches out.
@@ -3009,7 +3032,7 @@ export class SalesOrderRepo extends Context.Service<
             const seen = new Set(input.basedOn);
             if (seen.size !== unbilled.length || unbilled.some((c) => !seen.has(c.id))) {
               return yield* refuse(
-                "the order's charges changed since you opened them (one may have been invoiced); reopen them and check",
+                `The charges on order ${order.orderNo} changed since you opened them (one may have been invoiced); reopen them and check`,
               );
             }
           }
@@ -3041,7 +3064,7 @@ export class SalesOrderRepo extends Context.Service<
               );
               if (i < 0) {
                 return yield* refuse(
-                  `order ${order.orderNo} has no open line left to ship, so "${charge.description}" would never be invoiced: put it on a manual invoice instead`,
+                  `Order ${order.orderNo} has no open line left to ship, so "${charge.description}" would never be invoiced: put it on a manual invoice instead`,
                 );
               }
               left.splice(i, 1);
@@ -3184,7 +3207,7 @@ export class SalesOrderRepo extends Context.Service<
             new InvalidState({ entity: "OrderLinePriceChange", key: String(change.id), message });
           if (change.status !== "pending") {
             return yield* refuse(
-              `the price change for line ${change.lineNo} was already ${change.status}`,
+              `The price change for line ${change.lineNo} was already ${change.status}`,
             );
           }
           const cut = change.kind === "cut";
@@ -3195,10 +3218,10 @@ export class SalesOrderRepo extends Context.Service<
           const by = yield* actorId;
           if (input.approve) {
             if (change.lineStatus !== "open") {
-              return yield* refuse(`line ${change.lineNo} is ${change.lineStatus}`);
+              return yield* refuse(`Line ${change.lineNo} is ${change.lineStatus}`);
             }
             if (change.linePartId !== change.toPartId) {
-              return yield* refuse(`line ${change.lineNo} is no longer for ${change.toPartNo}`);
+              return yield* refuse(`Line ${change.lineNo} is no longer for ${change.toPartNo}`);
             }
             const repriced = Math.abs(change.newPrice - change.price) >= 0.00005;
             const newPalletPrice = cut ? change.palletPrice : change.newPalletPrice;
@@ -3299,7 +3322,7 @@ export class SalesOrderRepo extends Context.Service<
             return yield* new NotFound({ entity: "SalesOrderLine", key: String(missing) });
           }
           for (const l of locked) {
-            const name = `order ${l.orderNo} line ${l.lineNo}`;
+            const name = `Order ${l.orderNo} line ${l.lineNo}`;
             if (l.status !== "open") return yield* lineState(l.id, `${name} is ${l.status}`);
             if (l.priceIncreaseId === null || l.preIncreasePrice === null) {
               return yield* lineState(l.id, `${name} is not priced at a price increase`);

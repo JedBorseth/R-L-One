@@ -100,7 +100,9 @@ checking.
    (next section).
 4. Click **Create order** (or **Add to order …**). When it is greyed, the box just above it says what
    is missing, such as "The quote has no price for 2,000". If RL One refuses the conversion, the same
-   box says why and nothing was saved.
+   box says why and nothing was saved. If the connection drops before RL One answers, it says so
+   instead: the quote may have converted. Press the button again when you're back on, and RL One
+   shows what it made without making a second one.
    When somebody typed more pieces a sheet than the sheet can hold, it asks **Is that right?** first:
    the floor is told that number, and the job would run short of sheets.
 

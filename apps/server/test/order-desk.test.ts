@@ -332,7 +332,7 @@ layer(
       yield* ship(customer, [second.line], 400);
       const refused = yield* orders.cancelSalesOrder({ orderNo }).pipe(Effect.flip);
       expect(refused).toMatchObject({ _tag: "InvalidState" });
-      expect((refused as { message: string }).message).toContain(`line ${second.line.lineNo}`);
+      expect((refused as { message: string }).message).toContain(`Line ${second.line.lineNo}`);
       const kept = yield* orders.getSalesOrder({ orderNo });
       expect(kept.lines.map((l) => l.status)).toEqual(["open", "open"]);
 
@@ -345,6 +345,13 @@ layer(
       const whole = yield* order(customer);
       const gone = yield* orders.cancelSalesOrder({ orderNo: whole.order.orderNo });
       expect(gone.status).toBe("cancelled");
+      // What a cancelled order refuses names it and says why.
+      const again = yield* orders
+        .cancelSalesOrder({ orderNo: whole.order.orderNo })
+        .pipe(Effect.flip);
+      expect(again).toMatchObject({
+        message: `Order ${whole.order.orderNo} is cancelled, so there is nothing to cancel`,
+      });
       const sql = yield* SqlClient.SqlClient;
       const jobs = yield* sql<{ status: string }>`
         SELECT status FROM works_orders WHERE wo_no = ${whole.line.worksOrderNo}
