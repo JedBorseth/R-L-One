@@ -16,7 +16,7 @@ import { EmptyMessage, Panel } from "@/components/app/page";
 import { Choice } from "@/components/choice";
 import { useSavingDialog } from "@/components/confirm";
 import { useListed } from "@/components/customers/code-choices";
-import { EditOrDelete, FormDialog, openButton } from "@/components/customers/record-dialogs";
+import { EditOrDelete, FormDialog } from "@/components/customers/record-dialogs";
 import { shownIf } from "@/components/customers/shown-if";
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogButtons } from "@/components/dialog-parts";
@@ -27,6 +27,7 @@ import { PriceInput } from "@/components/price-input";
 import { PartPicker } from "@/components/purchasing/po-line-dialog";
 import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatMoneyIn, formatNumber, price as unitPrice } from "@/lib/format";
@@ -113,6 +114,7 @@ const priceColumns = (
           hint: "New PO lines will start at 0.00. Existing lines keep theirs.",
           done: `Price for ${p.partNo}`,
           id: p.id,
+          tight: true,
           save: [deleteSupplierPartPriceAtom, [purchasingKey]],
         }}
       >
@@ -133,6 +135,7 @@ export function SupplierPartPrices({
   readonly currency: PriceCurrency;
 }) {
   const canEdit = useAccess().canCall("upsertSupplierPartPrice");
+  const [adding, setAdding] = useState(false);
   const result = useAtomValue(supplierPartPricesAtom(supplierCode));
   return (
     <Panel
@@ -140,16 +143,10 @@ export function SupplierPartPrices({
       description="Bought-in products this supplier sells, and what it charges."
       action={
         canEdit && (
-          <FormDialog
-            className="sm:max-w-lg"
-            trigger={openButton(PlusIcon, "Add price")}
-            title="Add product price"
-            hint="What this supplier charges for a bought-in product."
-          >
-            {(close) => (
-              <PriceForm supplierCode={supplierCode} currency={currency} onDone={close} />
-            )}
-          </FormDialog>
+          <Button variant="outline" size="sm" className="h-8" onClick={() => setAdding(true)}>
+            <PlusIcon />
+            Add price
+          </Button>
         )
       }
     >
@@ -176,6 +173,15 @@ export function SupplierPartPrices({
           ),
         )
         .render()}
+      <FormDialog
+        open={adding}
+        onOpenChange={setAdding}
+        className="sm:max-w-lg"
+        title="Add product price"
+        hint="What this supplier charges for a bought-in product."
+      >
+        {(close) => <PriceForm supplierCode={supplierCode} currency={currency} onDone={close} />}
+      </FormDialog>
     </Panel>
   );
 }

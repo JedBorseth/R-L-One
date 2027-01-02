@@ -128,6 +128,7 @@ interface Deletion {
   readonly hint: string;
   readonly done: string;
   readonly id: number;
+  readonly tight?: boolean;
   readonly save: Parameters<typeof useSave<{ readonly id: number }, unknown, unknown>>;
 }
 
@@ -169,7 +170,13 @@ export function EditOrDelete({
   );
 }
 
-function DeleteFields({ id, save, done, onDone }: Deletion & { readonly onDone: () => void }) {
+function DeleteFields({
+  id,
+  save,
+  done,
+  tight,
+  onDone,
+}: Deletion & { readonly onDone: () => void }) {
   const { run, busy, error } = useSave(...save);
   const remove = async () => {
     if (!(await run({ id }))) return;
@@ -177,7 +184,7 @@ function DeleteFields({ id, save, done, onDone }: Deletion & { readonly onDone: 
     onDone();
   };
   return (
-    <div className="grid gap-5">
+    <div className={tight ? "grid gap-4" : "grid gap-5"}>
       <Refusal message={error} plain />
       <DialogButtons onCancel={onDone} save="Delete" destructive disabled={busy} onSave={remove} />
     </div>
