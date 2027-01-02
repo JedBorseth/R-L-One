@@ -92,8 +92,8 @@ suite("what is on order when a job or order line changes", (it) => {
                (SELECT count(*)::int FROM stock_movements m
                 WHERE m.pallet_id = pa.id AND m.type = 'allocation'
                   AND m.reference = ${`WO ${woNo} cancelled`}) AS moves
-FROM pallets pa WHERE pa.id = ${palletId}
-`;
+        FROM pallets pa WHERE pa.id = ${palletId}
+      `;
     expect(freed).toEqual([{ woNo: null, moves: 1 }]);
   });
 
