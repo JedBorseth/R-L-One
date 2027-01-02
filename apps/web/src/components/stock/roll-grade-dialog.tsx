@@ -18,7 +18,6 @@ import {
 import { StockForm, useBoxes } from "./stock-form";
 import { LabelTick, TightField, TightInput } from "./tight-fields";
 
-/** A number as typed; undefined when blank or unreadable. */
 const numberOf = (text: string): number | undefined => {
   const t = text.replace(/,/g, "").trim();
   if (t === "") return undefined;
@@ -40,7 +39,6 @@ const WIDTH_FIGURES = [
   ["rollLbs", "Full roll (lb)", "full roll (lb)"],
 ] as const;
 
-/** Add a roll grade (`grade` null) or change one, with the widths stocked. */
 export const RollGradeDialog = dialogWhen("gap-0 p-0 sm:max-w-2xl", RollGradeForm);
 
 let nextKey = 1;
@@ -285,7 +283,6 @@ function RollGradeForm({
   );
 }
 
-/** A roll supplier's truck: a full truck in rolls, and its maximum rolls and pounds. */
 export const RollSupplierRuleDialog = dialogWhen("gap-0 p-0 sm:max-w-lg", RuleForm);
 
 function RuleForm({

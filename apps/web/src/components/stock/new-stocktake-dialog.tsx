@@ -26,7 +26,6 @@ import { scopeLabels } from "./stocktake";
 
 const isOverlap = Schema.is(StocktakeOverlap);
 
-/** Freezes a count list for the chosen scope and opens the stocktake. */
 export function NewStocktakeDialog({
   open,
   onOpenChange,

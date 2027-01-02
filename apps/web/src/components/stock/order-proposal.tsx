@@ -140,7 +140,6 @@ export function useOrder<L extends Proposed, Typed>({
     readonly price: string;
     readonly raised: (poNo: number) => string;
   };
-  /** What else can be changed. */
   readonly more?: { readonly changed: boolean; readonly reset: () => void };
 }) {
   const navigate = useNavigate();

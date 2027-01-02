@@ -51,7 +51,6 @@ import {
 import { SampleForm, sampleLine, toIsoDate } from "./sample-form";
 import { formatDimensions, SpecStatusBadge } from "./spec-format";
 
-/** "Of item 1234/1", under a toast. */
 const ofWhat = (sample: SpecSample) => {
   const text = sampleSubject(sample);
   return { description: `${text.charAt(0).toUpperCase()}${text.slice(1)}` };
@@ -83,15 +82,14 @@ const SampleRequest = Schema.Struct({
 
 const { Text, Area, Select, Staff, Amount } = boxesFor<typeof SampleRequest.Type>();
 
-/** The spec a request is for when the dialog opens from the spec's own page. */
-export interface SampleSpec {
+interface SampleSpec {
   readonly specNo: string;
   readonly versionNo: number;
   readonly versions: ReadonlyArray<SpecVersionSummary>;
 }
 
 /** The quote a request is for when the dialog opens from the quote: it may be no item yet. */
-export interface SampleQuote {
+interface SampleQuote {
   readonly quoteNo: number;
   readonly reference: string;
 }
@@ -99,7 +97,6 @@ export interface SampleQuote {
 interface SampleOf {
   readonly spec?: SampleSpec | undefined;
   readonly quote?: SampleQuote | undefined;
-  /** Offers only this customer's items. */
   readonly customerCode?: CustomerCode | undefined;
 }
 
@@ -397,7 +394,6 @@ interface SampleFields {
   readonly onDone: () => void;
 }
 
-/** Change the quantity, who asked, the due date or the notes of a pending sample request. */
 export const EditSampleDialog = dialogAbout("sample", "sm:max-w-lg", EditSampleFields);
 
 function EditSampleFields({ sample, onDone }: SampleFields) {
@@ -466,7 +462,6 @@ const SampleReply = Schema.Struct({
 
 const Reply = boxesFor<typeof SampleReply.Type>();
 
-/** Record whether the customer approved or rejected a pending sample. */
 export const SampleReplyDialog = dialogAbout("sample", "sm:max-w-lg", SampleReplyFields);
 
 function SampleReplyFields({ sample, onDone }: SampleFields) {

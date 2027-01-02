@@ -25,7 +25,6 @@ import { StockForm } from "./stock-form";
 import { HintedTick } from "./tight-fields";
 import { inchesTo16ths } from "./trim-fields";
 
-/** Opens the form for a new part, or for editing an existing one. */
 export type PartFormMode =
   /** `board`: start on a stock board size (Board stock's New sheet size). */
   | { readonly kind: "new"; readonly board?: boolean }
@@ -50,7 +49,6 @@ const PartFormSchema = Schema.Struct({
   sheetCost: optionalAmount,
   minStock: optionalAmount,
   reorderLevel: optionalAmount,
-  /** Finished parts only. */
   maxStock: optionalAmount,
   active: Schema.Boolean,
   /** The warehouse team uses this stock (Used in warehouse). */

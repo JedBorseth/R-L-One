@@ -143,7 +143,6 @@ export const isSpecEditable = (spec: SpecDetail) =>
   spec.versionNo === spec.latestVersion &&
   (spec.status === "pending" || spec.status === "unapproved");
 
-/** The checklist on the spec page while the spec waits for approval. */
 export function SpecReadinessPanel({ checks }: { readonly checks: ReadonlyArray<Readiness> }) {
   const missing = checks.filter((c) => !c.ok);
   return (

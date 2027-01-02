@@ -30,7 +30,6 @@ import { recordCountAtom, stocktakeKey } from "@/rpc/stocktakes";
  * that reached the server without us hearing back is not saved twice.
  */
 
-/** One count as typed. */
 const CountEntry = Schema.Struct({
   code: Schema.String,
   /** Picked from the list; `null` when the code was scanned or typed. */
@@ -49,7 +48,6 @@ const CountEntry = Schema.Struct({
 });
 export type CountEntry = typeof CountEntry.Type;
 
-/** What became of sending a count. */
 export type SendResult =
   | { readonly tag: "saved"; readonly result: StocktakeCountResult }
   | { readonly tag: "asking"; readonly earlier: AlreadyCounted }
@@ -59,7 +57,7 @@ export type SendResult =
   /** No answer: it may be saved or not. */
   | { readonly tag: "lost" };
 
-export type CountState =
+type CountState =
   /** Before it is sent: where was it counted? */
   | { readonly tag: "where" }
   | { readonly tag: "waiting" }
@@ -69,11 +67,9 @@ export type CountState =
   | { readonly tag: "saved"; readonly result: StocktakeCountResult; readonly late: boolean };
 
 export interface QueuedCount {
-  /** Its key for saving once. */
   readonly id: string;
   readonly entry: CountEntry;
   readonly state: CountState;
-  /** It has been sent without an answer coming back. */
   readonly unsure: boolean;
 }
 
@@ -92,14 +88,13 @@ const decodeStored = Schema.decodeUnknownOption(Stored);
 const encodeStored = Schema.encodeSync(Stored);
 
 /** Where a queue keeps what isn't saved yet. */
-export interface CountStore {
+interface CountStore {
   readonly read: () => string | null;
   readonly write: (text: string | null) => void;
 }
 
 /** How long after no answer to send again, when the browser doesn't say it is back online. */
 const RETRY_MS = 5_000;
-/** The saved counts kept to show. */
 const SAVED_SHOWN = 3;
 
 export class CountQueue {
@@ -210,7 +205,6 @@ export class CountQueue {
   }
 }
 
-/** The counts not saved yet, those with a question or a refusal included. */
 export const unsavedCounts = (counts: ReadonlyArray<QueuedCount>) =>
   counts.filter((c) => c.state.tag !== "saved");
 

@@ -21,7 +21,6 @@ import { stylesAtom } from "@/rpc/estimating";
 import { createSpecMutation, specsKey } from "@/rpc/specs";
 import { halfSize, parseSixteenths, sizeProblem } from "./spec-format";
 
-/** "New spec" on the spec list or a customer's page, and the dialog it opens. */
 export function NewSpecButton({ customerCode }: { readonly customerCode?: string }) {
   const { canCall } = useAccess();
   const [open, setOpen] = useState(false);

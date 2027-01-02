@@ -25,8 +25,7 @@ import { PartPicker } from "./part-picker";
 import { stockErrors } from "./rpc-errors";
 import { StockForm } from "./stock-form";
 
-/** The part stock is moved off. */
-export interface TransferSource {
+interface TransferSource {
   readonly id: number;
   readonly partNo: string;
   readonly kind: StockPartKind;

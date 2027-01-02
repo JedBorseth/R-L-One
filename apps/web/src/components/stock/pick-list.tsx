@@ -12,7 +12,6 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
-/** A box that opens a list to search and pick one of. */
 export function PickList<A>({
   id,
   rows,
@@ -41,7 +40,6 @@ export function PickList<A>({
   readonly chosen: (row: A) => ReactNode;
   readonly placeholder: string;
   readonly searchPlaceholder: string;
-  /** Said when nothing matches. */
   readonly none: string;
   readonly filter?: ComponentProps<typeof Command>["filter"];
   readonly startOpen?: boolean;

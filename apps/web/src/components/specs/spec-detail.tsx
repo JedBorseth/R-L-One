@@ -125,7 +125,6 @@ function ScoresLine({
   );
 }
 
-/** The headline size, big, with the blank underneath. */
 export function SpecSize({ spec }: { readonly spec: SpecDetail }) {
   const out = spec.numberOutDeckle * spec.numberOutChop;
   const out2 = spec.numberOutDeckle2 * spec.numberOutChop2;
@@ -436,7 +435,6 @@ export function QtyBreaks({ spec }: { readonly spec: SpecDetail }) {
   );
 }
 
-/** The process route as numbered steps. */
 export function RouteSteps({ route }: { readonly route: ReadonlyArray<SpecRouteOp> }) {
   if (route.length === 0)
     return <SectionEmpty>No route: production has nothing to plan.</SectionEmpty>;
@@ -585,7 +583,7 @@ export function SectionTitle({
   );
 }
 
-export function SectionEmpty({ children }: { readonly children: ReactNode }) {
+function SectionEmpty({ children }: { readonly children: ReactNode }) {
   return (
     <p className="text-muted-foreground rounded-lg border border-dashed px-3 py-2.5 text-sm">
       {children}

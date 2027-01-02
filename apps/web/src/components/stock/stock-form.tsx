@@ -9,7 +9,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { todayIso } from "@/lib/format";
 import { STOCK_DATE_HINT } from "./stock-date";
 
-/** A stock dialog that is one form, ruled off from its name above and its buttons below. */
 export function StockForm({
   title,
   hint,
@@ -26,7 +25,6 @@ export function StockForm({
   readonly title: ReactNode;
   readonly hint: ReactNode;
   readonly onSave: () => unknown;
-  /** Why the last save was refused. */
   readonly error: string | null;
   /** Under the refusal: what the save asks first (`useSure`). */
   readonly notice?: ReactNode;
@@ -79,7 +77,6 @@ interface Typed {
   readonly onValue: (value: string) => void;
 }
 
-/** The day the stock changed. */
 export function StockDayField({ id, value, onValue }: Typed) {
   return (
     <FieldBox id={id} label="Date">
@@ -97,7 +94,6 @@ export function StockDayField({ id, value, onValue }: Typed) {
   );
 }
 
-/** Two lines to say why, or anything else worth keeping. */
 export function NoteField({
   label,
   placeholder,

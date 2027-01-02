@@ -27,7 +27,6 @@ interface WaitingRow {
   readonly counted: CountedImportRow;
 }
 
-/** What an import did, shown until the box is changed. */
 interface Outcome {
   readonly recorded: number;
   readonly total: number;
@@ -337,7 +336,6 @@ function RowsTable({
   );
 }
 
-/** Every row left out, with its number in the file and why. */
 function SkippedRows({
   title,
   rows,

@@ -86,7 +86,6 @@ export function MsfInput({
   readonly sheetFt2: number;
   readonly orderMultiple: number | null;
   readonly onSheets: (sheets: number | undefined) => void;
-  /** Its accessible name, "MSF of …". */
   readonly label: string;
   readonly className?: string;
 }) {

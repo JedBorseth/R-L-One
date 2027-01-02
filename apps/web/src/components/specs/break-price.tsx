@@ -12,7 +12,6 @@ import {
   formatNumber,
 } from "@/lib/format";
 
-/** A break's price per piece as its item is sold: each, or per 1,000. */
 const breakPriceText = (priceEach: number | null, priceUnitCode: string) =>
   priceEach === null
     ? "—"

@@ -7,8 +7,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { trimSettingsAtom } from "@/rpc/stock";
 import { GradePicker } from "./grade-picker";
 
-/** What Move to trim and Add trim share: the sheet's grade and size, and the cut-off. */
-
 /** Sheet size typed in inches ("48 1/2", "48.5") as sixteenths; null when unreadable. */
 export const inchesTo16ths = (text: string): number | null => {
   const inches = parseInches(text);
@@ -16,7 +14,7 @@ export const inchesTo16ths = (text: string): number | null => {
 };
 
 /** The sheet as a trim form holds it: the grade's id, the sizes and the count as typed. */
-export interface TrimSheet {
+interface TrimSheet {
   readonly materialId: string;
   readonly width: string;
   readonly length: string;
@@ -58,7 +56,6 @@ export function useTrimSheet({ materialId, width, length, quantity, anyway }: Tr
   };
 }
 
-/** Grade, Width and Length of the trimmed sheet, for a two-column grid. */
 export function TrimSheetFields({
   sheet,
   put,

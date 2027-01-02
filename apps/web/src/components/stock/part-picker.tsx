@@ -40,7 +40,6 @@ const searchScore = (part: PickablePart, search: string): number => {
   return size.rest === "" ? 1 : defaultFilter(text, size.rest);
 };
 
-/** A searchable part chooser. */
 export function PartPicker({
   id,
   parts,
@@ -136,7 +135,6 @@ const descriptionOf = (part: PickablePart) =>
     ? ""
     : part.description;
 
-/** The stock or note at the right of a part in the list. */
 function PartAside({ part }: { readonly part: PickablePart }) {
   return (
     <span className="text-muted-foreground ml-auto shrink-0 text-xs tabular">

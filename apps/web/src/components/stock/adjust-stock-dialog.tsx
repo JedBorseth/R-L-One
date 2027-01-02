@@ -374,7 +374,6 @@ function LocationField() {
   );
 }
 
-/** A new pallet's pallet type, asked for once pallet types are set up. */
 function PalletTypeField() {
   const types = useListed(palletTypesAtom);
   if (types.length === 0) return null;

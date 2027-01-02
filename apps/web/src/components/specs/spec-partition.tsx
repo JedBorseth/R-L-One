@@ -79,7 +79,7 @@ interface PartitionOf {
 }
 
 /** The pieces, then the sheets with what `quantity` partitions take of each. */
-export function PartitionPiecesTable({ partition: p, quantity }: PartitionOf) {
+function PartitionPiecesTable({ partition: p, quantity }: PartitionOf) {
   const sheets = partitionSheetsFor(p, quantity);
   return (
     <div className="space-y-3" data-testid="partition-pieces">

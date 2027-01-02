@@ -11,9 +11,7 @@ export type BoardSource = "none" | "mill" | "stock";
 
 export interface SpecBoard {
   readonly source: BoardSource;
-  /** A grade from one supplier (Setup › Board grades), when the source is a mill. */
   readonly supplierMaterialId: number | null;
-  /** A board part held in stock, when the source is stock. */
   readonly stockBoardPartId: number | null;
 }
 

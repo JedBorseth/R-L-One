@@ -14,7 +14,6 @@ import { LoadTagLink } from "./load-tag-link";
 import { stockErrors } from "./rpc-errors";
 import { StockForm } from "./stock-form";
 
-/** The finished pallet being split. */
 export interface SplitPalletTarget {
   readonly id: number;
   readonly partNo: string;

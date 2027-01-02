@@ -85,7 +85,6 @@ export const codeOptions = (codes: ReadonlyArray<Code>) =>
     label: c.description ? `${c.code} · ${c.description}` : c.code,
   }));
 
-/** A new pallet's Pallet type choices: none, then each pallet type in use (Setup > Codes). */
 export const palletTypeOptions = (types: ReadonlyArray<Code>) => [
   { value: NO_PALLET_TYPE, label: "No pallet type" },
   ...codeOptions(types),

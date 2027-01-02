@@ -11,7 +11,6 @@ import { stockErrors } from "./rpc-errors";
 import { movedOnPayload, stockDateProblem } from "./stock-date";
 import { NoteField, StockDayField, StockForm, useBoxes } from "./stock-form";
 
-/** The part the warehouse team took stock of. */
 export interface WarehouseUsePart {
   readonly id: number;
   readonly partNo: string;

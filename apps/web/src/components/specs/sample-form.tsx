@@ -7,8 +7,6 @@ import { type useAppForm, useFormDirty } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { date, formatInteger } from "@/lib/format";
 
-/** What the dialogs about a sample are made of. */
-
 export const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
 /** "Sample S-12 of item 1234/1 (5 off), requested Jan 5, 2026." */

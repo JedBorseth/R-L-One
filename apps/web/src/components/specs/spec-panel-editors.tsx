@@ -98,7 +98,6 @@ function RowsForm<T extends object>({
 }: {
   readonly title: string;
   readonly hint: ReactNode;
-  /** "break", "charge": names the buttons. */
   readonly what: string;
   readonly heads: ReactNode;
   readonly table: ReturnType<typeof useRows<T>> & { readonly span: number };

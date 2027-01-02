@@ -315,7 +315,6 @@ const designBefore = (
     )),
 });
 
-/** An item's design as the form holds it. */
 const valuesOf = (spec: SpecDetail) =>
   ({
     ...Object.fromEntries(
@@ -1440,7 +1439,6 @@ function StyleComponentFields({
   children,
 }: {
   readonly styleId: number | null;
-  /** Null until the style has loaded. */
   readonly onCount: (count: number | null) => void;
   readonly children: (components: ReadonlyArray<StyleComponent>) => ReactNode;
 }) {

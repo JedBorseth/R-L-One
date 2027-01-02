@@ -1,7 +1,6 @@
 import { type CompanySettings, type SamplePackingSlip, sampleOfNumber } from "@rl-one/domain";
 import type { MadePdf } from "@/components/pdf/document-view";
 
-/** What the packing slip is made from. */
 export interface PackingSlipInput {
   readonly slip: SamplePackingSlip;
   /** Who it is from (Setup › Company); null until it is known. */
@@ -17,6 +16,5 @@ export const makePackingSlipPdf = async (input: PackingSlipInput): Promise<MadeP
   return renderPackingSlipPdf(input);
 };
 
-/** The PDF's title and file name: "Packing slip ZZ0001-1 sample 2". */
 export const packingSlipTitle = ({ sample }: SamplePackingSlip) =>
   `Packing slip ${sampleOfNumber(sample)} sample ${sample.sampleNo}`;

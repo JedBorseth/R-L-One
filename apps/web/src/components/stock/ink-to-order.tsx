@@ -82,7 +82,6 @@ export function InkToOrder() {
 /** An amount the buyer typed: as pails, or in the ink's own unit. */
 type Typed = { readonly text: string; readonly as: "pails" | "unit" };
 
-/** A typed number above 0; NaN when it is not one. */
 const amountOf = (text: string) => {
   const n = Number(text.replace(/,/g, "").trim());
   return Number.isFinite(n) && n > 0 ? n : Number.NaN;
@@ -104,7 +103,6 @@ const lineFromInk = (ink: Ink) =>
     ),
   });
 
-/** "1 job", "3 jobs". */
 const jobsText = (n: number) => `${n} ${n === 1 ? "job" : "jobs"}`;
 
 /** Why an ink is listed: short for jobs, below its minimum, or both, in one badge. */
@@ -160,7 +158,6 @@ function JobsButton({ line }: { readonly line: InkOrderLine }) {
   );
 }
 
-/** The jobs waiting on an ink, needed first. */
 function JobsNeeding({ line }: { readonly line: InkOrderLine }) {
   return (
     <div className="grid gap-2">

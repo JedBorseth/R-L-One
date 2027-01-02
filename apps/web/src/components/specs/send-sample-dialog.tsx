@@ -59,7 +59,7 @@ interface ShipTo {
  * Where a sample can go, first where the customer's orders go: the default delivery address, or
  * the account's own when it has none.
  */
-export const shipToChoices = (
+const shipToChoices = (
   customer: Customer | null,
   addresses: ReadonlyArray<DeliveryAddress>,
 ): ReadonlyArray<ShipTo> => {
@@ -87,7 +87,6 @@ interface Sending {
   readonly onDone: () => void;
 }
 
-/** Records that a sample went to the customer, or corrects what was recorded. */
 export const SendSampleDialog = dialogAbout("sample", "sm:max-w-lg", SendSampleBody);
 
 function SendSampleBody({ sample, onDone }: Sending) {

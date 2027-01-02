@@ -316,7 +316,6 @@ function ArchiveForm({ spec, onDone }: SpecFormProps) {
   );
 }
 
-/** Restores an archived item, in its page's header and the list's quick look. */
 export function RestoreSpecButton({
   specNo,
   size = "default",
@@ -445,7 +444,6 @@ export function SpecHistory({ specNo }: { readonly specNo: string }) {
   );
 }
 
-/** The same day two years ago. */
 const twoYearsAgo = () => {
   const today = todayIso();
   return `${Number(today.slice(0, 4)) - 2}${today.slice(4)}`;
@@ -772,7 +770,6 @@ function DeleteSpecsForm({ onDone }: { readonly onDone: () => void }) {
   );
 }
 
-/** The deletion log: what was deleted, by whom, when and why. */
 function RecentDeletions() {
   const result = useAtomValue(specDeletionsAtom);
   const rows = AsyncResult.isSuccess(result) ? result.value.slice(0, 20) : [];

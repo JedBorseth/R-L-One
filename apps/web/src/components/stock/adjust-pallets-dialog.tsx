@@ -34,7 +34,6 @@ import { stockErrors } from "./rpc-errors";
 import { movedOnPayload, stockDateProblem } from "./stock-date";
 import { NoteField, StockDayField, StockForm, useBoxes } from "./stock-form";
 
-/** A number typed in a field, or `undefined` when it is blank or not a number. */
 const numberOf = (value: string) => {
   const trimmed = value.trim();
   if (trimmed === "") return undefined;

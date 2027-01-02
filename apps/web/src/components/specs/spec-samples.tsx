@@ -41,7 +41,6 @@ export function SpecSamples({
   archived,
 }: {
   readonly specNo: string;
-  /** The version on screen, which a new request starts on. */
   readonly versionNo: number;
   readonly versions: ReadonlyArray<SpecVersionSummary>;
   /** An archived item can't be made, so no sample of it is asked for. */

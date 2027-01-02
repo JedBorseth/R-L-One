@@ -10,7 +10,6 @@ export function GradePicker({
   onChange,
 }: {
   readonly id: string;
-  /** The material's id as text; "" for none chosen. */
   readonly value: string;
   readonly onChange: (id: string) => void;
 }) {

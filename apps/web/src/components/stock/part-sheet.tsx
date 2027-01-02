@@ -49,7 +49,6 @@ export interface PartActions {
   readonly onEdit?: (row: StockRow) => void;
 }
 
-/** A part's pallets and latest movements, opened from a row of the stock list. */
 export function PartSheet({
   row,
   onOpenChange,
@@ -209,7 +208,6 @@ function ListSkeleton() {
   );
 }
 
-/** What a section lists, once it has come. */
 function Loaded<A>({
   result,
   what,

@@ -24,7 +24,6 @@ import { TightField, TightInput } from "./tight-fields";
 /** Offered for taking pallets off; staff can type their own. */
 const TAKE_OFF_REASONS = ["Broken", "Used in the warehouse", "Given away"] as const;
 
-/** Add reused pallets, or take broken or used pallets off: one size, a number and a note. */
 export type PalletAction = "reuse" | "takeOff";
 
 /**
@@ -157,7 +156,6 @@ const changeColumns: ReadonlyArray<Column<EmptyPalletChange>> = [
   { header: "Now", cell: (c) => formatInteger(c.after), numeric: true },
 ];
 
-/** A stocked size's changes, newest first: counts, pallets used and reused, receipts. */
 export const PalletHistoryDialog = dialogAbout("size", "sm:max-w-[720px]", PalletHistory);
 
 function PalletHistory({ size }: { readonly size: EmptyPalletSize; readonly onDone: () => void }) {

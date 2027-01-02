@@ -17,8 +17,7 @@ import { PickList } from "./pick-list";
 import { stockErrors } from "./rpc-errors";
 import { StockForm } from "./stock-form";
 
-/** The part whose pallet is being allocated or freed. */
-export interface AllocateTarget {
+interface AllocateTarget {
   readonly id: number;
   readonly partNo: string;
 }

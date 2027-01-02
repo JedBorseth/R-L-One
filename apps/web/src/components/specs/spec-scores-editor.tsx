@@ -34,11 +34,9 @@ export const parseScoreRows = (rows: ReadonlyArray<string>): Array<number> | und
   return scores.every((s): s is number => s !== undefined && s > 0) ? scores : undefined;
 };
 
-/** Stored score parts as rows to type over. */
 export const scoreRows = (scores: ReadonlyArray<number>): ReadonlyArray<string> =>
   scores.map(sixteenthsText);
 
-/** The form's check of one way's score rows. */
 export const scoreRowsError = (rows: ReadonlyArray<string>): string | undefined => {
   if (parseScoreRows(rows) === undefined) return "Enter each score in inches, e.g. 2.125";
   return rows.filter((r) => r.trim()).length > MAX_SCORES
@@ -70,9 +68,7 @@ export function ScoreListEditor({
   readonly description?: ReactNode;
   readonly rows: ReadonlyArray<string>;
   readonly onChange: (rows: Array<string>) => void;
-  /** The blank the parts add up to; 0 when it has none. */
   readonly blank16ths: number;
-  /** "blank width", "blank length". */
   readonly blankLabel: string;
   readonly error?: string | undefined;
   /** Tighter rows, so two lists fit side by side in a narrow column. */
@@ -180,7 +176,6 @@ export function ReverseScorePicker({
   onChange,
 }: {
   readonly id: string;
-  /** The cross score parts as typed. */
   readonly rows: ReadonlyArray<string>;
   readonly lines: ReadonlyArray<number>;
   readonly onChange: (lines: Array<number>) => void;

@@ -28,7 +28,6 @@ interface CountableInk {
   readonly colour: string;
   readonly unitCode: string;
   readonly pailSize: number;
-  /** On hand: every open pallet. */
   readonly physical: number;
   readonly lastCountedAt: Date | null;
   readonly lastCountedByName: string | null;
@@ -67,7 +66,6 @@ export function LastCounted({
   );
 }
 
-/** On hand, and its pails beside it, as text. */
 function OnHandText({ ink }: { readonly ink: CountableInk }) {
   return (
     <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">

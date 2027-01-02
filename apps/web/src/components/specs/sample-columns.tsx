@@ -47,7 +47,6 @@ export const sampleOfColumn: SampleColumn = {
   sort: (s) => sampleSubject(s),
 };
 
-/** The customer's answer. */
 export const sampleStatusColumn: SampleColumn = {
   header: "Status",
   cell: (s) => <StatusBadge status={s.status} />,
@@ -158,7 +157,7 @@ const repliedColumns: ReadonlyArray<SampleColumn> = [
 type OnSample = ((sample: SpecSample) => void) | undefined;
 
 /** What the user may do with the samples listed: each left out when they may not. */
-export interface SampleActionsFor {
+interface SampleActionsFor {
   readonly onEdit: OnSample;
   readonly onReply: OnSample;
   readonly onSend: OnSample;

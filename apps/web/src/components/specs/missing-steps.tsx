@@ -17,9 +17,7 @@ import { specsKey } from "@/rpc/specs";
 interface MissingStepsProps {
   readonly specNo: string;
   readonly versionNo: number;
-  /** The notes of the item or the job the page shows. */
   readonly notes: string;
-  /** The job the page shows, if it shows one. */
   readonly woNo?: number;
 }
 

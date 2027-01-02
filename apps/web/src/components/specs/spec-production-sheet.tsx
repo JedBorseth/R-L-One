@@ -22,7 +22,7 @@ interface OnSheet {
 }
 
 /** The sheet a job of the item runs on, and how the blanks sit on it, sixteenths. */
-export interface ProductionSheet extends OnSheet {
+interface ProductionSheet extends OnSheet {
   readonly blankWidth16ths: number;
   readonly blankLength16ths: number;
   /** The item runs on its stock board's sheet, whose size is not known here. */

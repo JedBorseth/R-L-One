@@ -36,7 +36,6 @@ export const parseStocktakeId = (param: string): number | null => {
   return /^\d+$/.test(param) && isRowId(id) ? id : null;
 };
 
-/** A stocktake URL whose id names no stocktake. */
 export function StocktakeNotFound({ id }: { readonly id: string }) {
   return (
     <RecordNotFound
@@ -135,7 +134,6 @@ export function CountsTable({
   );
 }
 
-/** Corrects how many a count says; when it was counted stays. */
 function ChangeCountDialog({
   count,
   touch,
