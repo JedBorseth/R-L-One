@@ -1,20 +1,34 @@
-import type { Page } from "@playwright/test";
-import { expect, type Rpc, test } from "./fixtures.ts";
+import { newSupplier } from "./buying-records.ts";
+import { test as base, expect, type Rpc } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
-import { customerQuote, openQuote, testCode } from "./quotes-helpers.ts";
-import { CARTON, closeWith, customerNamed, orderItem } from "./records.ts";
-import { fillIn, openDialog, openPage, press, rowWith, says, shows } from "./screen.ts";
+import {
+  customerQuote,
+  oddEct,
+  openQuote,
+  sellsAt,
+  testCode,
+  typeBoard,
+} from "./quotes-helpers.ts";
+import {
+  CARTON,
+  closeWith,
+  customerNamed,
+  orderItem,
+  priceAndApprove,
+  TWO_OUT,
+} from "./records.ts";
+import { contains, fillIn, openDialog, openPage, press, rowWith, says, shows } from "./screen.ts";
+
+const test = base.extend<{ retireGrade: (id: number) => void }>({
+  /** Takes a board grade out of use when the test ends. */
+  retireGrade: async ({ rpc }, use) => {
+    const ids: Array<number> = [];
+    await use((id) => ids.push(id));
+    for (const id of ids) await rpc.updateMaterial({ id, active: false });
+  },
+});
 
 test.describe.configure({ timeout: 120_000 });
-
-const gradesToRetire: Array<number> = [];
-
-test.afterEach(async ({ rpc }) => {
-  while (gradesToRetire.length > 0) {
-    const id = gradesToRetire.pop();
-    if (id !== undefined) await rpc.updateMaterial({ id, active: false });
-  }
-});
 
 const GRADE_LINE = "42 lb kraft / 26 lb medium, C flute / 42 lb white";
 const OWN_LINE = "ZZ 56-23-56 BC special from sample";
@@ -25,47 +39,25 @@ async function itemOnGrade(
   materialId: number,
   status: "approved" | "pending" = "approved",
 ) {
-  const mill = testCode(10);
-  await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill}` });
-  const price = await rpc.upsertSupplierMaterial({
-    materialId,
-    supplierCode: mill,
-    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
-  });
-  const customer = await customerNamed(rpc, "ZZ Combo");
-  const spec = await rpc.createSpec({
-    customerCode: customer,
+  const mill = await newSupplier(rpc);
+  const price = await sellsAt(rpc, mill.code, materialId, 100);
+  const { specNo } = await rpc.createSpec({
+    customerCode: await customerNamed(rpc, "ZZ Combo"),
     description: "ZZ combo carton",
     ...CARTON,
-    blankWidth16ths: 293,
-    blankLength16ths: 736,
-    numberOutDeckle: 2,
-    trimDeckle16ths: 16,
+    ...TWO_OUT,
     supplierMaterialId: price.id,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
-  if (status === "approved") await approve(rpc, spec.specNo);
-  return { mill, specNo: spec.specNo };
-}
-
-const approve = (rpc: Rpc, specNo: string) => rpc.setSpecStatus({ specNo, status: "approved" });
-
-/** An order for 700 of the item: the job that needs 350 sheets. */
-async function jobFor(rpc: Rpc, specNo: string) {
-  const { woNo } = await orderItem(rpc, specNo, 700, { price: 1.5, dueIn: 10 });
-  return woNo;
-}
-
-async function expectPoPrints(page: Page, poNo: number, text: string) {
-  await page.goto(`/purchasing/${poNo}/print`);
-  const printed = (await downloadPdf(page)).text;
-  expect(printed).toContain(`Linerboard combination: ${text}`);
-  return printed;
+  const breaks = [{ quantity: 100, priceEach: 1.5 }];
+  if (status === "approved") await priceAndApprove(rpc, specNo, breaks);
+  else await rpc.setSpecQtyBreaks({ specNo, breaks });
+  return { mill, specNo };
 }
 
 test("a grade's combination prints on the item, its Board to order PO and the job sheet", async ({
   page,
   rpc,
+  retireGrade,
 }) => {
   // Setup › Board grades: a new grade with its make-up.
   const grade = `ZZ ${testCode(8)} C`;
@@ -84,11 +76,9 @@ test("a grade's combination prints on the item, its Board to order PO and the jo
   await page.getByLabel("Search").fill(grade);
   const row = rowWith(page, grade);
   await expect(row).toContainText(GRADE_LINE);
-  const [material] = await rpc.listMaterials({
-    search: grade,
-  });
+  const [material] = await rpc.listMaterials({ search: grade });
   if (!material) throw new Error("the grade was not added");
-  gradesToRetire.push(material.id);
+  retireGrade(material.id);
 
   // The item shows its grade's combination.
   const { mill, specNo } = await itemOnGrade(rpc, material.id);
@@ -96,7 +86,7 @@ test("a grade's combination prints on the item, its Board to order PO and the jo
   await shows(page, "Linerboard combination (from the board grade)", GRADE_LINE);
 
   // Board to order raises the PO; the PO the mill gets prints the combination.
-  const woNo = await jobFor(rpc, specNo);
+  const { woNo } = await orderItem(rpc, specNo, 700, { price: 1.5 });
   await page.goto("/board-to-order");
   const card = page.getByTestId(`proposal-${woNo}`);
   await expect(card).toBeVisible();
@@ -108,14 +98,19 @@ test("a grade's combination prints on the item, its Board to order PO and the jo
   const poNo = Number((await link.textContent())?.replace(/\D/g, ""));
   expect(poNo).toBeGreaterThan(0);
   // The PO is a PDF, so the mill's name is read from its text.
-  expect(await expectPoPrints(page, poNo, GRADE_LINE)).toContain(`ZZ Mill ${mill}`);
+  await page.goto(`/purchasing/${poNo}/print`);
+  contains((await downloadPdf(page)).text, `Linerboard combination: ${GRADE_LINE}`, mill.name);
 
   // The job sheet prints it in the Board box.
   await page.goto(`/production/${woNo}/print`);
   expect(squashed((await downloadPdf(page)).text)).toContain(squashed(GRADE_LINE));
 });
 
-test("an item's own combination replaces its grade's on the item page", async ({ page, rpc }) => {
+test("an item's own combination replaces its grade's on the item page", async ({
+  page,
+  rpc,
+  retireGrade,
+}) => {
   const material = await rpc.createMaterial({
     grade: `ZZ ${testCode(8)} BC`,
     description: "ZZ e2e board",
@@ -129,7 +124,7 @@ test("an item's own combination replaces its grade's on the item page", async ({
       note: "",
     },
   });
-  gradesToRetire.push(material.id);
+  retireGrade(material.id);
   const { specNo } = await itemOnGrade(rpc, material.id, "pending");
 
   // Edit item › Board: the item's own, as free text.
@@ -155,30 +150,12 @@ test("a combination typed with a board that isn't listed stays on the quote", as
   page,
   rpc,
 }) => {
-  const mill = testCode(10);
-  await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill}` });
-  const { quote } = await customerQuote(rpc, "slotted", {
-    title: "ZZ special board box",
-  });
+  const mill = await newSupplier(rpc);
+  const { quote } = await customerQuote(rpc, "slotted", { title: "ZZ special board box" });
   await openQuote(page, quote);
 
   await press(page, "+ Add a board that isn't listed");
-  const dialog = page.getByRole("dialog", { name: "Add a board", exact: true });
-  await dialog
-    .getByRole("textbox", { name: "ECT" })
-    .fill(String(120 + Math.floor(Math.random() * 80)));
-  await dialog
-    .getByRole("combobox", { name: "Wall", exact: true })
-    .selectOption({ label: "Double" });
-  await dialog.getByRole("combobox", { name: "Flute", exact: true }).selectOption("BC");
-  // The made-up mill has no price list: it is offered at once only while no supplier has one,
-  // else when asked for.
-  const everyone = dialog.getByRole("button", { name: "Not there? Show every supplier on file" });
-  const offered = dialog.locator(`option[value="${mill}"]`);
-  await expect(everyone.or(offered).first()).toBeAttached();
-  if (await everyone.isVisible()) await everyone.click();
-  await dialog.getByRole("combobox", { name: "Supplier" }).selectOption(mill);
-  await dialog.getByRole("textbox", { name: "Price per MSF" }).fill("238");
+  const dialog = await typeBoard(page, { ect: oddEct(), mill: mill.code, price: "238" });
   await press(dialog, /Linerboard combination/);
   const combo = dialog.getByRole("group", { name: "Linerboard combination" });
   await combo.getByLabel("Combination plies").selectOption("Double wall");

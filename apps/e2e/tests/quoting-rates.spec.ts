@@ -1,58 +1,25 @@
 import type { Page } from "@playwright/test";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
-import { expect, type Rpc, test } from "./fixtures.ts";
+import { expect } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
-import { acquireQuotingSettingsLock, holds } from "./quotes-helpers.ts";
+import { holds, test } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
-import { openDialog, openPage, panelNamed, press, says } from "./screen.ts";
+import { fitsWidth, openDialog, openPage, panelNamed, press, says, shows } from "./screen.ts";
 
-// The quoting settings and rate tables are shared by every test and quote: the tests here
-// run one after another, hold the shared settings lock against parallel specs (like approval),
-// and restore everything in afterEach so even a timeout leaves the database clean.
+// The quoting settings and rate tables are shared by every test and quote: a test that changes them
+// asks for `quotingSetup`, and the tests here run one after another.
 test.describe.configure({ mode: "serial" });
-
-const getSetup = (rpc: Rpc) => rpc.getQuotingSetup();
 
 async function openRates(page: Page) {
   await openPage(page, "/setup/quoting-rates", "Quoting rates");
   await expect(page.getByRole("button", { name: "Save settings" })).toBeVisible();
 }
 
-/** The panel of one rate table, by its title. */
-const ratesPanel = (page: Page, title: RegExp) => panelNamed(page, title);
+/** The rate table of slotted boxes. */
+const boxRates = (page: Page) => panelNamed(page, /Slotted boxes/);
 
-let releaseLock: (() => void) | undefined;
-let restoreNearBreak: number | undefined;
-let restoreMinimum: number | undefined;
-let restoreBoxesRates: { readonly value: unknown } | undefined;
-
-test.afterEach(async ({ rpc }) => {
-  try {
-    if (restoreNearBreak !== undefined) {
-      const before = restoreNearBreak;
-      restoreNearBreak = undefined;
-      await rpc.updateQuotingSettings({ settings: { nearBreakPct: before } });
-    }
-    if (restoreMinimum !== undefined) {
-      const before = restoreMinimum;
-      restoreMinimum = undefined;
-      await rpc.updateQuotingSettings({ settings: { minBreakValue: before } });
-    }
-    if (restoreBoxesRates !== undefined) {
-      const before = restoreBoxesRates.value;
-      restoreBoxesRates = undefined;
-      await rpc.setQuotingRates({ ratesKey: "boxes", value: before ?? {} });
-    }
-  } finally {
-    releaseLock?.();
-    releaseLock = undefined;
-  }
-});
-
-test("saves a quoting setting, keeps it after a reload", async ({ page, rpc }) => {
-  releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-  const before = (await getSetup(rpc)).settings.nearBreakPct;
-  restoreNearBreak = before;
+test("saves a quoting setting, keeps it after a reload", async ({ page, quotingSetup }) => {
+  const before = quotingSetup.settings.nearBreakPct;
   const next = before === 12.5 ? 13.5 : 12.5;
 
   await openRates(page);
@@ -64,11 +31,11 @@ test("saves a quoting setting, keeps it after a reload", async ({ page, rpc }) =
   await nearBreak.fill(String(next));
   await expect(save).toBeEnabled();
   await save.click();
-  await expect(page.getByText("Quoting settings saved")).toBeVisible();
+  await shows(page, "Quoting settings saved");
   await expect(save).toBeDisabled();
 
   await page.reload();
-  await expect(page.getByRole("textbox", { name: "Near break" })).toHaveValue(String(next));
+  await expect(nearBreak).toHaveValue(String(next));
 });
 
 test("a rate table's help text is valid markup", async ({ page }) => {
@@ -91,10 +58,8 @@ test("warns that a named approver can't approve", async ({ page }) => {
   );
 });
 
-test("sets a minimum order value per quantity break", async ({ page, rpc }) => {
-  releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-  const before = (await getSetup(rpc)).settings.minBreakValue;
-  restoreMinimum = before;
+test("sets a minimum order value per quantity break", async ({ page, rpc, quotingSetup }) => {
+  const before = quotingSetup.settings.minBreakValue;
   // A dollar: low enough that quotes other specs open in parallel never reach it.
   const next = before === 1 ? 2 : 1;
 
@@ -103,23 +68,21 @@ test("sets a minimum order value per quantity break", async ({ page, rpc }) => {
   await expect(minimum).toHaveValue(String(before));
   await minimum.fill(String(next));
   await press(page, "Save settings");
-  await expect(page.getByText("Quoting settings saved")).toBeVisible();
+  await shows(page, "Quoting settings saved");
   await page.reload();
-  await expect(page.getByRole("textbox", { name: "Minimum order value" })).toHaveValue(
-    String(next),
-  );
-  expect((await getSetup(rpc)).settings.minBreakValue).toBe(next);
+  await expect(minimum).toHaveValue(String(next));
+  expect((await rpc.getQuotingSetup()).settings.minBreakValue).toBe(next);
 });
 
-test("edits a rate table, saves it, then resets it to the defaults", async ({ page, rpc }) => {
-  releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-  const before = (await getSetup(rpc)).rates.boxes;
-  restoreBoxesRates = { value: before };
-
+test("edits a rate table, saves it, then resets it to the defaults", async ({
+  page,
+  rpc,
+  quotingSetup: _putBack,
+}) => {
   // Start from the defaults so the test knows what it sees.
   await rpc.setQuotingRates({ ratesKey: "boxes", value: {} });
   await openRates(page);
-  const boxes = ratesPanel(page, /Slotted boxes/);
+  const boxes = boxRates(page);
   await expect(boxes.getByText("Starting figures", { exact: true })).toBeVisible();
   const handling = boxes.getByRole("textbox", { name: "Handling $ (light)" });
   const placeholder = await handling.inputValue();
@@ -133,26 +96,22 @@ test("edits a rate table, saves it, then resets it to the defaults", async ({ pa
   await expect(boxes.getByText("Starting figures", { exact: true })).toBeHidden();
 
   await page.reload();
-  const reloaded = ratesPanel(page, /Slotted boxes/);
-  await expect(reloaded.getByRole("textbox", { name: "Handling $ (light)" })).toHaveValue(next);
+  await expect(handling).toHaveValue(next);
 
   // Reset to defaults and save: the placeholders are back.
-  await press(reloaded, "Reset to defaults");
-  await expect(reloaded.getByRole("textbox", { name: "Handling $ (light)" })).toHaveValue(
-    placeholder,
-  );
-  await press(reloaded, "Save", { exact: true });
-  await expect(reloaded.getByText("Starting figures", { exact: true })).toBeVisible();
-  await expect(reloaded.getByRole("button", { name: "Reset to defaults" })).toBeDisabled();
-  expect((await getSetup(rpc)).rates.boxes).toEqual({});
+  await press(boxes, "Reset to defaults");
+  await expect(handling).toHaveValue(placeholder);
+  await press(boxes, "Save", { exact: true });
+  await expect(boxes.getByText("Starting figures", { exact: true })).toBeVisible();
+  await expect(boxes.getByRole("button", { name: "Reset to defaults" })).toBeDisabled();
+  expect((await rpc.getQuotingSetup()).rates.boxes).toEqual({});
 });
 
 test("adds a flute to the allowances and picks a machine from Setup's list", async ({
   page,
   rpc,
+  quotingSetup: _putBack,
 }) => {
-  releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-  restoreBoxesRates = { value: (await getSetup(rpc)).rates.boxes };
   await rpc.setQuotingRates({ ratesKey: "boxes", value: {} });
   const code = await createTestMachine(rpc, {
     description: "ZZ stripper",
@@ -161,25 +120,23 @@ test("adds a flute to the allowances and picks a machine from Setup's list", asy
   });
 
   await openRates(page);
-  const boxes = ratesPanel(page, /Slotted boxes/);
+  const boxes = boxRates(page);
   const add = boxes.getByRole("button", { name: "Add flute" });
-  await boxes.getByRole("textbox", { name: "Another flute" }).fill("cb");
+  const another = boxes.getByRole("textbox", { name: "Another flute" });
+  await another.fill("cb");
   // Double wall reads either way round: CB is BC's row.
   await expect(add).toBeDisabled();
-  await boxes.getByRole("textbox", { name: "Another flute" }).fill("a");
+  await another.fill("a");
   await add.click();
   await boxes.getByRole("textbox", { name: "A cal" }).fill("0.19");
-  await boxes
-    .getByRole("combobox", { name: "Stripping: RL One machine" })
-    .selectOption({ label: `${code} · ZZ stripper` });
+  const stripping = boxes.getByRole("combobox", { name: "Stripping: RL One machine" });
+  await stripping.selectOption({ label: `${code} · ZZ stripper` });
   await press(boxes, "Save", { exact: true });
   await expect(boxes.getByText("Unsaved changes")).toBeHidden();
 
   await page.reload();
   await expect(boxes.getByRole("button", { name: "Remove A flute" })).toBeVisible();
-  await expect(boxes.getByRole("combobox", { name: "Stripping: RL One machine" })).toHaveValue(
-    code,
-  );
+  await expect(stripping).toHaveValue(code);
   // The machine has an hourly rate on Setup > Machines, so a row naming it reads it from there.
   const hourly = boxes.getByRole("textbox", { name: "Jumbo plain Wages $/h" });
   await boxes
@@ -191,14 +148,12 @@ test("adds a flute to the allowances and picks a machine from Setup's list", asy
 
 test("a rate change waits for its date, and says whose margin it takes down", async ({
   page,
-  rpc,
+  quotingSetup: _putBack,
 }) => {
-  releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-  restoreBoxesRates = { value: (await getSetup(rpc)).rates.boxes };
   const starts = businessDaysFromToday(30);
 
   await openRates(page);
-  const boxes = ratesPanel(page, /Slotted boxes/);
+  const boxes = boxRates(page);
   const handling = boxes.getByRole("textbox", { name: "Handling $ (light)" });
   const now = await handling.inputValue();
   const next = String(Number(now) + 23);
@@ -232,24 +187,19 @@ test("a rate change waits for its date, and says whose margin it takes down", as
 test("the rate cards fit a phone screen", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await openRates(page);
-  await expect(
-    ratesPanel(page, /Slotted boxes/).getByRole("button", { name: "Save", exact: true }),
-  ).toBeVisible();
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
+  await expect(boxRates(page).getByRole("button", { name: "Save", exact: true })).toBeVisible();
+  await fitsWidth(page);
 });
 
 test("the partition rates show the chipboard roll weight and price per ton", async ({
   page,
   rpc,
 }) => {
-  const saved = (await getSetup(rpc)).rates.partition as
+  const saved = (await rpc.getQuotingSetup()).rates.partition as
     | { readonly chipRoll?: { readonly lbPerMSF?: number; readonly perTon?: number } }
     | undefined;
   await openRates(page);
-  const partitions = ratesPanel(page, /^Partitions/);
+  const partitions = panelNamed(page, /^Partitions/);
   // The made-up placeholders (100 lb/MSF, $800/ton) unless real rates were saved or imported.
   await holds(partitions, {
     "Chipboard weight": String(saved?.chipRoll?.lbPerMSF ?? 100),

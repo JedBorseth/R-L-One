@@ -1,8 +1,10 @@
+import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { createTestMachine } from "./print-helpers.ts";
 import { CARTON, closeWith, customerNamed, orderItem } from "./records.ts";
-import { openDialog, panelNamed, press, rowWith, says } from "./screen.ts";
+import { openDialog, panelNamed, press, rowWith, says, shows } from "./screen.ts";
 
-/** A customer with one spec: 18.3125" × 12.5" × 10.5", two price breaks. */
+/** A customer with one item: 18.3125" × 12.5" × 10.5", two price breaks. */
 async function newSpec(rpc: Rpc) {
   const code = await customerNamed(rpc, "ZZ Items");
   const spec = await rpc.createSpec({
@@ -21,39 +23,50 @@ async function newSpec(rpc: Rpc) {
   return { code, specNo: spec.specNo };
 }
 
+/** A second item for the customer: a 10 in cube. */
+const anotherItem = (rpc: Rpc, customerCode: string, description: string) =>
+  rpc.createSpec({
+    customerCode,
+    description,
+    length16ths: 160,
+    width16ths: 160,
+    depth16ths: 160,
+  });
+
+/** Opens the items list, or a part of it, and searches it for a customer's. */
+async function findItems(page: Page, code: string, list = "/specs") {
+  await page.goto(list);
+  await expect(page.getByRole("table")).toBeVisible();
+  await page.getByRole("textbox", { name: "Search" }).fill(code);
+}
+
 test("lists an item with its size in inches and opens the quick look", async ({ page, rpc }) => {
   const { code, specNo } = await newSpec(rpc);
   // Wide enough for every column: a narrower list leaves out its reference columns.
   await page.setViewportSize({ width: 1920, height: 900 });
-  await page.goto("/specs");
+  await findItems(page, code);
   await expect(page.getByRole("heading", { name: "Items" })).toBeVisible();
-  await expect(page.getByRole("table")).toBeVisible();
-
-  await page.getByRole("textbox", { name: "Search" }).fill(code);
-  const row = rowWith(page, String(specNo));
-  await expect(row).toBeVisible();
+  const row = rowWith(page, specNo);
   await says(row, "18.3125″ × 12.5″ × 10.5″", `REF-${code}`, "Pending");
 
   await row.click();
   await expect(page).toHaveURL(new RegExp(`spec=${specNo}`));
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByRole("heading", { name: String(specNo) })).toBeVisible();
+  await expect(sheet.getByRole("heading", { name: specNo })).toBeVisible();
   await expect(sheet.getByText("Price breaks")).toBeVisible();
   await expect(rowWith(sheet, "2,000+")).toContainText("$0.98");
 
   await sheet.getByRole("link", { name: "Open full item" }).click();
   await expect(page).toHaveURL(new RegExp(`/specs/${specNo}$`));
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(String(specNo));
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(specNo);
   await page.getByRole("tab", { name: "Order history" }).click();
   await expect(page.getByText("Never ordered")).toBeVisible();
 });
 
 test("filters items by status", async ({ page, rpc }) => {
   const { code, specNo } = await newSpec(rpc);
-  await page.goto("/specs");
-  await expect(page.getByRole("table")).toBeVisible();
-  await page.getByRole("textbox", { name: "Search" }).fill(code);
-  const row = rowWith(page, String(specNo));
+  await findItems(page, code);
+  const row = rowWith(page, specNo);
   await expect(row).toBeVisible();
 
   await press(page, "Filter by Status");
@@ -65,26 +78,14 @@ test("filters items by status", async ({ page, rpc }) => {
 
 test("shows stock on hand and lists only items with stock when asked", async ({ page, rpc }) => {
   const { code, specNo } = await newSpec(rpc);
-  const bare = await rpc.createSpec({
-    customerCode: code,
-    description: `ZZ bare item ${code}`,
-    length16ths: 160,
-    width16ths: 160,
-    depth16ths: 160,
-  });
+  const bare = await anotherItem(rpc, code, `ZZ bare item ${code}`);
   await rpc.setSpecStatus({ specNo, status: "approved" });
-  const created = await orderItem(rpc, specNo, 500, { price: 1.25, dueIn: 10 });
-  await rpc.adjustStock({
-    partId: created.line.partId,
-    quantityDelta: 1200,
-    reasonText: "ZZ e2e stock",
-  });
+  const { line } = await orderItem(rpc, specNo, 500, { price: 1.25 });
+  await rpc.adjustStock({ partId: line.partId, quantityDelta: 1200, reasonText: "ZZ e2e stock" });
 
-  await page.goto("/specs");
-  await expect(page.getByRole("table")).toBeVisible();
-  await page.getByRole("textbox", { name: "Search" }).fill(code);
-  const stocked = rowWith(page, String(specNo));
-  const empty = rowWith(page, String(bare.specNo));
+  await findItems(page, code);
+  const stocked = rowWith(page, specNo);
+  const empty = rowWith(page, bare.specNo);
   await expect(stocked).toContainText("1,200");
   await expect(empty).toBeVisible();
 
@@ -96,32 +97,17 @@ test("shows stock on hand and lists only items with stock when asked", async ({ 
 
 test("the approval queue shows each item's blank size", async ({ page, rpc }) => {
   const { code, specNo } = await newSpec(rpc);
-  await rpc.updateSpecVersion({
-    specNo,
-    blankLength16ths: 1088,
-    blankWidth16ths: 400,
-  });
-  await page.goto("/specs?status=awaiting");
-  await expect(page.getByRole("table")).toBeVisible();
+  await rpc.updateSpecVersion({ specNo, blankLength16ths: 1088, blankWidth16ths: 400 });
+  await findItems(page, code, "/specs?status=awaiting");
   await expect(page.getByRole("columnheader", { name: /Blank/ })).toBeVisible();
-  await page.getByRole("textbox", { name: "Search" }).fill(code);
-  const row = rowWith(page, String(specNo));
-  await expect(row).toContainText("68″ × 25″");
+  await expect(rowWith(page, specNo)).toContainText("68″ × 25″");
 });
 
 test("approves items one after another from the quick look", async ({ page, rpc }) => {
   const { code, specNo } = await newSpec(rpc);
-  const other = await rpc.createSpec({
-    customerCode: code,
-    description: `ZZ second item ${code}`,
-    length16ths: 160,
-    width16ths: 160,
-    depth16ths: 160,
-  });
+  const other = await anotherItem(rpc, code, `ZZ second item ${code}`);
   await rpc.setSpecQtyBreaks({ specNo: other.specNo, breaks: [{ quantity: 500, priceEach: 1.1 }] });
-  await page.goto("/specs?status=awaiting");
-  await expect(page.getByRole("table")).toBeVisible();
-  await page.getByRole("textbox", { name: "Search" }).fill(code);
+  await findItems(page, code, "/specs?status=awaiting");
   const row = rowWith(page, specNo);
   const otherRow = rowWith(page, other.specNo);
   await expect(otherRow).toBeVisible();
@@ -162,7 +148,6 @@ test("only users who may approve prices see Approve", async ({ page, rpc, pageAs
   await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
 
   const sales = await pageAs(["sales"]);
-
   await sales.goto(`/specs/${specNo}`);
   await expect(sales.getByRole("button", { name: "Change status" })).toBeVisible();
   await expect(sales.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
@@ -170,11 +155,11 @@ test("only users who may approve prices see Approve", async ({ page, rpc, pageAs
 
 test("an unknown item number says so", async ({ page }) => {
   await page.goto("/specs/999999999");
-  await expect(page.getByText("Item 999999999 doesn't exist")).toBeVisible();
+  await shows(page, "Item 999999999 doesn't exist");
 });
 
 test("adds an inner sleeve to an item, cut to its own blank and scores", async ({ page, rpc }) => {
-  const { code, specNo } = await newSpec(rpc);
+  const { specNo } = await newSpec(rpc);
   // A 62.875" blank: glue tab and four panels around, flap, depth and flap across.
   await rpc.updateSpecVersion({
     specNo,
@@ -183,10 +168,8 @@ test("adds an inner sleeve to an item, cut to its own blank and scores", async (
     millScores16ths: [104, 168, 104],
     crossScores16ths: [30, 295, 202, 295, 184],
   });
-  const cutter = `ZY${code.slice(-4)}`;
-  const printer = `ZZ${code.slice(-4)}`;
-  await rpc.createMachine({ code: cutter, description: "ZZ sleeve cutter" });
-  await rpc.createMachine({ code: printer, description: "ZZ press" });
+  const cutter = await createTestMachine(rpc, { description: "ZZ sleeve cutter" });
+  const printer = await createTestMachine(rpc, { description: "ZZ press" });
   await rpc.setSpecRoute({
     specNo,
     route: [
@@ -203,7 +186,7 @@ test("adds an inner sleeve to an item, cut to its own blank and scores", async (
   await expect(dialog.getByRole("checkbox", { name: /Laminated/ })).toBeChecked();
   await dialog.getByRole("checkbox", { name: cutter }).check();
   await press(dialog, "Save");
-  await expect(page.getByText(`Item ${specNo} has an inner sleeve`)).toBeVisible();
+  await shows(page, `Item ${specNo} has an inner sleeve`);
 
   // No size of its own: the spec's blank length and cross scores, as tall as its depth score.
   await says(
@@ -212,9 +195,8 @@ test("adds an inner sleeve to an item, cut to its own blank and scores", async (
     "Scored at 1.875 – 18.4375 – 12.625 – 18.4375 – 11.5″",
     cutter,
   );
-  const route = section("Route");
-  await says(route.getByRole("listitem").filter({ hasText: cutter }), "makes the inner sleeve");
-  await expect(route.getByRole("listitem").filter({ hasText: printer })).not.toContainText(
-    "inner sleeve",
-  );
+  const step = (machine: string) =>
+    section("Route").getByRole("listitem").filter({ hasText: machine });
+  await expect(step(cutter)).toContainText("makes the inner sleeve");
+  await expect(step(printer)).not.toContainText("inner sleeve");
 });

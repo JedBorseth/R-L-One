@@ -557,3 +557,27 @@ export const isPressed = (scope: Page | Locator, button: string | RegExp, { exac
     "aria-pressed",
     "true",
   );
+
+/** Fills in "Add a board", for a board nobody lists: double-wall BC of `ect`, `price` per MSF from `mill`. */
+export async function typeBoard(
+  page: Page,
+  { ect, mill, price }: { ect: number; mill: string; price: string },
+) {
+  const dialog = page.getByRole("dialog", { name: "Add a board", exact: true });
+  await dialog.getByRole("textbox", { name: "ECT" }).fill(String(ect));
+  await dialog
+    .getByRole("combobox", { name: "Wall", exact: true })
+    .selectOption({ label: "Double" });
+  await dialog.getByRole("combobox", { name: "Flute", exact: true }).selectOption("BC");
+  // Only who has a price list is offered at first, and a made-up mill has none yet.
+  const everyone = dialog.getByRole("button", { name: "Not there? Show every supplier on file" });
+  const offered = dialog.locator(`option[value="${mill}"]`);
+  await expect(everyone.or(offered).first()).toBeAttached();
+  if (await everyone.isVisible()) await everyone.click();
+  await dialog.getByRole("combobox", { name: "Supplier" }).selectOption(mill);
+  await dialog.getByRole("textbox", { name: "Price per MSF" }).fill(price);
+  return dialog;
+}
+
+/** An edge crush test no real board has, so only the test's own board is it. */
+export const oddEct = () => 120 + Math.floor(Math.random() * 80);

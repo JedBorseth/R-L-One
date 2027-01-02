@@ -1,17 +1,19 @@
+import type { Page } from "@playwright/test";
+import { newSupplier } from "./buying-records.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newStyle } from "./print-helpers.ts";
-import { newQuote, openQuote, sees, typeIn } from "./quotes-helpers.ts";
+import { newQuote, openQuote, referenceOf, sees, sellsAt, typeIn } from "./quotes-helpers.ts";
 import { customerNamed } from "./records.ts";
 import { choose, linksTo, openPage, rowWith, says, shows } from "./screen.ts";
 
-async function newItem(
+const newItem = (
   rpc: Rpc,
   customerCode: string,
   description: string,
   [length, width, depth]: readonly [number, number, number],
   design: Record<string, unknown> = {},
-) {
-  return rpc.createSpec({
+) =>
+  rpc.createSpec({
     customerCode,
     description,
     length16ths: length * 16,
@@ -19,7 +21,12 @@ async function newItem(
     depth16ths: depth * 16,
     ...design,
   });
-}
+
+/** Searches a customer's items by size, in the URL. */
+const searchSize = (page: Page, customer: string, [l, w, d]: ReadonlyArray<string>, more = "") =>
+  page.goto(
+    `/specs/by-size?${new URLSearchParams({ l: `${l}`, w: `${w}`, d: `${d}`, customer })}${more}`,
+  );
 
 test("finds items within an inch of a size unless told otherwise, closest first", async ({
   page,
@@ -40,8 +47,7 @@ test("finds items within an inch of a size unless told otherwise, closest first"
 
   // The search lives in the URL. The matches load in the browser only: once they show, React
   // has hydrated and the fields respond to typing.
-  const query = new URLSearchParams({ l: "8", w: "6", d: "3", customer: code });
-  await page.goto(`/specs/by-size?${query.toString()}`);
+  await searchSize(page, code, ["8", "6", "3"]);
   await expect(page.getByLabel("Length")).toHaveValue("8");
   await expect(page.getByRole("combobox", { name: "Customer" })).toContainText(code);
 
@@ -77,12 +83,8 @@ test("takes decimals or fractions, and shows the style and the board in their ow
     grade: `ZZ ECT32 ${flute}`,
     description: "ZZ e2e board",
   });
-  await rpc.createSupplier({ code, name: `ZZ Mill ${code}` });
-  const board = await rpc.upsertSupplierMaterial({
-    materialId: material.id,
-    supplierCode: code,
-    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
-  });
+  const mill = await newSupplier(rpc);
+  const board = await sellsAt(rpc, mill.code, material.id, 100);
   const item = await newItem(rpc, code, `ZZ board ${code}`, [18.3125, 12.5, 10.5], {
     styleId: style.id,
     supplierMaterialId: board.id,
@@ -90,8 +92,7 @@ test("takes decimals or fractions, and shows the style and the board in their ow
 
   // Wide enough that the table leaves no column out: the cells are found by their place.
   await page.setViewportSize({ width: 1600, height: 900 });
-  const query = new URLSearchParams({ l: "18.3125", w: "12.5", d: "10 1/2", customer: code });
-  await page.goto(`/specs/by-size?${query.toString()}&tol=0`);
+  await searchSize(page, code, ["18.3125", "12.5", "10 1/2"], "&tol=0");
   const table = page.getByRole("table");
   const row = rowWith(table, item.specNo);
   await expect(row).toBeVisible();
@@ -124,8 +125,7 @@ test("lists an item's alternate reference, stock and date, and finds quotes not 
 
   // Wide enough that neither table leaves a column out.
   await page.setViewportSize({ width: 1600, height: 900 });
-  const query = new URLSearchParams({ l: "14", w: "9", d: "5", customer: code });
-  await page.goto(`/specs/by-size?${query.toString()}`);
+  await searchSize(page, code, ["14", "9", "5"]);
 
   const items = page.getByRole("region", { name: "Items", exact: true });
   const itemRow = rowWith(items, item.specNo);
@@ -146,12 +146,10 @@ test("lists an item's alternate reference, stock and date, and finds quotes not 
 
   await quotes.getByRole("link", { name: same.reference }).click();
   await expect(page).toHaveURL(new RegExp(`/quotes/${same.quoteNo}$`));
-  await expect(
-    page.getByRole("heading", { level: 1, name: `Quote ${same.reference}` }),
-  ).toBeVisible();
+  expect(await referenceOf(page)).toBe(same.reference);
 
   // A size no quote has.
-  await page.goto(`/specs/by-size?l=90&w=9&d=5&customer=${code}`);
+  await searchSize(page, code, ["90", "9", "5"]);
   await expect(page.getByText("No quotes within the tolerance.")).toBeVisible();
 });
 
@@ -168,18 +166,14 @@ test("narrows to one style, and the quote editor names items of the size being q
   const plain = await newItem(rpc, code, `ZZ plain ${code}`, dims);
 
   const [l, w, d] = dims.map(String) as [string, string, string];
-  await page.goto(`/specs/by-size?${new URLSearchParams({ l, w, d, customer: code }).toString()}`);
+  await searchSize(page, code, [l, w, d]);
   const row = (item: { specNo: string }) => rowWith(page, item.specNo);
   await expect(row(plain)).toBeVisible();
   await choose(page, "Style", new RegExp(style.styleNo));
   await expect(row(plain)).toHaveCount(0);
   await expect(row(styled)).toBeVisible();
 
-  const quote = await newQuote(rpc, {
-    quoteType: "slotted",
-    customerCode: code,
-    title: "ZZ same size",
-  });
+  const quote = await newQuote(rpc, { quoteType: "slotted", customerCode: code });
   await openQuote(page, quote);
   const hint = page.getByRole("region", { name: "Same size items" });
   await typeIn(page, { Length: l, Width: w, Depth: d });

@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import {
   customerQuote,
@@ -13,7 +14,10 @@ import {
   startQuote,
 } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
-import { press, says } from "./screen.ts";
+import { press, says, shows } from "./screen.ts";
+
+/** The note that says what is wrong with a box. */
+const alert = (page: Page, text: string) => page.getByRole("alert").filter({ hasText: text });
 
 /** A typed price never changes by itself, so the quote says when it is older than the job. */
 test("says a typed price is old once the size changes, and recalculates it when asked", async ({
@@ -79,8 +83,6 @@ test("saves a quote with no cost, and says which box stops a save", async ({ pag
   const quote = await newQuote(rpc, { quoteType: "custom", title: "ZZ no cost" });
   await openQuote(page, quote);
   const margin = marginOf(page, "1,000");
-  const save = page.getByRole("button", { name: /^Save\b/ });
-  const saved = page.getByRole("button", { name: "Saved", exact: true });
   await expect(margin).toHaveValue("no cost");
   // All of the words show in the box.
   expect(await margin.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
@@ -90,23 +92,21 @@ test("saves a quote with no cost, and says which box stops a save", async ({ pag
   await margin.click();
   await title.fill("ZZ no cost, saved");
   await expect(margin).toHaveValue("no cost");
-  await save.click();
-  await expect(saved).toBeDisabled();
+  await saveQuote(page);
   await page.reload();
   await expect(title).toHaveValue("ZZ no cost, saved");
 
   // What somebody typed does, and the button says where and why.
   await title.fill("ZZ no cost, again");
   await margin.fill("abc");
-  await save.click();
-  await expect(page.getByText("Check Margin, 1,000 first")).toBeVisible();
+  await press(page, /^Save\b/);
+  await shows(page, "Check Margin, 1,000 first");
   await expect(margin).toBeFocused();
   await expect(margin).toHaveValue("abc");
-  await expect(page.getByRole("alert").filter({ hasText: `"abc" isn't a number` })).toBeVisible();
+  await expect(alert(page, `"abc" isn't a number`)).toBeVisible();
   await expect(page.getByText("Unsaved changes")).toBeVisible();
   await margin.fill("30");
-  await save.click();
-  await expect(saved).toBeDisabled();
+  await saveQuote(page);
 });
 
 test("counts a box that can't be read as unsaved, and keeps it until it is put right", async ({
@@ -152,7 +152,7 @@ test("counts a box that can't be read as unsaved, and keeps it until it is put r
 
   // Another tab neither loses it nor saves around it: Save goes back to the box. The note beside
   // the box goes and comes with it.
-  const note = page.getByRole("alert").filter({ hasText: `"abc" isn't a number` });
+  const note = alert(page, `"abc" isn't a number`);
   await expect(note).toBeVisible();
   await openQuoteTab(page, "Board and costing");
   await expect(margin).toBeHidden();
@@ -172,8 +172,7 @@ test("counts a box that can't be read as unsaved, and keeps it until it is put r
   await closeWith(leave, "Stay");
 
   await margin.fill("35");
-  await save.click();
-  await expect(saved).toBeDisabled();
+  await saveQuote(page);
   await expect(unsaved).toHaveCount(0);
 
   // Nor does a note stay over the page's header once its box has scrolled under it.
@@ -181,7 +180,7 @@ test("counts a box that can't be read as unsaved, and keeps it until it is put r
   const height = page.getByRole("textbox", { name: "Partition height" });
   const scrollItTo = (y: number) =>
     height.evaluate((el, to) => window.scrollBy(0, el.getBoundingClientRect().top - to), y);
-  const sizeNote = page.getByRole("alert").filter({ hasText: `"abc" isn't a size` });
+  const sizeNote = alert(page, `"abc" isn't a size`);
   await height.fill("abc");
   await height.blur();
   await scrollItTo(250);
@@ -199,7 +198,6 @@ test("refuses a number a box can't have, and leaves the prices as they were", as
 }) => {
   const { quote } = await customerQuote(rpc, "partition");
   await openQuote(page, quote);
-  const save = page.getByRole("button", { name: /^Save\b/ });
   const quantity = pricePanel(page).getByRole("textbox", { name: "Quantity 1", exact: true });
   await expect(priceOf(page, "1,000")).toHaveValue(/^\$\d/);
   const was = await quantity.inputValue();
@@ -210,15 +208,13 @@ test("refuses a number a box can't have, and leaves the prices as they were", as
   await quantity.pressSequentially("2.5");
   // It says why once the box is left, not half way through a number.
   await quantity.press("Tab");
-  await expect(
-    page.getByRole("alert").filter({ hasText: "Enter a whole number, without parts." }),
-  ).toBeVisible();
+  await expect(alert(page, "Enter a whole number, without parts.")).toBeVisible();
   await expect(priceOf(page, was)).toHaveValue(/^\$\d/);
   await expect(priceOf(page, "2")).toHaveCount(0);
   await page.getByRole("textbox", { name: "Title: what is it?" }).fill("ZZ half a box");
   await expect(quantity).toHaveValue("2.5");
-  await save.click();
-  await expect(page.getByText("Check Quantity 1 first")).toBeVisible();
+  await press(page, /^Save\b/);
+  await shows(page, "Check Quantity 1 first");
   await quantity.fill(was);
 
   // A margin past what one can be stays as typed and says so; the price does not move.
@@ -230,11 +226,10 @@ test("refuses a number a box can't have, and leaves the prices as they were", as
   await margin.pressSequentially("1000");
   // Not with Tab: that enters the price, which then shows without its dollar sign.
   await margin.blur();
-  await expect(page.getByRole("alert").filter({ hasText: "from 0 to 95%" })).toBeVisible();
+  await expect(alert(page, "from 0 to 95%")).toBeVisible();
   await expect(price).toHaveValue(priced);
   await expect(margin).toHaveValue("1000");
   await margin.fill("30");
   await expect(margin).not.toHaveAttribute("aria-invalid", "true");
-  await save.click();
-  await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeDisabled();
+  await saveQuote(page);
 });

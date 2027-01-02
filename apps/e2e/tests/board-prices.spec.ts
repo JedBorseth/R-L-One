@@ -1,43 +1,28 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
-import { newPriceBook, retirePriceBook, testCode, typeIn } from "./quotes-helpers.ts";
+import { expect } from "./fixtures.ts";
+import { newPriceBook, test, testCode, typeIn } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
 import { fillIn, openDialog, openPage, panelNamed, press, rowWith, says } from "./screen.ts";
-
-const booksToRetire: Array<string> = [];
-
-test.afterEach(async ({ rpc }) => {
-  while (booksToRetire.length > 0) {
-    const code = booksToRetire.pop();
-    if (code) await retirePriceBook(rpc, code);
-  }
-});
 
 /** A grade key no other book lists, so Auto (cheapest) can only pick the test book. */
 const testGrade = () => `ECT${700 + Math.floor(Math.random() * 280)}`;
 
 async function openBoardPrices(page: Page, code?: string) {
-  await openPage(
-    page,
-    code ? `/setup/board-prices?book=${code}` : "/setup/board-prices",
-    "Board prices",
-  );
+  await openPage(page, `/setup/board-prices${code ? `?book=${code}` : ""}`, "Board prices");
   // The books render in the browser only: wait for them (or the empty state) before using the page.
   await expect(
     page.getByRole("heading", { name: "Price check" }).or(page.getByText("No price books yet")),
   ).toBeVisible();
 }
 
-/** The Price check panel's board picker. */
-const priceCheck = (page: Page) => panelNamed(page, "Price check");
-
 test("creates a book, edits and pastes prices, restores a version and deactivates it", async ({
   page,
+  retireLater,
 }) => {
   // A long flow over several screens: give a cold dev server time.
   test.slow();
   const code = testCode();
-  booksToRetire.push(code);
+  retireLater(code);
   const grade = testGrade();
   const gradeName = `ZZ ${grade.slice(3)} test grade`;
   const name = `ZZ Board ${code}`;
@@ -59,13 +44,11 @@ test("creates a book, edits and pastes prices, restores a version and deactivate
   const price = page.getByRole("textbox", { name: `${gradeName} All orders` });
   await price.fill("100");
 
-  // And an adder.
   await page.getByRole("tab", { name: /Adders/ }).click();
   await press(page, "Add adder");
   await typeIn(page, { "Adder label": "ZZ wax coat", "ZZ wax coat per MSF": "7.5" });
   await expect(page.getByRole("tab", { name: "Adders (1)" })).toBeVisible();
 
-  // Save with a reason.
   const unsaved = page.getByRole("status").filter({ hasText: "Unsaved changes" });
   await expect(unsaved).toBeVisible();
   const save = await openDialog(unsaved, "Save prices", `Save ${name}`);
@@ -74,7 +57,7 @@ test("creates a book, edits and pastes prices, restores a version and deactivate
   await expect(unsaved).toBeHidden();
 
   // The price check prices the new grade from the saved book.
-  const check = priceCheck(page);
+  const check = panelNamed(page, "Price check");
   await check.getByLabel("Grade", { exact: true }).selectOption(grade);
   const line = check.getByRole("status");
   await says(line, name, "$100.00/MSF");
@@ -131,9 +114,9 @@ test("creates a book, edits and pastes prices, restores a version and deactivate
   await closeWith(activate, "Cancel");
 });
 
-test("refuses a book code that is taken", async ({ page, rpc }) => {
+test("refuses a book code that is taken", async ({ page, rpc, retireLater }) => {
   const existing = await newPriceBook(rpc);
-  booksToRetire.push(existing.code);
+  retireLater(existing.code);
   await openBoardPrices(page, existing.code);
   const create = await openDialog(page, "New book", "New price book");
   await fillIn(create, { Code: existing.code, "Supplier name": "ZZ duplicate" });
@@ -141,9 +124,13 @@ test("refuses a book code that is taken", async ({ page, rpc }) => {
   await expect(create.getByRole("button", { name: "Create book" })).toBeDisabled();
 });
 
-test("keeps a grade's sheet limits on the book (Adjust Material Prices)", async ({ page, rpc }) => {
+test("keeps a grade's sheet limits on the book (Adjust Material Prices)", async ({
+  page,
+  rpc,
+  retireLater,
+}) => {
   const book = await newPriceBook(rpc);
-  booksToRetire.push(book.code);
+  retireLater(book.code);
   await openBoardPrices(page, book.code);
 
   await page.getByRole("tab", { name: "Sheet limits" }).click();
@@ -173,9 +160,7 @@ test("keeps a grade's sheet limits on the book (Adjust Material Prices)", async 
   await page.reload();
   await expect(page.getByRole("heading", { name: "Price check" })).toBeVisible();
   await page.getByRole("tab", { name: "Sheet limits" }).click();
-  const deckle = page
-    .getByRole("tabpanel", { name: "Sheet limits" })
-    .getByRole("textbox", { name: "ZZ 32 Min width (in)" });
+  const deckle = limits.getByRole("textbox", { name: "ZZ 32 Min width (in)" });
   await expect(deckle).toHaveValue("20");
 
   // What can't be read stays in its box, unsaved: neither another tab nor a save goes past it.

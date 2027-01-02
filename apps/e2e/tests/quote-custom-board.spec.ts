@@ -1,54 +1,39 @@
 import type { Page } from "@playwright/test";
 import { pageAs } from "./auth.ts";
+import { newSupplier } from "./buying-records.ts";
 import { businessToday } from "./dates.ts";
-import { expect, type Rpc, test } from "./fixtures.ts";
+import { expect } from "./fixtures.ts";
 import {
+  test as base,
+  boardOf,
+  type Customer,
   customerQuote,
+  holds,
   newQuote,
+  oddEct,
   openConvert,
   openQuote,
   quantities,
   quoteCopy,
-  retirePriceBook,
-  testCode,
+  typeBoard,
 } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
-import { openDialog, press, says } from "./screen.ts";
+import { openDialog, press, says, shows } from "./screen.ts";
 
-test.describe.configure({ timeout: 90_000 });
-
-interface Added {
-  readonly mill: string;
-  readonly books: ReadonlyArray<string>;
-}
-const cleanUp: Array<Added> = [];
-
-test.afterEach(async ({ rpc }) => {
-  while (cleanUp.length > 0) {
-    const { mill, books } = cleanUp.pop()!;
-    for (const code of books) await retirePriceBook(rpc, code);
-    const prices = await rpc.listSupplierMaterials({ supplierCode: mill });
-    for (const p of prices)
-      await rpc.upsertSupplierMaterial({
-        materialId: p.materialId,
-        supplierCode: mill,
-        active: false,
-      });
-  }
+/** A made-up mill; its prices, and the book "for everyone" makes under its code, go after the test. */
+const test = base.extend<{ mill: Customer }>({
+  mill: async ({ rpc, retireLater }, use) => {
+    const mill = await newSupplier(rpc);
+    retireLater(mill.code);
+    await use(mill);
+    const supplierCode = mill.code;
+    for (const { materialId } of await rpc.listSupplierMaterials({ supplierCode })) {
+      await rpc.upsertSupplierMaterial({ materialId, supplierCode, active: false });
+    }
+  },
 });
 
-/** A made-up mill; what is added for it is taken off after the test. */
-async function newMill(rpc: Rpc) {
-  const code = testCode(10);
-  const name = `ZZ Mill ${code}`;
-  await rpc.createSupplier({ code, name });
-  // The price book "for everyone" makes takes the supplier's code.
-  cleanUp.push({ mill: code, books: [code] });
-  return { code, name };
-}
-
-/** An edge crush test no real board has, so only this test's board is it. */
-const oddEct = () => 120 + Math.floor(Math.random() * 80);
+test.describe.configure({ timeout: 90_000 });
 
 const addLink = (page: Page) =>
   page.getByRole("button", { name: "+ Add a board that isn't listed" });
@@ -57,33 +42,14 @@ const custom = (page: Page) => page.getByRole("region", { name: "Custom board" }
 /** The price each of the quote's first quantity. */
 const selling = (page: Page) => page.getByRole("textbox", { name: /^Price each, / }).first();
 
-async function fillBoard(
-  page: Page,
-  board: { ect: number; mill: string; price: string; goodUntil?: string },
-) {
-  const dialog = addDialog(page);
-  await dialog.getByRole("textbox", { name: "ECT" }).fill(String(board.ect));
-  await dialog.getByRole("combobox", { name: "Wall" }).selectOption({ label: "Double" });
-  await dialog.getByRole("combobox", { name: "Flute" }).selectOption("BC");
-  // Only who has a price list is offered at first, and a made-up mill has none yet.
-  const everyone = dialog.getByRole("button", { name: "Not there? Show every supplier on file" });
-  const offered = dialog.locator(`option[value="${board.mill}"]`);
-  await expect(everyone.or(offered).first()).toBeAttached();
-  if (await everyone.isVisible()) await everyone.click();
-  await dialog.getByRole("combobox", { name: "Supplier" }).selectOption(board.mill);
-  await dialog.getByRole("textbox", { name: "Price per MSF" }).fill(board.price);
-  if (board.goodUntil) await dialog.getByLabel("Good until (optional)").fill(board.goodUntil);
-  return dialog;
-}
-
 const daysFromToday = (days: number) =>
   new Date(Date.parse(`${businessToday()}T00:00:00Z`) + days * 864e5).toISOString().slice(0, 10);
 
 test("a board that isn't listed is typed in the quote and keeps its price", async ({
   page,
   rpc,
+  mill,
 }) => {
-  const mill = await newMill(rpc);
   const { quote } = await customerQuote(rpc, "slotted", { title: "ZZ heavy box" });
   await openQuote(page, quote);
 
@@ -94,7 +60,8 @@ test("a board that isn't listed is typed in the quote and keeps its price", asyn
   await press(dialog, "Use this board");
   await expect(dialog.getByRole("alert")).toHaveText(/ECT/);
   const ect = oddEct();
-  await fillBoard(page, { ect, mill: mill.code, price: "238", goodUntil: daysFromToday(30) });
+  await typeBoard(page, { ect, mill: mill.code, price: "238" });
+  await dialog.getByLabel("Good until (optional)").fill(daysFromToday(30));
   await expect(dialog.getByRole("radio", { name: "Use it on this quote only" })).toBeChecked();
   await closeWith(dialog, "Use this board");
 
@@ -111,7 +78,7 @@ test("a board that isn't listed is typed in the quote and keeps its price", asyn
   expect(price).toMatch(/\d/);
 
   await page.keyboard.press("ControlOrMeta+s");
-  await expect(page.getByText(`Quote ${quote.reference} saved`)).toBeVisible();
+  await shows(page, `Quote ${quote.reference} saved`);
   await page.reload();
   await expect(custom(page)).toContainText("$238.00/MSF");
   await expect(selling(page)).toHaveValue(price);
@@ -161,23 +128,24 @@ test("only staff who may change the board list are offered to add it for everyon
   await quoting.context().close();
 });
 
-test("a board added for everyone is listed on the next quote", async ({ page, rpc }) => {
-  const mill = await newMill(rpc);
+test("a board added for everyone is listed on the next quote", async ({ page, rpc, mill }) => {
   const first = await newQuote(rpc, { quoteType: "slotted", title: "ZZ for everyone" });
   await openQuote(page, first);
   await addLink(page).click();
   const ect = oddEct();
-  const dialog = await fillBoard(page, { ect, mill: mill.code, price: "240" });
+  const dialog = await typeBoard(page, { ect, mill: mill.code, price: "240" });
   await dialog.getByRole("radio", { name: "Also add it to the board list for everyone" }).click();
   await press(dialog, "Use this board");
   await expect(page.getByText(`ECT ${ect} BC is on the board list`)).toBeVisible();
   await expect(dialog).toHaveCount(0);
 
+  const grade = page.getByRole("combobox", { name: "Grade", exact: true });
+  const price = page.getByRole("status").filter({ hasText: "$240.00/MSF" });
   // It is a listed board now: the ordinary picker, on that supplier's list.
   await expect(custom(page)).toHaveCount(0);
-  await expect(page.getByRole("combobox", { name: "Grade", exact: true })).toHaveValue(`ECT${ect}`);
+  await expect(grade).toHaveValue(`ECT${ect}`);
   await expect(page.getByRole("combobox", { name: "Supplier" })).toHaveValue(mill.code);
-  await expect(page.getByRole("status").filter({ hasText: "$240.00/MSF" })).toBeVisible();
+  await expect(price).toBeVisible();
 
   // Typing it again says so, and picks the listed one.
   const second = await newQuote(rpc, { quoteType: "partition", title: "ZZ second quote" });
@@ -187,7 +155,7 @@ test("a board added for everyone is listed on the next quote", async ({ page, rp
     .first()
     .click();
   await addLink(page).click();
-  await fillBoard(page, { ect, mill: mill.code, price: "99" });
+  await typeBoard(page, { ect, mill: mill.code, price: "99" });
   await says(
     dialog.getByRole("status"),
     `${ect} ECT BC is already listed: ${mill.name} at $240.00/MSF`,
@@ -196,37 +164,30 @@ test("a board added for everyone is listed on the next quote", async ({ page, rp
   await press(dialog, "Use this board");
   await expect(dialog.getByRole("alert")).toContainText("already lists this board");
   await closeWith(dialog, "Pick the listed board");
-  await expect(page.getByRole("combobox", { name: "Grade", exact: true })).toHaveValue(`ECT${ect}`);
-  await expect(page.getByRole("status").filter({ hasText: "$240.00/MSF" })).toBeVisible();
+  await expect(grade).toHaveValue(`ECT${ect}`);
+  await expect(price).toBeVisible();
 });
 
 test("converting a quote on a typed board puts it on the board list to buy", async ({
   page,
   rpc,
+  mill,
 }) => {
-  const mill = await newMill(rpc);
+  const ect = oddEct();
   const { customer, quote } = await customerQuote(rpc, "slotted", {
     title: "ZZ convert a typed board",
-  });
-  const ect = oddEct();
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
     inputs: {
       L: 16,
       W: 12,
       D: 10,
-      flaps: "RSC",
       board: {
+        ...boardOf(`ECT${ect}`),
         wall: "DW",
         flute: "BC",
-        grade: `ECT${ect}`,
         liner: "white",
-        upgrades: {},
-        supplier: "auto",
         custom: { perMSF: 238, supplierCode: mill.code, supplierName: mill.name },
       },
       machines: { gluing: true },
-      freight: { truck: 0, perPallet: 250, orderQty: null },
       columns: quantities(1000),
     },
   });
@@ -239,12 +200,11 @@ test("converting a quote on a typed board puts it on the board list to buy", asy
 
   // Filled in from the quote.
   const add = page.getByRole("dialog", { name: "Add it to the board list" });
-  await expect(add.getByRole("textbox", { name: "ECT" })).toHaveValue(String(ect));
+  await holds(add, { ECT: String(ect), "Price per MSF": "238" });
   await expect(add.getByRole("combobox", { name: "Wall" })).toHaveValue("DW");
   await expect(add.getByRole("combobox", { name: "Flute" })).toHaveValue("BC");
   await expect(add.getByRole("combobox", { name: "Liner" })).toHaveValue("white");
   await expect(add.getByRole("combobox", { name: "Supplier" })).toHaveValue(mill.code);
-  await expect(add.getByRole("textbox", { name: "Price per MSF" })).toHaveValue("238");
   await closeWith(add, "Add to the board list");
 
   await says(dialog.getByRole("combobox", { name: "Board" }), `ECT ${ect} BC White · ${mill.name}`);

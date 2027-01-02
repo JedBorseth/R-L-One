@@ -1,5 +1,8 @@
+import type { Page } from "@playwright/test";
+import { newSupplier } from "./buying-records.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { loseFirstAnswer } from "./lost-answer.ts";
+import { createTestMachine } from "./print-helpers.ts";
 import { boardOnFile, newCustomer, testCode } from "./quotes-helpers.ts";
 import { orderItem, priceAndApprove } from "./records.ts";
 import { openDialog, press, says } from "./screen.ts";
@@ -9,6 +12,8 @@ import { openDialog, press, says } from "./screen.ts";
  * quote goes on the same item as its next version. Made-up ZZ data only.
  */
 
+const GUILLOTINE = "ZZ Guillotine";
+
 /**
  * An old die cut with one made-up machine step, a live order and 500 in stock, and a correction
  * somebody began as a new version and never approved. Its board is bought from a mill that is not
@@ -16,13 +21,10 @@ import { openDialog, press, says } from "./screen.ts";
  */
 async function oldDieCut(rpc: Rpc) {
   const { code } = await newCustomer(rpc);
-  const priced = testCode(10);
-  await rpc.createSupplier({ code: priced, name: `ZZ Mill ${priced}` });
-  const { supplierMaterialId, mill } = await boardOnFile(rpc, priced);
-  const machineCode = `ZZ${testCode(6).slice(-4)}`;
-  await rpc.createMachine({
-    code: machineCode,
-    description: `ZZ Guillotine ${machineCode}`,
+  const priced = await newSupplier(rpc);
+  const { supplierMaterialId, mill } = await boardOnFile(rpc, priced.code);
+  const machineCode = await createTestMachine(rpc, {
+    description: GUILLOTINE,
     operators: 1,
     runSpeed: 1000,
     setupMinutes: 10,
@@ -42,29 +44,30 @@ async function oldDieCut(rpc: Rpc) {
     route: [{ seq: 10, machineCode }],
   });
   await priceAndApprove(rpc, specNo, [{ quantity: 1000, priceEach: 15 }]);
-  const { line } = await orderItem(rpc, specNo, 1000, { price: 15, dueIn: 10 });
+  const { line } = await orderItem(rpc, specNo, 1000, { price: 15 });
   await rpc.adjustStock({ partId: line.partId, quantityDelta: 500, reasonText: "ZZ overrun" });
   await rpc.raiseSpecVersion({ specNo, versionReason: "ZZ wrong size" });
   return {
     specNo,
     pending: `${specNo}.1`,
     next: `${specNo}.2`,
-    machine: `ZZ Guillotine ${machineCode}`,
     machineCode,
     boughtFrom: `ZZ Mill ${mill}`,
-    pricedOn: `ZZ Mill ${priced}`,
+    pricedOn: priced.name,
   };
+}
+
+/** Opens an item and presses "Rebuild from quote"; returns the dialog. */
+async function openRebuild(page: Page, specNo: string) {
+  await page.goto(`/specs/${specNo}`);
+  return openDialog(page, "Rebuild from quote", `Rebuild item ${specNo}`, { timeout: 15_000 });
 }
 
 test("rebuilds an old item from a quote of it, on the same item number", async ({ page, rpc }) => {
   test.setTimeout(90_000);
-  const { specNo, pending, next, machine, machineCode, boughtFrom, pricedOn } =
-    await oldDieCut(rpc);
+  const { specNo, pending, next, machineCode, boughtFrom, pricedOn } = await oldDieCut(rpc);
 
-  await page.goto(`/specs/${specNo}`);
-  const start = await openDialog(page, "Rebuild from quote", `Rebuild item ${specNo}`, {
-    timeout: 15_000,
-  });
+  const start = await openRebuild(page, specNo);
   await expect(start.getByRole("combobox", { name: "Quote it as" })).toHaveText("Die cut");
   // Which version is right is asked, as a later one waits for approval.
   await expect(start).toContainText(`${pending} is a later version nobody has approved`);
@@ -83,8 +86,8 @@ test("rebuilds an old item from a quote of it, on the same item number", async (
 
   // What applying it would change is said here, old → new. The old step can stay on the route.
   const changes = notice.getByRole("region", { name: "Would change on the item" });
-  await says(changes, `${machine} step: `, "→ none");
-  const keep = `Keep ${specNo}'s ${machine} step`;
+  await says(changes, `${GUILLOTINE} step: `, "→ none");
+  const keep = `Keep ${specNo}'s ${GUILLOTINE} step`;
   await press(changes, keep);
   await expect(changes).toContainText(/Kept as on .* step/);
   await expect(changes.getByRole("button", { name: keep })).toHaveCount(0);
@@ -106,14 +109,15 @@ test("rebuilds an old item from a quote of it, on the same item number", async (
     `priced on ${pricedOn}, and this buys from ${boughtFrom}`,
   );
   // The old step a die cut quote does not have is named, and what stays is a tick away.
-  await expect(table).toContainText(`${machine} step`);
+  await expect(table).toContainText(`${GUILLOTINE} step`);
   await press(table, keep);
   await expect(table).toContainText(/Kept as on .* step/);
-  await expect(table.getByRole("row", { name: /^Die number/ })).toHaveCount(0);
+  const row = (name: RegExp) => table.getByRole("row", { name });
+  await expect(row(/^Die number/)).toHaveCount(0);
   await table.getByRole("checkbox", { name: /stay the same/ }).check();
-  await expect(table.getByRole("row", { name: /^Die number/ })).toContainText("ZZ-D7");
-  await expect(table.getByRole("row", { name: /^Job notes/ })).toContainText("ZZ stack face down");
-  await expect(table.getByRole("row", { name: /^Price each/ })).toContainText("$15.00");
+  await expect(row(/^Die number/)).toContainText("ZZ-D7");
+  await expect(row(/^Job notes/)).toContainText("ZZ stack face down");
+  await expect(row(/^Price each/)).toContainText("$15.00");
 
   // What it sells at is beside what it now costs; well above, nothing needs agreeing to.
   await says(
@@ -180,10 +184,7 @@ test("an old slotted box whose style is keyed by hand stays that style", async (
     });
     await priceAndApprove(rpc, specNo, [{ quantity: 1000, priceEach: 0.05 }]);
 
-    await page.goto(`/specs/${specNo}`);
-    const start = await openDialog(page, "Rebuild from quote", `Rebuild item ${specNo}`, {
-      timeout: 15_000,
-    });
+    const start = await openRebuild(page, specNo);
     await expect(start.getByRole("combobox", { name: "Quote it as" })).toHaveText("Slotted boxes");
     await press(start, "Start the quote");
     await page.waitForURL(/\/quotes\/\d+/);
@@ -204,9 +205,7 @@ test("an old slotted box whose style is keyed by hand stays that style", async (
     await submit.click();
     await expect(page.getByText(`Item ${specNo}.1 is rebuilt`)).toBeVisible();
     expect(calls()).toBe(2);
-    const { versionNo } = await rpc.getSpec({
-      specNo,
-    });
+    const { versionNo } = await rpc.getSpec({ specNo });
     expect(versionNo).toBe(2);
     const rebuilt = await rpc.getSpec({ specNo, versionNo: 2 });
     const styles = await rpc.listStyles({});
