@@ -1,22 +1,20 @@
-import { useAtomSet } from "@effect/atom-react";
 import { PART_PAILS, pailsToQty, surprising, unitCount } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { PencilIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
 import { Choice } from "@/components/choice";
 import { submits } from "@/components/dialog-parts";
-import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { pailsLabel, pailsText } from "@/components/stock/ink-model";
 import { useSure } from "@/components/sure";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { describeExit } from "@/lib/errors";
 import { formatDate, formatNumber } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { countInkAtom, inkKeys } from "@/rpc/ink";
+import { useBoxes } from "./stock-form";
+import { TightField, TightInput } from "./tight-fields";
 
 /**
  * Counting ink on the shelf (docs/ink.md, "Counting ink"): on hand as a button that opens a
@@ -25,7 +23,7 @@ import { countInkAtom, inkKeys } from "@/rpc/ink";
  */
 
 /** What a count needs to know about an ink: an `Ink` or an `InkOrderLine`. */
-export interface CountableInk {
+interface CountableInk {
   readonly partId: number;
   readonly colour: string;
   readonly unitCode: string;
@@ -44,7 +42,7 @@ const partPailLabels: Record<number, string> = {
 };
 
 /** Not counted in `days` days, or never. */
-export const countDue = (lastCountedAt: Date | null, days: number, now = Date.now()) =>
+const countDue = (lastCountedAt: Date | null, days: number, now = Date.now()) =>
   lastCountedAt === null || now - lastCountedAt.getTime() > days * 86_400_000;
 
 /** "Counted 12/20/26 by Sam", or "Never counted", flagged when a count is due. */
@@ -126,16 +124,11 @@ const numberOf = (text: string) => {
 };
 
 function CountForm({ ink, onDone }: { readonly ink: CountableInk; readonly onDone: () => void }) {
-  const id = useId();
-  const count = useAtomSet(countInkAtom, { mode: "promiseExit" });
+  const count = useSave(countInkAtom, inkKeys);
   const inPails = ink.pailSize > 0;
   const [as, setAs] = useState<"pails" | "unit">(inPails ? "pails" : "unit");
-  const [full, setFull] = useState("");
-  const [part, setPart] = useState("0");
-  const [amount, setAmount] = useState("");
-  const [note, setNote] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { values, box, pick } = useBoxes({ full: "", part: "0", amount: "", note: "" });
+  const { full, part } = values;
   const sure = useSure();
 
   const fullPails = full.trim() === "" && Number(part) > 0 ? 0 : numberOf(full);
@@ -144,42 +137,35 @@ function CountForm({ ink, onDone }: { readonly ink: CountableInk; readonly onDon
       ? Number.isInteger(fullPails)
         ? pailsToQty(fullPails + Number(part), ink.pailSize)
         : Number.NaN
-      : numberOf(amount);
+      : numberOf(values.amount);
 
   const save = async () => {
-    setError(null);
     if (Number.isNaN(quantity)) {
-      return setError(
+      return count.refuse(
         as === "pails"
           ? "Enter the full pails on the shelf (0 or more), and any part pail"
           : `Enter what is on the shelf in ${unitCount(ink.unitCode)}`,
       );
     }
+    count.refuse(null);
     const doubt = surprising(
       quantity,
       ink.physical,
       (n) => `the ${n} ${unitCount(ink.unitCode)} the books have`,
     );
     if (!sure.ask(doubt)) return;
-    setBusy(true);
-    const exit = await count({
-      payload: {
-        partId: ink.partId,
-        quantity,
-        was: ink.physical,
-        ...(note.trim() ? { note: note.trim() } : {}),
-      },
-      reactivityKeys: inkKeys,
+    const note = values.note.trim();
+    const saved = await count.run({
+      partId: ink.partId,
+      quantity,
+      was: ink.physical,
+      ...(note && { note }),
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(
-        `${ink.colour}: on hand is now ${formatNumber(quantity)} ${unitCount(ink.unitCode, quantity)}`,
-      );
-      onDone();
-    } else {
-      setError(describeExit(exit));
-    }
+    if (!saved) return;
+    toast.success(
+      `${ink.colour}: on hand is now ${formatNumber(quantity)} ${unitCount(ink.unitCode, quantity)}`,
+    );
+    onDone();
   };
 
   return (
@@ -193,26 +179,18 @@ function CountForm({ ink, onDone }: { readonly ink: CountableInk; readonly onDon
       </div>
       {as === "pails" ? (
         <div className="grid grid-cols-2 gap-2">
-          <Labelled tight id={`${id}-full`} label="Full pails">
-            <Input
-              id={`${id}-full`}
-              inputMode="numeric"
-              autoComplete="off"
-              autoFocus
-              value={full}
-              onChange={(e) => setFull(e.target.value)}
-            />
-          </Labelled>
-          <Labelled tight id={`${id}-part`} label="Part pail">
-            <Choice
-              value={part}
-              onChange={setPart}
-              options={PART_PAILS.map((p) => [String(p), partPailLabels[p]])}
-              id={`${id}-part`}
-              className="w-full"
-              aria-label="Part pail"
-            />
-          </Labelled>
+          <TightInput label="Full pails" inputMode="numeric" autoFocus {...box("full")} />
+          <TightField label="Part pail">
+            {(id) => (
+              <Choice
+                {...pick("part")}
+                options={PART_PAILS.map((p) => [String(p), partPailLabels[p]])}
+                id={id}
+                className="w-full"
+                aria-label="Part pail"
+              />
+            )}
+          </TightField>
           <div className="text-muted-foreground col-span-2 text-xs" aria-live="polite">
             {Number.isNaN(quantity)
               ? `Pails of ${formatNumber(ink.pailSize)} ${unitCount(ink.unitCode, ink.pailSize)}`
@@ -220,16 +198,12 @@ function CountForm({ ink, onDone }: { readonly ink: CountableInk; readonly onDon
           </div>
         </div>
       ) : (
-        <Labelled tight id={`${id}-amount`} label={<>On the shelf ({unitCount(ink.unitCode)})</>}>
-          <Input
-            id={`${id}-amount`}
-            inputMode="decimal"
-            autoComplete="off"
-            autoFocus
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-          />
-        </Labelled>
+        <TightInput
+          label={`On the shelf (${unitCount(ink.unitCode)})`}
+          inputMode="decimal"
+          autoFocus
+          {...box("amount")}
+        />
       )}
       {inPails && (
         <Button
@@ -243,22 +217,14 @@ function CountForm({ ink, onDone }: { readonly ink: CountableInk; readonly onDon
             : "Count in pails instead"}
         </Button>
       )}
-      <Labelled tight id={`${id}-note`} label="Note (optional)">
-        <Input
-          id={`${id}-note`}
-          autoComplete="off"
-          maxLength={200}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-        />
-      </Labelled>
-      <Refusal message={error} className="px-2 py-1.5 text-xs" />
+      <TightInput label="Note (optional)" maxLength={200} {...box("note")} />
+      <Refusal message={count.error} className="px-2 py-1.5 text-xs" />
       {sure.notice}
       <div className="flex justify-end gap-2">
         <Button variant="ghost" size="sm" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" size="sm" disabled={busy}>
+        <Button type="submit" size="sm" disabled={count.busy}>
           Save count
         </Button>
       </div>

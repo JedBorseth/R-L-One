@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { useDefaultLocation } from "@/components/app/use-my-defaults";
 import { useListed } from "@/components/customers/code-choices";
 import { FormDialog } from "@/components/customers/record-dialogs";
-import { boxesFor } from "@/components/customers/record-form";
+import { boxesFor, useForm } from "@/components/customers/record-form";
 import { FieldBox } from "@/components/field-box";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { useAppForm } from "@/components/form";
@@ -124,60 +124,64 @@ function AdjustStockFormBody({
     reasonText: "",
   };
 
-  const form = useAdjustStockForm(defaultValues, async (value) => {
-    const target = rows.find((r) => r.id === value.partId);
-    const quantity = value.quantity ?? 0;
-    const adding = value.direction === "add";
-    const newPallet = value.palletId === NEW_PALLET;
-    if (!adding && newPallet) return save.refuse("Choose the pallet to take the stock from.");
-    const shared = target ? isSharedStock(target.kind) : false;
-    if (shared && !value.confirmShared) {
-      return save.refuse("Tick the box to confirm adjusting shared stock.");
-    }
-    save.refuse(null);
-    // Taking off more than a pallet holds is refused; only adding can run away.
-    const doubt = adding
-      ? surprising(quantity, target?.physical ?? 0, (n) => `the ${n} in stock`)
-      : null;
-    if (!sure.ask(doubt)) return;
-    const reference = value.reference.trim();
-    const saved = await save.run({
-      partId: value.partId,
-      quantityDelta: adding ? quantity : -quantity,
-      reasonText: value.reasonText.trim(),
-      ...movedOnPayload(value.movedOn),
-      ...(newPallet
-        ? {
-            ...(value.locationCode && { locationCode: value.locationCode }),
-            ...(value.palletTypeCode !== NO_PALLET_TYPE && {
-              palletTypeCode: value.palletTypeCode,
+  const form = useAppForm({
+    defaultValues,
+    validators: { onChange: Schema.toStandardSchemaV1(AdjustStockForm) },
+    onSubmit: async ({ value }) => {
+      const target = rows.find((r) => r.id === value.partId);
+      const quantity = value.quantity ?? 0;
+      const adding = value.direction === "add";
+      const newPallet = value.palletId === NEW_PALLET;
+      if (!adding && newPallet) return save.refuse("Choose the pallet to take the stock from.");
+      const shared = target ? isSharedStock(target.kind) : false;
+      if (shared && !value.confirmShared) {
+        return save.refuse("Tick the box to confirm adjusting shared stock.");
+      }
+      save.refuse(null);
+      // Taking off more than a pallet holds is refused; only adding can run away.
+      const doubt = adding
+        ? surprising(quantity, target?.physical ?? 0, (n) => `the ${n} in stock`)
+        : null;
+      if (!sure.ask(doubt)) return;
+      const reference = value.reference.trim();
+      const saved = await save.run({
+        partId: value.partId,
+        quantityDelta: adding ? quantity : -quantity,
+        reasonText: value.reasonText.trim(),
+        ...movedOnPayload(value.movedOn),
+        ...(newPallet
+          ? {
+              ...(value.locationCode && { locationCode: value.locationCode }),
+              ...(value.palletTypeCode !== NO_PALLET_TYPE && {
+                palletTypeCode: value.palletTypeCode,
+              }),
+              ...(reference && { reference }),
+              ...(value.job && { worksOrderNo: Number(value.job) }),
+              ...(showCosts && value.unitCost !== undefined && { unitCost: value.unitCost }),
+            }
+          : { palletId: Number(value.palletId) }),
+        ...(shared && { confirmSharedStock: true }),
+        ...(value.reasonCode && { reasonCode: value.reasonCode }),
+      });
+      if (!saved) return;
+      const pallet = saved.value;
+      toast.success(
+        `${adding ? "Added" : "Removed"} ${formatNumber(quantity)} ${target ? `× ${target.partNo}` : ""}`,
+        {
+          description: `Pallet #${pallet.id} now holds ${formatNumber(pallet.quantity)}.`,
+          // Its tag still says the old count, or it has none yet.
+          ...(pallet.partKind !== "board" &&
+            pallet.quantity > 0 && {
+              action: {
+                label: "Load tag",
+                onClick: () =>
+                  void navigate({ to: "/stock/load-tags", search: { pallets: String(pallet.id) } }),
+              },
             }),
-            ...(reference && { reference }),
-            ...(value.job && { worksOrderNo: Number(value.job) }),
-            ...(showCosts && value.unitCost !== undefined && { unitCost: value.unitCost }),
-          }
-        : { palletId: Number(value.palletId) }),
-      ...(shared && { confirmSharedStock: true }),
-      ...(value.reasonCode && { reasonCode: value.reasonCode }),
-    });
-    if (!saved) return;
-    const pallet = saved.value;
-    toast.success(
-      `${adding ? "Added" : "Removed"} ${formatNumber(quantity)} ${target ? `× ${target.partNo}` : ""}`,
-      {
-        description: `Pallet #${pallet.id} now holds ${formatNumber(pallet.quantity)}.`,
-        // Its tag still says the old count, or it has none yet.
-        ...(pallet.partKind !== "board" &&
-          pallet.quantity > 0 && {
-            action: {
-              label: "Load tag",
-              onClick: () =>
-                void navigate({ to: "/stock/load-tags", search: { pallets: String(pallet.id) } }),
-            },
-          }),
-      },
-    );
-    onDone();
+        },
+      );
+      onDone();
+    },
   });
 
   // A new pallet starts at the user's default location, else the default cost centre's,
@@ -251,11 +255,7 @@ function AdjustStockFormBody({
           {([partId, direction]) => (
             <div className="grid gap-5 sm:grid-cols-2">
               <Amount name="quantity" label="Quantity" min={0} step="any" placeholder="0" />
-              {partId > 0 ? (
-                <PalletField partId={partId} direction={direction} form={form} />
-              ) : (
-                <div />
-              )}
+              {partId > 0 ? <PalletField partId={partId} direction={direction} /> : <div />}
             </div>
           )}
         </form.Subscribe>
@@ -338,28 +338,14 @@ function AdjustStockFormBody({
   );
 }
 
-function useAdjustStockForm(
-  defaultValues: AdjustStockValues,
-  onSubmit: (value: AdjustStockValues) => Promise<void>,
-) {
-  return useAppForm({
-    defaultValues,
-    validators: { onChange: Schema.toStandardSchemaV1(AdjustStockForm) },
-    onSubmit: ({ value }) => onSubmit(value),
-  });
-}
-
-type AdjustForm = ReturnType<typeof useAdjustStockForm>;
-
 function PalletField({
   partId,
   direction,
-  form,
 }: {
   readonly partId: number;
   readonly direction: "add" | "remove";
-  readonly form: AdjustForm;
 }) {
+  const form = useForm();
   const pallets = useListed(partPalletsAtom(partId));
   const firstPallet = pallets[0]?.id;
   // Removing stock needs a pallet: preselect the first one instead of "New pallet".
