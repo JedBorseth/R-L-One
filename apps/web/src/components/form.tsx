@@ -365,7 +365,7 @@ function WhyNot() {
   return (
     <button
       type="button"
-      data-why-not
+      data-why-not={why}
       className="text-muted-foreground hover:text-foreground self-center text-xs underline underline-offset-2"
       onClick={(event) => {
         const area = event.currentTarget.closest("form") ?? document.body;

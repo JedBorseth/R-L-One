@@ -322,6 +322,15 @@ export const wasAnswered = (cause: Cause.Cause<unknown>): boolean => {
 export const describeCause = (cause: Cause.Cause<unknown>, overrides?: ErrorOverrides): string =>
   describeError(Cause.squash(cause), overrides);
 
+/** Whether cancelling something was refused because it is cancelled already: there is no harm done. */
+export const isAlreadyCancelled = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "_tag" in error &&
+  error._tag === "InvalidState" &&
+  "message" in error &&
+  /\bis (?:already )?cancelled\.?$/.test(String(error.message));
+
 /** The message for a failed mutation exit (`useAtomSet(..., { mode: "promiseExit" })`). */
 export function describeExit(
   exit: Exit.Exit<unknown, unknown>,

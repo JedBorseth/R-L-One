@@ -1,7 +1,7 @@
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import { toast } from "sonner";
-import { describeCause } from "@/lib/errors";
+import { describeCause, isAlreadyCancelled } from "@/lib/errors";
 import { isAside, watchFormOf } from "@/lib/pressed-button";
 import { notSaved, type SaveName, saveName } from "@/lib/save-names";
 
@@ -98,6 +98,10 @@ export const watchSave = (
         // Only the window is gone: the page behind it may have said it, where it stays.
         if (!wentOn() && [...notesShown()].some((note) => !before.has(note))) {
           for (const say of mine.held) say();
+          return;
+        }
+        if (/^cancel[A-Z]/.test(tag) && isAlreadyCancelled(Cause.squash(exit.cause))) {
+          toast(`${name.what} ${name.many ? "are" : "is"} already cancelled`);
           return;
         }
         const sure = !silent(exit.cause);

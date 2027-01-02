@@ -7,6 +7,7 @@ import {
   matchAppActions,
   matchCreates,
   matchScreens,
+  meantBy,
   parseSearch,
 } from "../src/components/app/command-search.ts";
 import { allowedCreateCommands } from "../src/components/app/create-commands.ts";
@@ -271,5 +272,23 @@ describe("grouping what the server found", () => {
       ["invoice", [hits[0], hits[1]]],
       ["customer", [hits[2]]],
     ]);
+  });
+});
+
+describe("the record an early Enter was meant for", () => {
+  const hit = (number: string | null) => ({ number });
+  it("is the one with exactly that number, else the only one", () => {
+    const order = hit("300580");
+    expect(meantBy("300580", [hit("300580/1"), order, hit("P300580")])).toBe(order);
+    expect(meantBy("rt-12", [hit("RT-12"), hit("12")])).toEqual(hit("RT-12"));
+    expect(meantBy("12", [hit("RT-12"), hit("3012")])).toEqual(hit("RT-12"));
+    expect(meantBy("zzpo9", [order])).toBe(order);
+  });
+
+  it("is none of several, and never a name's", () => {
+    expect(meantBy("300580", [hit("300580"), hit("300580")])).toBeUndefined();
+    expect(meantBy("3005", [hit("300580"), hit("300581")])).toBeUndefined();
+    expect(meantBy("zz boxes", [hit("ZZ1")])).toBeUndefined();
+    expect(meantBy("300580", [])).toBeUndefined();
   });
 });

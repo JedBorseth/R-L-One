@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { toast } from "sonner";
 import { isTouchScreen, openOnTouchScreen, SCAN_TARGET } from "@/lib/touch-screen";
 
 /** From this many boxes a form is long: Enter in one goes on to the next, and does not save. */
@@ -165,12 +166,25 @@ const IDLE_MS = 800;
 const IDLE_SAID_MS = 250;
 /** On the button while the save waits for it, which then shows it is busy (styles.css). */
 const WAITING = "data-save-waiting";
+/** How long it stays on screen that the wait was given up. */
+const GAVE_UP_MS = 10_000;
+/** Says that nothing was saved, and why where the form says it. */
+const sayGaveUp = (root: HTMLElement) => {
+  const why = root.querySelector<HTMLElement>("[data-why-not]")?.dataset.whyNot;
+  toast.error("Not saved", {
+    description: why
+      ? `${why}.`
+      : "RL One was still working something out from what you typed. Save again once it has.",
+    duration: GAVE_UP_MS,
+  });
+};
 let stopWaiting = () => {};
 
 /**
  * Presses the button that saves `root`. Greyed out, it may only be working something out from what
  * was typed just before (a new quantity's price): it shows that it is busy and is pressed as soon as
- * it can be. Any other key or click takes that back. Greyed out for good, it goes to what is missing.
+ * it can be. Any other key or click takes that back. Greyed out for good, it goes to what is missing;
+ * still waiting for an answer after `READY_MS`, it also says that it did not save.
  */
 const pressSave = (root: HTMLElement, box: HTMLElement) => {
   stopWaiting();
@@ -214,7 +228,9 @@ const pressSave = (root: HTMLElement, box: HTMLElement) => {
     const idle = root.querySelector("[data-why-not]") === null ? IDLE_MS : IDLE_SAID_MS;
     if (root.isConnected && now - from < READY_MS && now - busyAt < idle) return;
     stopWaiting();
-    if (root.isConnected) goToMissing(root, box);
+    if (!root.isConnected) return;
+    if (now - from >= READY_MS) sayGaveUp(root);
+    goToMissing(root, box);
   }, 50);
   stopWaiting = () => {
     stopWaiting = () => {};
