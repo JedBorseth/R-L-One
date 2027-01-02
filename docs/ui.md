@@ -220,7 +220,8 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
     leaves them out on a phone only: anywhere else words are cut shorter, and then the list
     scrolls. `apps/e2e/tests/kept-columns.json` lists the columns each screen always shows on a
     desktop, and the sweep fails when one is left out. A column left out is only hidden, by the
-    table's own style sheet (`useFitToWidth`), so paper has every column and a sort draws none
+    table's own style sheet (`useFitToWidth`), so paper has every column (sideways, and scaled to
+    the page where they are too wide for it: `fitPaper`) and a sort draws none
     again: give each cell of a hand-written table its `data-col`, and a cell over several columns
     the ids of those it is over (`data-over`). A name (`customerColumn`, `CustomerCell`, `SupplierCell`, `NameAndCode`) is cut
     after every other column of text. `data-aside="note"` is for words beside a value that can go
